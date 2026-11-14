@@ -1,0 +1,50 @@
+# R111 夜间开发与验收报告（进行中，2026-11-14 夜 → 11-15 晨）
+
+> 本文件随夜间进展持续更新；最终版本在收口时补全。
+
+## 1. 总体
+
+- 轮次：R111（沿用原会话/原工作区；不新开 R112、不重置计时）。
+- 开始：2026-11-14 约 22:00（UTC+8）；当前状态：进行中。
+- 主线程：Android 默认新档 180 分钟真实验收（m13 跑次，AGP R8 OFF 候选）。
+- 已知基线事实：R110 已通过 AGP R8 OFF AVD 门禁与 m12 真实新档 114 分钟 gameEnd 证据；
+  R111 追加 m13 复现验收（独立新档，不注入）。
+
+## 2. Android
+
+### 2.1 当前跑次
+
+- m13：22:03:38 启动采样；22:04:23 点击「开始游戏」开始真实新档；
+  APK = build/r109-r8/ab-j8-r110/r8off/app-release.apk（SHA-256 18716d87…，81,511,143 B，AGP 9.5.1 R8 OFF）。
+- 采样：scripts/tests/r109/endgame_loop.py --seconds 11400 --sample 15 --fresh；
+  证据目录 reports/R110-01/avd-evidence/m13-agp-fresh-180/。
+- 判定目标：真实墙钟 ≤10800s，原版 isGameEnd=true；否则 FAIL 并记录最后瓶颈。
+
+### 2.2 已继承证据（R110）
+
+- m12 全新建档 114 分钟原版 gameEnd（isGameEnd=true，通关 UI 截图 + 完整 logcat）。
+- AGP R8 OFF avd_gate --mode all 全 PASS；AGP R8 ON 构建 PASS/运行 FAIL（ClassCastException，BLOCKED，opt-in）。
+
+## 3. GitHub / CI/CD
+
+- Android main 7975a6c4（CI success）；技术分支 r107-01/agp-runtime 已同步 main（1bb77df2）。
+- Web main f6fad76（CI success）；线上 oreki.net 当前部署 web_sha=8914ea5b（与 main 同源游戏代码，后续提交仅为规则/文档，无需重复部署）。
+- Pages main dfe6986；部署门禁保持原状。
+- 无失败流水线需修复；未创建重复 Issue。
+
+## 4. Web / Pages
+
+- Web 未改动游戏代码；线上稳定版保持。
+- Pages 管理职责按 2026-11-14 最新规则归 DeepSeek Lead；无符合门禁的新部署，保持现网。
+
+## 5. 未完成 / 阻塞
+
+- R8 ON 完整游戏运行（转换语义）— BLOCKED，opt-in 实验，不作 Candidate。
+- build_mod.py 退役：C1 已合并；C2（changelog 生成迁移 Gradle）、C4（verify_* 迁 CI）、C5（dead 函数）未开始。
+- Candidate/Verify/Release 与四渠道交付：未运行（门禁未满足，fail-closed）。
+- 数据合理性复核（eternities/AM 指数达浮点上限量级）：待复核。
+
+## 6. 恢复点
+
+- AVD emulator-5554 正被 m13 独占；采样进程运行中。
+- Android 技术分支 1bb77df2（已推送）；工作区含未跟踪历史证据目录。
