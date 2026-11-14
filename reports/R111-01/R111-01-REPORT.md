@@ -202,3 +202,10 @@
    jar 级复核 `javap -v Player$Laitela.class` 确认 JAR 中已无 Signature 属性，丢失发生在 enjarify，而不是 D8/AGP；
 4. m13 112 分钟通关只证明单进程内游戏过程，**不证明存档兼容或发布门禁**；Issue #25 保持 BLOCKED。
 - 证据：Android PR #67 已合并（550c2602）；`reports/R111-01/p0-agp-save-reload/`（矩阵 logcat、after-load 状态、save-shape-diff.txt、RESULT.md）。
+## 17. 【实验修复】泛型 Signature 回填（PR #69，01:45）
+
+- 工具：`scripts/agp/sigbackfill/SigBackfill.java` + `scripts/agp/sig_backfill.py`，从 dex2jar 参考 jar 回填缺失的 class/field/method Signature；
+- 回填 jar：19,720,024 B，SHA-256 `95f24e0c…`（2,372 类修改）；候选 APK：81,576,531 B，SHA-256 `2646cc2d…`；
+- AVD 实测：加载 smali 写出的 R110 晚期存档 **PASS**（0 异常）；存档往返（force-stop→冷启动→读档）**PASS**（glyph effects 仍为 int）；
+- 文档：`docs/AGP_SIGNATURE_BACKFILL.md`；证据：`reports/R111-01/p0-agp-save-reload/sigfix-*`；
+- 限制：#25 仍 BLOCKED —— 仅回填 Signature、未接入正式构建/CI、旧 m13 坏档仍不可读，需三方存档往返回归与正式门禁。
