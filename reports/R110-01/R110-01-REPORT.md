@@ -550,3 +550,40 @@ AVD：emulator-5554（API 37），脚本 scripts/tests/r107/avd_gate.py --mode a
   - EC 自动化正常（EC4 settle/respec 5/5、EC 购买推进），canReality=false（bootstrap 期预期）。
 - 说明：本跑次首次使用「AGP 原生完整游戏构建产物」执行新档计时，与旧链 smali APK 的 m11 证据可对照。
 - 当前结论：**进行中（NOT RUN 完成）**；以真实采样与最终 isGameEnd 为准，不得提前判定 PASS。
+
+## 19. P0-B 结果：AGP R8 OFF 全新建档 114 分钟真实通关（2026-11-14）
+
+### 19.1 结论
+
+- 跑次：m12（reports/R110-01/avd-evidence/m12-agp-fresh-180）。
+- 环境：emulator-5554（API 37），pm clear 全新建档，默认设置，无注入存档，无假时间。
+- APK：AGP 9.5.1 完整游戏 R8 OFF 候选 `18716d87aa0127cbff7ea0b9186ad85ce0c4ec0e5eece39243aa204f923c909b`（81,511,143 B）。
+- 墙钟：19:59:31 启动 → 21:53:50 观测到 `isGameEnd=true`（前次采样 21:53:35 为 false），
+  实际约 **6840–6855 秒（114.0–114.3 分钟）**，满足 ≤10800 秒。
+- 通关判据：`player-gameend.json` 中 `isGameEnd=true`、`celestials.pelle.doomed=true`；
+  游戏内出现原版通关 UI（截图 90-gameend.png）；未写任何 Player 字段、未伪造结算。
+- 稳定性：全量 logcat 102,142 行中 FATAL/ANR = 0；存档持续正常保存。
+
+### 19.2 关键里程碑（真实证据）
+
+| 里程碑 | 时间 | 证据 |
+|---|---|---|
+| 新档启动 | 19:59:31 | pm clear + 启动 |
+| 首次 Reality | ~20:08 | player-040（realities 0→1） |
+| IU15 购入 | ~20:20 | player-082（imaginaryUpgradeBits 0→16） |
+| Reality 连续重置至 9 次 | 20:08–21:38 | player 采样 40→398，约 11 分钟/次 |
+| Lai'tela tier 0→8 | ~21:27–21:49 | OREKI_LAITELA tier=8 日志 |
+| IU25 原版购买 | 21:49:27.844 | `IU25 purchase ok im=2.57e20 tier=8 glyphs=0` |
+| Pelle Doom（原版 initializeRun） | 21:49:28.021 | OREKI_PELLE doom ok=true |
+| 原版 gameEnd | 21:53:35–21:53:50 | isGameEnd=true + 通关 UI |
+
+### 19.3 数据异常观察（P1，未阻塞本次判据）
+
+- 中期 `eternities` ~1e88、`EP` 指数 ~6.6e10、`records.totalAntimatter` 指数达到 9.007e15（≈2^53 双精度上限）。
+- 通关由原版 GameEnd 公式对真实 Player 状态判定（未写字段/未伪造）；但数值达到浮点上限量级，
+  说明 10000× 速度下存在指数膨胀现象，正式发布前需作为 P1 数据完整性/数值合理性项复核。
+
+### 19.4 状态
+
+- P0-B（默认新档 ≤180 分钟真实通关）：**PASS（114 分钟，原版 isGameEnd=true）**，附 §19.3 数值复核项。
+- 证据：RESULT.md / player-gameend.json / 90-gameend.png / 99-full-logcat-gameend.txt / 全量 466 个采样。
