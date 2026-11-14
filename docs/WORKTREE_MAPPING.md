@@ -28,6 +28,7 @@
 | _wt_r110_fix | worktrees/android/r110-fix | r110-01/teresa-hold-fix | cfae6c24 | 1（reports/r50 二进制换行产物，已保留） |
 | （新增） | worktrees/android/r110-teresa-gate | r110-01/teresa-gate | 2d92c3d1（PR #46） | 0 |
 | （新增） | worktrees/android/r110-docs | r110-01/docs-governance | 见 PR #47 | 0 |
+| （新增） | worktrees/android/r112-ci-lint | r112-01/ci-actionlint-coverage | a833dd25（Android PR #70 已合并） | 0 |
 
 ### Web 仓库（web/AD-Oreki-Edition）
 
