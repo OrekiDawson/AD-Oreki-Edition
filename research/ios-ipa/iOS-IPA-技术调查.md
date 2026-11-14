@@ -98,3 +98,16 @@
 - 证据：ZIP 索引（`zipinfo -1`）、`unzip -t`、Info.plist（plistlib）、Mach-O 头/加载命令（struct 解析）、`strings`（主二进制 97,303 行）、CoreData 模型（plistlib/strings）、zh-Hans Localizable.strings（plistlib）。
 - 状态：**身份/完整性/结构/框架/资源/存档线索 = PASS（静态）**；运行时行为、签名、真机验收 = **NOT RUN**；iOS MOD 开发 = **NOT STARTED（按任务要求）**。
 - 敏感性：未提交 IPA、完整二进制或游戏资源到 Git；IPA 已由 PM 仓库默认忽略规则排除。
+## 11. REA + Ghidra 反编译补充（2026-11-15 01:10）
+
+- 工具链：REA 6.8.0 + Ghidra 12.1.4（本地安装，JAVA_HOME=openjdk-21）；全程离线只读。
+- `rea analyze` 对主二进制分析 PASS（provider `ghidra` 12.1.4，arm64）。
+- `rea search --kind strings` 定位 `SaveUtils`/`SaveUtilsError`/`SaveUtils error: ` 等地址。
+- `rea decompile-all` 产出 **61,288** 个函数伪代码文件（`/tmp/ios_pseudocode_v2/functions/`）；
+  进程结束时报告 `decompile journal could not be updated`（unreadable_output），因此**全量导出状态为 PARTIAL/NOT RUN**，但已产出文件可作静态证据。
+- 关键函数证据：
+  - `0x1007d7f10.c`：`AntimatterDimensions_iOS/SaveType.swift` 断言函数（直接证明 SaveType 为 Swift 源实现）；
+  - `0x1000ed358.c`：使用 `Foundation.Date` + `String.Encoding` 的存档错误/序列化函数；
+  - `0x100a7ad8c.c`：同时构造 `Foundation.JSONEncoder` 与 `JSONDecoder`（Codable JSON 存档）；
+  - `0x10086da8c.c`：`Failed to obtain JSON string` 错误辅助函数。
+- 说明：Ghidra 伪代码是逆向产物、非原始源码；本报告不提交伪代码文件（体积与版权），仅记录结论与本地路径。

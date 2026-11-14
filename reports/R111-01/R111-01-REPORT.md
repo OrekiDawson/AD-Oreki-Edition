@@ -160,3 +160,9 @@
 1. 数值观察：m12/m13 均出现 eternities ~1e89、EP 指数 ~6.6e10、totalAntimatter 指数 ~9.0e15（≈2^53 浮点整数上限量级）。通关由原版 GameEnd 判据真实计算，非伪造成；但正式发布前需评估极端值下的存档/后续运行稳定性。
 2. Candidate/Verify/Release 与四渠道交付：本轮未运行（fail-closed 性质，需要合格 AGP 候选与独立 AVD 验收证据）。
 3. R8 ON 完整游戏运行：仍 BLOCKED（ClassCastException，实验开关保持关闭）。
+### iOS 反编译补记（01:10）
+
+- REA + Ghidra 12.1.4 已安装并运行；`rea analyze` PASS；`rea search` 定位 SaveUtils 字符串；
+- `rea decompile-all` 产出 61,288 个函数伪代码文件（PARTIAL：结束时 journal 更新失败，全量导出 NOT RUN）；
+- 关键证据：SaveType.swift 断言函数、Foundation Date/String.Encoding 存档函数、JSONEncoder+JSONDecoder Codable 存档路径、Failed to obtain JSON string 错误路径；
+- 结论仍为 C：原生 Swift/UIKit，存档 schema 同源但代码不可复用，iOS MOD 需独立实现/二进制注入。
