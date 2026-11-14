@@ -1,0 +1,273 @@
+# R110-01 执行报告（进行中）
+
+- 轮次：R110-01（2026-11-14 起，北京时间 UTC+8，周六全时段低谷）
+- Lead：DeepSeek（Harness）；本轮未启用子 Agent
+- 承接：R109-01 全部真实成果（Android 技术分支 aa3a2efb、R109 AVD 证据、R8 构建实验、Web/Pages 已验证状态）
+- 纪律：只记录真实验证过的结果；未运行 = NOT RUN，失败 = FAIL，受阻 = BLOCKED；不写 Player 字段、不注入资源、不伪造结算。
+
+---
+
+## 1. 启动状态核对（15:13–15:30）
+
+| 项 | 实测 |
+| --- | --- |
+| 宿主时间 | 2026-11-14 15:1x +08（周六，全时段低谷；下一高峰周一 09:00） |
+| AVD | emulator-5554（AVD ad-game-api37）在线；游戏进程存活，无 FATAL/ANR |
+| 采样器 | R109 m4-gameend 采样器在交接时已终止；15:16 以 --no-restart 续采到 m4-gameend-cont |
+| Android 仓库 | r107-01/agp-runtime HEAD aa3a2efb；本轮新增改动见 §5 |
+| Web 仓库 | feat/r108-01-web-reality-chain HEAD 416ce947（本轮未动） |
+
+---
+
+## 2. P0-A：Android 原版真实 gameEnd —— PASS（夹具存档）
+
+### 2.1 结论
+
+**Android 端已真实达成原版 isGameEnd=true。** 证据链：
+
+| 证据 | 值 |
+| --- | --- |
+| player.celestials.pelle.records.totalAntimatter | **1e1048.0788**（>= 1e1000） |
+| 用构建内 MOD 判据（OFFSET=1.0 / TARGET=1001.0）重算 endState | **1.01018 >= 1** |
+| player.isGameEnd | **true**（存档 player-gameend-e1048.json） |
+| 结束 UI | credits 结束序列 →「通关游戏 / 再玩一遍？/ 选择符文皮肤」 |
+| logcat | 15:41:56.519 OREKI_PELLE: GAME_END_REACHED isGameEnd=true（原版 GameEnd.gameLoop 置位） |
+| 崩溃/ANR | 无 |
+
+证据目录：android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m6-gameend/
+（README.md、player-gameend-e1048.json、live-01..10.png、endseq-1..3.png、logcat-gameend-filtered.txt）
+
+### 2.2 修复的真实 Bug（根因 → 最小修复）
+
+- 现象：Doom 后期 AM 指数长期停在 e612~e615，现实碎片仅按墙钟累积，Pelle 可重复升级
+  rebuyables 卡在 [8,4,0,0,0]（下一级 antimatterDimensionMult 需 1e10 碎片）。
+- A/B 实测（Oreki 设置页切换倍率，只读采样 player.json）：
+  - 倍率 100× → 10000×：维度产量提升约 100–115×（倍率对产量生效）；
+  - 同样对照下现实碎片速率都约 2.7e6/s（**完全不吃倍率**）。
+- 代码根因：Game.gameTick 中 Pelle.gameTick 用的是 move-wide/from16 v2, p2 的 raw diff，
+  未经过 4.1 的 OrekiSpeed.apply 注入点（维度产量用的是已放大的 Ref$DoubleRef.element）。
+  这与 R1 已修过的 a.d(DZ)（Ra 记忆/动量/莱特拉暗物质）是同一类缺陷。Web 端 game.js 的
+  唯一放大点让 Pelle.gameLoop 同口径吃倍率，因此这是真实的双端不一致。
+- 最小修复：scripts/build_mod.py 新增 4.1c，在 Game.gameTick 调用 Pelle.gameTick 前对 v2/v3
+  执行 OrekiSpeed.apply(D)；只改这一处，不动真实时间语义入口。构建自检从「apply 恰好 1 处」
+  收紧为「恰好 2 处：gameTick 主差 + Pelle 末日差」，并分别断言两处存在。
+- 修复后：现实碎片随倍率放大（1e12 级）→ antimatterDimensionMult 8→10、timeSpeedMult 4→6 →
+  维度倍率 10^(x^5.1/1e3) 爆炸 → totalAM 冲到 e1048 → endState 过 1 → 原版置 isGameEnd=true。
+
+### 2.3 边界（必须如实说明）
+
+1. 本次结束发生在**同签名覆盖安装后首次冷启动的「离线补帧」阶段**（加载界面显示“在你离开的 18 秒里”），
+   不是从零开始的实时墙钟跑次。它证明「Android 原版判据可真实达成、修复有效」，
+   **不等于** P0-B「默认新档 ≤180 分钟」通过。
+2. 存档是 R109-01 注入夹具（用途：终局链机制验证），非玩家真实新档。
+3. 结束后 isGameEnd=true，原版按设计冻结保存（本次捕获到 endState 刚过 1 时的存档）。
+
+### 2.4 构建产物
+
+- APK：build/gradle-stage/反物质维度.apk，84,691,115 bytes
+- SHA-256：2054c083601bd15fe26a3232185e0d5ac28c5f70afd3ce1e9f619d22bc18e555
+- 签名：v3；证书 SHA-256 95960bce0d8806124d72755d827fcd9216919cac29147635767a967360ed3197（原身份）
+- 构建：./gradlew assembleRelease --offline --no-daemon（1m41s，含 smali 自检）
+
+---
+
+## 3. PASS / FAIL / BLOCKED / NOT RUN 一览
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| P0-A Android 原版真实 isGameEnd | **PASS（夹具存档 + 离线补帧结束）** | totalAM=e1048、endState=1.0102、isGameEnd=true、结束 UI 与 logcat 齐全 |
+| P0-A 末日阶段倍率不一致根因 | **PASS（已修复并验证）** | A/B 实测 + 构建自检 + 结束结果三证 |
+| P0-A 旧长跑进程/存档保护 | PASS | 未清档；改动前存档已备份；仅在验证修复必需时重启游戏 |
+| P0-B 默认新档 ≤180 分钟 | **NOT RUN**（进行中） | 依赖修复版 APK 的真实新档跑次 |
+| P0-C AGP R8 OFF/ON AVD 运行 | NOT RUN | 未开始 |
+| P1 CI/PR 整合 | NOT RUN | 未开始 |
+| Web/Pages | 沿用 R109-01 已验证结论（本轮未重测、未改动） | — |
+
+---
+
+## 4. 本轮时间线
+
+- 15:13–15:30 启动核对、续采 m4、定位末日停滞。
+- 15:30–15:40 倍率 A/B 实测（100× / 10000×），定位 Pelle.gameTick raw diff 问题。
+- 15:40–15:42 修改 scripts/build_mod.py（4.1c + 自检）、重建 APK、覆盖安装。
+- 15:41:56 原版 GameEnd 置 isGameEnd=true。
+- 15:46–15:49 重启复现 + 存档取证：totalAM=1e1048、endState=1.0102、isGameEnd=true、
+  通关 UI（再玩一遍/符文皮肤）截图。
+- 15:50 以后：补证据 README、更新报告、启动 P0-B 新档跑次。
+
+---
+
+## 5. 变更清单
+
+- android/AD_Oreki_Edition_Android/scripts/build_mod.py
+  - 4.1c：Game.gameTick → Pelle.gameTick 前对 v2/v3 应用 OrekiSpeed.apply(D)
+  - verify_payload：apply 注入点自检 1 → 2 处，并分别断言
+- android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m4-gameend-cont/（续采 + UI 现场）
+- android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m6-gameend/（gameEnd 证据）
+
+---
+
+## 6. 环境与安全
+
+- 同一时间只允许一个重型 Android 构建；AVD 由 Lead 独占操作。
+- 未对共享 AVD 执行无协调的 pm clear/卸载/存档清理；改动前 player.json 已备份。
+- 速度设置已恢复默认 10000×（oreki_prefs.xml 核对）。
+- OOM/AVD：本轮无 OOM；qemu 进程稳定。
+
+---
+
+## 7. 恢复点 / 下一步
+
+1. P0-B：用修复版 APK 执行 --fresh 真实新档跑次（≤180min 墙钟、默认设置、独立采样），
+   记录完整里程碑（首无限/首永恒/首现实/RU/Teresa/IU15/Lai tier8/IU25/Pelle/Armageddon/Break/AM e1000/isGameEnd）。
+2. P0-C：AGP R8 OFF 先验收（隔离 AVD），再 R8 ON；复用 R109 的 R8 候选产物减少重复构建。
+3. P1：PR #43 / #31 安全整合与 CI 核验。
+4. 正式交付：Candidate → Verify → Release → 四渠道同一 SHA-256。
+
+---
+
+## 8. P0-B 进行中（15:51:49 启动）
+
+- APK：build/gradle-stage/反物质维度.apk（SHA-256 2054c083601bd15fe26a3232185e0d5ac28c5f70afd3ce1e9f619d22bc18e555）
+- 方式：scripts/tests/r109/endgame_loop.py --fresh --seconds 11400 --sample 15
+  （pm clear 真新档、默认设置、真实墙钟计时、只读采样 player.json + logcat）
+- 目录：android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m7-fresh-180/
+- 启动后手动点了一次加载页「开始游戏」（未写任何存档字段）
+- 早期采样：t=45s AM=e89；t=180s AM=e136（realities=0、break=false），游戏在正常推进
+- 门禁：真实墙钟 <= 10800s 且原版 isGameEnd=true 才算 PASS；否则记录精确墙钟/最后阶段/瓶颈
+
+## 9. Web / Pages 与 PR 状态复核（本轮只读）
+
+- oreki.net /deployment.json：web_sha=8914ea5b842aad34a36116b5947b3b03f6df6955、
+  web_ci_run_id=43551150141 —— 与 R109-01 交接一致，线上为已验证版本；本轮未动 Web 代码、未重新部署。
+- Android PR #43（r109-01/ci-integration，head 2f8d8f10）：Draft、MERGEABLE、
+  4 个检查全部 SUCCESS（run 43557989232 / 43557989250）。
+- Android PR #31（r107-01/agp-runtime，head 已更新为本轮 c6526cf2）：Draft、CONFLICTING。
+- PR #35/#30/#15：Draft。
+- 结论：P1 的合并/整合需要独立工作树与 PR 权限内操作，本轮尚未开始；未关闭 Draft 保护、未跳过任何检查。
+
+## 10. P1 进展（16:0x）
+
+- 在 _wt_r109_ci 工作树（PR #43 分支 r109-01/ci-integration，原 head 2f8d8f10，工作树干净）上
+  合并 origin/r107-01/agp-runtime（c6526cf2）：把 R109-01 六项真机修复 + R110-01 Pelle 末日倍率修复
+  带进 PR #43 基线。
+- 冲突 2 个 Kotlin 文件，已按「保留双方语义」手工解决：
+  - OrekiPelle.kt staticCall：采用 staticMethodOf（R109-01 ABI 修复），变量名沿用 PR #43 的语义命名 clazz/method；
+  - OrekiLaitela.kt imaginaryMachines：采用 getter h()D + declared-field 回退（R109-01 private 字段修复），
+    变量名沿用语义命名 clazz/fieldRef；
+  - build_mod.py 自动合并，含 4.1c 与「apply 注入点恰好 2 处」自检；py_compile 通过。
+- 合并提交 791be582 已 push 到 origin/r109-01/ci-integration（PR #43 Draft 保持 Draft，未关闭保护）。
+- CI 待触发/观察中；未合并到 main、未跳过任何检查、未改 Ruleset。
+
+## 11. P1 结果：PR #43 已按保护规则合并到 main（2026-11-14 16:08）
+
+- 合并前 head：e72fa87d（在 791be582 合并基础上修复 CI 编译/命名问题）
+- 合并后 main：**89dd3cb6**（merge commit，主题含 R110-01 P0-A）
+- CI：4 项全部 PASS
+  - 源码规范与回归检查（含新增 Kotlin 命名零新增违规，run 43574026359）
+  - AGP 9.5.1 Kotlin DEX parity（run 43574026359）
+  - Source checks (no proprietary APK baseline)（必需检查，run 43574026359）
+  - R8 优化前后 Release 对照（不发布，run 43574026369）
+- 修复的真实问题（合并后 CI 首轮失败 → 修复）：
+  1. 表达式体函数内 return（Kotlin 2.x 禁止）：GameApi.requestDimensionBoost/requestGalaxy、
+     OrekiLaitela.imaginaryMachines/exitRun 改为块体；
+  2. 新增命名违规：iu25Cost 的 m/e → mantissaNumber/exponentNumber、exitRun 的 m → exitMethod、
+     ds6 → ds6Bought；命名增量检查 PASS（current 11 < old 63，零新增）。
+- 保护规则遵守：main-protection ruleset 未修改；必需检查为 Source checks；未强推、未改历史、
+  未删除旧技术分支；PR #31 保持 Draft 与历史证据。
+- 发布门禁未触发：Candidate/Verify/Release 仍 fail-closed，本轮未发布任何 APK。
+
+### P1 补充：main 合并后 CI
+
+- main head 89dd3cb6 的 Android 源码持续集成 run 43574406523：**SUCCESS**（2026-11-14T08:08:55Z）。
+- 旧 main 068e93e9 的 run 43554126961 仍为历史成功记录，未改写。
+
+## 12. P0-B 第一次跑次（m7）：Teresa hold 自锁 FAIL —— 已定位并修复
+
+- 跑次：15:51:49 启动 --fresh 真实新档（APK 2054c083…，默认设置）。
+- 真实进度（PASS 的部分）：
+  - 首次永恒 ~3.75 min（et=1、EP=2.1e8）；
+  - 首次现实 ~9.75 min（realities=1，16:01:13，由 180s hold timeout 放行）；
+  - EC1..EC12 全部 5/5（16:11 左右）、ds6 于 ~20.5 min 买入、IM 4.7e10（>IU15 成本）。
+- FAIL 点（真实自锁）：16:01 以后 realities 卡在 1 长达 15 分钟以上；
+  OREKI_REALITY_DIAG 持续 teresaHolding=true，OREKI_TERESA_HOLD 每 4s 打印
+  pouredAmount=149.0（远未 1e24），而存档 reality.upgradeBits=0、realityMachines=0。
+  ⇒ 「压现实 → 没有 RM → 浇不动 → 继续压现实」死锁；hold timeout 180s 只在 16:01:13 出现一次。
+  日志：reports/R110-01/avd-evidence/m7-fresh-180/logcat.txt。
+- 修复（最小、Kotlin 业务 + Smali 只转发）：
+  - 新增 Kotlin OrekiTeresaGate.check(rawHolding)：独立复核 hold——
+    ① 一次性 RU 必须 20/20；② realityMachines>0；③ 每次 hold 最长 180s 墙钟，
+    超时强制放行并冷却 60s；任何异常一律放行（fail-open，避免冻结游戏）。
+  - OrekiReality.smali 在 isHolding() 结果后调用该闸门（只读，不写存档字段）。
+- 处置：m7 判定 FAIL（180 分钟门禁未通过），停止该跑次；用修复版 APK 从 pm clear 新档重跑 m8。
+
+### m8 跑次（修复版）
+
+- APK：build/gradle-stage/反物质维度.apk，84,695,211 bytes，
+  SHA-256 336acf72d2320b7977b5f7a848d28d559f791fac174a872eee7c3e689b6d9a01，签名证书 95960bce…3197。
+- 启动：16:23:10（--fresh，pm clear 后全新存档；15s 后手动点了一次加载页「开始游戏」）。
+- 目录：android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m8-fresh-180/
+- 门禁：真实墙钟 <= 10800s 且原版 isGameEnd=true。
+
+## 13. 目录整理（用户 R110-01 补充指令，2026-11-14 16:24–16:45）
+
+### 13.1 整理前根目录（节选）
+
+- 21 个 _wt_* 开发工作树（约 13 GB）散落在根目录：_wt_android_actions/ci/mainfix/r8/r8_avd_evidence/r8_followup/r8_fullgame/zh、_wt_r109_build/ci/endgame/web、_wt_r110_fix、_wt_web_actions/ci/zh、_wt_pages_ci/actions/smoke/zh（其中 _wt_pages_ci 是 Pages 仓库主检出）。
+- 其它：android/、web/、frame-observer/、build/（75M）、test-results/、work/、environment/、shared/、docs/、tasks/、reports/（1.6G）、handoff/（65M）、archive/、skills/（6.3M）、.agents/（7.7M）、.codex-attachments/、.workbuddy/、.tmp/、package.json、skills-lock.json、AGENTS.md、FACTS.md、README.md、RULES_INDEX.md、PROJECT_PAUSED.md、WEB_ANDROID_DIFFERENCES.md。
+- 根目录**没有** .git（确认不是已有仓库；未运行 git init 于错误位置，见 13.6）。
+
+### 13.2 整理后根目录
+
+- 正式工程：android/、web/、frame-observer/；
+- worktrees/：android/（12 个）、web/（5 个）、pages/（repo + 3 个）；
+- 规则/事实/文档/任务/报告/交接：AGENTS.md、FACTS.md、README.md、RULES_INDEX.md、PROJECT_PAUSED.md、WEB_ANDROID_DIFFERENCES.md、docs/、tasks/、reports/、handoff/、archive/；
+- 工具与既有产物：scripts/、shared/、environment/、work/、build/、test-results/、skills/、skills-lock.json、package.json、.agents/、.codex-attachments/、.workbuddy/、.tmp/；
+- 根目录已无 _wt_*。
+
+### 13.3 Git Worktree 迁移清单与路径映射
+
+- 完整表见 docs/WORKTREE_MAPPING.md（旧路径→新路径、仓库、分支、HEAD、迁移前脏文件数）。
+- Android：12 个全部用 git worktree move 迁入 worktrees/android/（actions、ci、mainfix、r8、r8-avd-evidence、r8-followup、r8-fullgame、zh、r109-build、r109-ci、r109-endgame、r110-fix）。
+- Web：4 个 git worktree move 迁入 worktrees/web/（actions、ci、zh、r109-web）；web/_wt_deploy 一并迁为 worktrees/web/deploy。
+- Pages：3 个 worktree move 迁入 worktrees/pages/（actions、smoke、zh），主检出 _wt_pages_ci 整体 mv 为 worktrees/pages/repo，并用 git worktree repair 修复双向 gitdir 链接。
+- 未移动：4 个历史 prunable 登记（Windows 旧路径 C:/Users/Oreki/...，Android 2 个、Web 2 个）保留，不执行 prune。
+
+### 13.4 未提交工作与未跟踪文件保护
+
+- worktrees/android/r8-fullgame：3 个脏文件（agp/app/build.gradle.kts、OrekiIu15Sprint.kt、未跟踪 proguard-rules.pro）已随目录迁移保留。
+- worktrees/android/r110-fix：1 个脏文件（reports/r50 二进制换行产物）保留。
+- worktrees/web/zh：1 个未跟踪目录（scripts/tests/__pycache__）保留。
+- 迁移前逐项记录 branch/HEAD/dirty；迁移后逐项复核一致；未执行 reset/clean/prune。
+
+### 13.5 保留/未迁移内容及依据
+
+- .agents/、.codex-attachments/、.workbuddy/、.tmp/、skills/：Harness/Codex/工具数据与技能目录，路径敏感，保持原位（用户：避免无意义重命名与路径迁移）。
+- build/、test-results/、work/、environment/、shared/：按用户补充指令复用现有目录，不强制新建 artifacts/。
+- docs/、tasks/、reports/、handoff/、archive/：保留原结构与历史路径；历史报告中的旧路径不改写，以映射表为准。
+- 正在使用的共享 AVD（emulator-5554）与 m8 fresh 跑次采样器位于 android 正式工程目录内，迁移期间未中断。
+
+### 13.6 根目录轻量项目管理仓库（评估结果）
+
+- 确认根目录原本没有 .git；在此基础上建立**本地**轻量仓库（不包含嵌套仓库/大型证据/缓存）。
+- 提交：84b4a84；167 个文本文件，36,145 行新增，约 2.6 MB；无二进制、无 apk/jks/日志、无密钥扫描命中；reports/handoff 只收 .md；android/、web/、frame-observer/、worktrees/ 由严格 .gitignore 排除，不转 submodule、不合并历史。
+- 远端仓库**未创建**：需受控授权与 GitHub 管理方（ChatGPT）决策；本轮未自动创建、未上传。
+
+### 13.7 受影响路径与验证结果
+
+- git worktree list：Android 12 现存 + 2 prunable；Web 5 现存 + 2 prunable；Pages 1 主检出 + 3 worktree，全部指向新路径。
+- 每个迁移 worktree 的 HEAD/分支/脏文件与迁移前一致（PASS）。
+- 根目录无 _wt_*（PASS）；android/web/frame-observer/pages 主仓库可正常访问（PASS）。
+- m8 AVD 跑次与采样器未中断（PASS）。
+- 当前生效的配置/脚本/CI 未引用 _wt_* 路径；仅 docs/FACTS.md 历史记录与 DSH 历史会话包含旧路径（按规则不改写）。
+
+### 13.8 规则固化与 Git 变更
+
+- 根 AGENTS.md 新增第 12 节（目录与 Worktree 治理）；本地 PM 仓库随首次提交入库。
+- Android AGENTS.md：PR #47（r110-01/docs-governance）新增第 12 节；Web AGENTS.md：Web PR #28（r110-01/docs-governance）新增第 12 节；均走既有 CI。
+- 未改任何游戏代码、构建链、签名、版本号与发布门禁。
+
+### 13.9 剩余 BLOCKED / 待决策
+
+- 根目录 PM 仓库远端创建与推送：BLOCKED（需受控授权；本地仓库已就绪）。
+- 4 个 Windows 历史 worktree 登记：保留 prunable，未处理（不影响开发）。

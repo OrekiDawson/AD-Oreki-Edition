@@ -1,0 +1,44 @@
+# ============================================================
+# 默认忽略一切，只显式允许经过核验的项目管理文件
+# 本仓库不包含：子仓库源码、worktrees、build、test-results、日志、存档、APK、
+# 反混淆大 JSON、AVD 镜像、密钥/凭据、代理/会话数据与任何未核验大文件
+# ============================================================
+*
+!.gitignore
+
+# 根目录规则、事实、索引与项目级配置
+!/AGENTS.md
+!/FACTS.md
+!/README.md
+!/PROJECT_PAUSED.md
+!/RULES_INDEX.md
+!/WEB_ANDROID_DIFFERENCES.md
+!/package.json
+!/skills-lock.json
+
+# 项目级管理文档（不含历史开发记录）
+!/docs/
+!/docs/WORKTREE_MAPPING.md
+!/docs/REPOSITORIES.md
+
+# 任务索引
+!/tasks/
+!/tasks/INDEX.md
+
+# 交接索引与最近两次关键交接
+!/handoff/
+!/handoff/INDEX.md
+!/handoff/R109-01-交接-2026-11-14.md
+!/handoff/R107-01-交接-2026-11-14-终版.md
+
+# 当前轮次开发报告
+!/reports/
+!/reports/R110-01/
+!/reports/R110-01/*.md
+
+# 项目级脚本与跨端共享规范
+!/scripts/
+!/scripts/*.py
+!/shared/
+!/shared/spec/
+!/shared/spec/*.json

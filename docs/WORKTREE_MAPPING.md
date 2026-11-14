@@ -1,0 +1,70 @@
+# Worktree 与根目录映射（R110-01 目录整理）
+
+> 本表记录 2026-11-14 目录整理前后的事实路径。历史报告/交接中的旧路径属于当时事实，不改写；以本表为准。
+
+## 1. 根目录变化
+
+整理前根目录（节选）：大量 _wt_* 开发工作树（21 个，约 13 GB）、build/、test-results/、work/、environment/、shared/、docs/、tasks/、reports/、handoff/、archive/、skills/、.agents/、.codex-attachments/、.workbuddy/、.tmp/、package.json、各规则与事实文件、正式工程目录 android/、web/、frame-observer/。
+
+整理后根目录：android/、web/、frame-observer/、worktrees/（android、web、pages）、docs/、tasks/、reports/、handoff/、archive/、scripts/、shared/、environment/、work/、build/、test-results/、skills/、.agents/、.codex-attachments/、.workbuddy/、.tmp/、skills-lock.json、package.json、AGENTS.md、FACTS.md、README.md、RULES_INDEX.md、PROJECT_PAUSED.md、WEB_ANDROID_DIFFERENCES.md；根目录不再有 _wt_* 目录。
+
+## 2. Git Worktree 迁移清单
+
+### Android 仓库（android/AD_Oreki_Edition_Android）
+
+| 旧路径 | 新路径 | 分支 | HEAD | 迁移前脏文件 |
+| --- | --- | --- | --- | --- |
+| _wt_android_actions | worktrees/android/actions | ci/r108-android-actions-vnext | 541412d6 | 0 |
+| _wt_android_ci | worktrees/android/ci | ci/r108-android-p0-fix | 61e0b407 | 0 |
+| _wt_android_mainfix | worktrees/android/mainfix | ci/r108-android-main-p0 | efa11d33 | 0 |
+| _wt_android_r8 | worktrees/android/r8 | experiment/r108-r8-android | b5e24b25 | 0 |
+| _wt_android_r8_avd_evidence | worktrees/android/r8-avd-evidence | experiment/r108-r8-avd-evidence | 4b7300f0 | 0 |
+| _wt_android_r8_followup | worktrees/android/r8-followup | experiment/r108-r8-evidence | d0b50024 | 0 |
+| _wt_android_r8_fullgame | worktrees/android/r8-fullgame | experiment/r108-r8-fullgame | d3b58fe2 | 3（已保留） |
+| _wt_android_zh | worktrees/android/zh | ci/r108-zh-android | 655a4c94 | 0 |
+| _wt_r109_build | worktrees/android/r109-build | r109-01/agp-r8 | 15d33487 | 0 |
+| _wt_r109_ci | worktrees/android/r109-ci | r109-01/ci-integration | e72fa87d | 0 |
+| _wt_r109_endgame | worktrees/android/r109-endgame | r109-01/endgame | fe1f2f48 | 0 |
+| _wt_r110_fix | worktrees/android/r110-fix | r110-01/teresa-hold-fix | cfae6c24 | 1（reports/r50 二进制换行产物，已保留） |
+| （新增） | worktrees/android/r110-teresa-gate | r110-01/teresa-gate | 2d92c3d1（PR #46） | 0 |
+| （新增） | worktrees/android/r110-docs | r110-01/docs-governance | 见 PR #47 | 0 |
+
+### Web 仓库（web/AD-Oreki-Edition）
+
+| 旧路径 | 新路径 | 分支 | HEAD | 迁移前脏文件 |
+| --- | --- | --- | --- | --- |
+| _wt_web_actions | worktrees/web/actions | ci/r108-web-actions-vnext | 89f3fd4d | 0 |
+| _wt_web_ci | worktrees/web/ci | ci/r108-web-playwright-lock | da86271f | 0 |
+| _wt_web_zh | worktrees/web/zh | ci/r108-zh-web | 95ec0d3b | 1（scripts/tests/__pycache__，已保留） |
+| _wt_r109_web | worktrees/web/r109-web | r109-01/web-pages | 0adb5623 | 0 |
+| web/_wt_deploy | worktrees/web/deploy | detached | 6e90edef | 0 |
+| （新增） | worktrees/web/r110-docs | r110-01/docs-governance | 见 Web PR #28 | 0 |
+
+### Pages 仓库（OrekiDawson.github.io）
+
+| 旧路径 | 新路径 | 分支 | HEAD | 备注 |
+| --- | --- | --- | --- | --- |
+| _wt_pages_ci（该仓库主检出） | worktrees/pages/repo | ci/r108-pages-live-smoke | c55a3e3b | 主仓库目录整体 mv 后用 git worktree repair 修复链接 |
+| _wt_pages_actions | worktrees/pages/actions | ci/r108-pages-actions-vnext | de14ec14 | git worktree move |
+| _wt_pages_smoke | worktrees/pages/smoke | ci/r108-pages-smoke-csp | 030330aa | git worktree move |
+| _wt_pages_zh | worktrees/pages/zh | ci/r108-zh-pages | 8143e718 | git worktree move |
+
+## 3. 未移动/保留项
+
+- 两个 Android 仓库 prunable 登记（Windows 旧路径 C:/Users/Oreki/...）与两个 Web 仓库 prunable 登记：保留，不执行 prune（历史登记）。
+- .agents、.codex-attachments、.workbuddy、.tmp、skills/：属于 Harness/Codex/工具数据与技能目录，路径敏感，保持原位，不迁移。
+- build/、test-results/、work/、environment/、shared/、docs/、tasks/、reports/、handoff/、archive/：保留现有结构与路径（按用户补充要求，优先复用现有目录，不强制新建 artifacts/）。
+- 正在使用的共享 AVD（emulator-5554）与 m8 fresh 跑次采样器位于 android 正式工程目录内，未受影响；迁移期间运行持续。
+
+## 4. 路径验证（整理后）
+
+- git worktree list：Android 12 个现存 worktree + 2 个 prunable；Web 4 个现存 + 1 个 deploy + 2 个 prunable；Pages 1 主检出 + 3 worktree，全部指向新路径。
+- 每个迁移后的 worktree 均通过 git rev-parse HEAD / status 校验，HEAD 与分支和迁移前一致，脏文件数量与内容保留。
+- 根目录 ls 不再包含 _wt_*。
+- Android/Web/Pages 主仓库可正常访问；m8 AVD 跑次与采样器未中断。
+
+## 5. 引用与后续
+
+- 当前生效的配置/脚本/CI 未引用 _wt_* 路径（已检索；仅 docs/FACTS.md 历史记录与 DSH 历史会话包含旧路径，按规则不改写）。
+- 新建 worktree 一律使用 worktrees/ 下分类目录，并登记本表。
+- 根目录轻量项目管理仓库：评估后建立（本地，严格 .gitignore，不包含嵌套仓库与大型证据）；远端创建需受控授权，未在本轮自动创建。
