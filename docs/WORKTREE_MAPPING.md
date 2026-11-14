@@ -68,3 +68,12 @@
 - 当前生效的配置/脚本/CI 未引用 _wt_* 路径（已检索；仅 docs/FACTS.md 历史记录与 DSH 历史会话包含旧路径，按规则不改写）。
 - 新建 worktree 一律使用 worktrees/ 下分类目录，并登记本表。
 - 根目录轻量项目管理仓库：评估后建立（本地，严格 .gitignore，不包含嵌套仓库与大型证据）；远端创建需受控授权，未在本轮自动创建。
+
+## R110-01 临时迁移/规则 worktree（已清理）
+
+2026-11-14 19:58 清理以下已完成用途的临时 worktree（分支均未合并或已合并后删除）：
+- worktrees/android/r110-rules（规则 PR #54，因 main 已落地等价规则而关闭）
+- worktrees/android/r110-c1（C1 迁移，PR #56 已合并到 main 7975a6c4）
+- worktrees/web/r110-rules（Web 规则 PR #32，main 已有等价规则，关闭）
+- worktrees/pages/rules、worktrees/pages/r110-rules（Pages 规则 PR #12，main 已有等价规则，关闭）
+清理后 git worktree prune 校验通过；无未提交内容丢失（均为已推送/已关闭分支）。
