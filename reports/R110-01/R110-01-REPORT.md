@@ -538,3 +538,15 @@ AVD：emulator-5554（API 37），脚本 scripts/tests/r107/avd_gate.py --mode a
   ③ UTF-8 校验静默替换 → CharsetDecoder REPORT 严格解码。
 - 合并后本地验证（每次修复后）：AGP R8 OFF 构建 PASS，APK SHA-256 恒为 `18716d87…`（与 AVD 门禁 PASS 候选一致）。
 - 合并后 main CI（7975a6c4）运行中，结果以 GitHub Actions 为准。
+
+## 18. P0-B 真实新档 180 分钟跑次 m12（AGP R8 OFF 候选，进行中）
+
+- 开始：2026-11-14 19:59:31（北京时间），AVD emulator-5554（API 37）。
+- APK：AGP R8 OFF 完整游戏候选 18716d87…（81,511,143 B），pm clear 全新存档，默认设置，无注入。
+- 采样：scripts/tests/r109/endgame_loop.py --seconds 11400 --sample 15 --fresh；
+  证据目录 reports/R110-01/avd-evidence/m12-agp-fresh-180/。
+- 早期里程碑（真实采样）：
+  - t=45s AM e83；t=105s AM e195；t=405s et=3、EP=1.4e41、maxEPexp=41；
+  - EC 自动化正常（EC4 settle/respec 5/5、EC 购买推进），canReality=false（bootstrap 期预期）。
+- 说明：本跑次首次使用「AGP 原生完整游戏构建产物」执行新档计时，与旧链 smali APK 的 m11 证据可对照。
+- 当前结论：**进行中（NOT RUN 完成）**；以真实采样与最终 isGameEnd 为准，不得提前判定 PASS。
