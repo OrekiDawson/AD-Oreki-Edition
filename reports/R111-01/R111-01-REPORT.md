@@ -166,3 +166,17 @@
 - `rea decompile-all` 产出 61,288 个函数伪代码文件（PARTIAL：结束时 journal 更新失败，全量导出 NOT RUN）；
 - 关键证据：SaveType.swift 断言函数、Foundation Date/String.Encoding 存档函数、JSONEncoder+JSONDecoder Codable 存档路径、Failed to obtain JSON string 错误路径；
 - 结论仍为 C：原生 Swift/UIKit，存档 schema 同源但代码不可复用，iOS MOD 需独立实现/二进制注入。
+## 16. 【P0，01:15 新发现】AGP 候选晚期存档重载失败（enjarify 丢失泛型 Signature）
+
+- **现象（真实 AVD 复现）**：AGP R8 OFF 候选（18716d87…）加载 m13 真实晚期存档（player-430，realities 9、Lai'tela 已解锁）时抛
+  `ClassCastException: com.google.gson.internal.LinkedTreeMap cannot be cast to ...DarkMatterDimensionState`，回退到 before-first-infinity；
+  **同一存档在 smali 稳定版 `release/反物质维度.apk` 加载正常**（0 异常，游戏继续运行）。
+- **根因（字段级）**：AGP 游戏代码来自 enjarify DEX→JAR→D8 链，转换丢失原版 `dalvik/annotation/Signature` 泛型签名；
+  `Player$Laitela.dimensions` 基线为 `List<DarkMatterDimensionState>`（有 Signature），候选中只剩裸 `Ljava/util/List;`，
+  Gson 因此反序列化为 LinkedTreeMap，原版 `player.h.f()` 的 check-cast 崩溃。
+- **规模化统计**：base 含 Signature 的 2,403 个类中，候选缺失 2,377 个（98.9%）——系统性元数据丢失，非单字段问题。
+- **影响（重要修正）**：
+  - m13 的 112 分钟通关 **只证明游戏过程 PASS**，不证明存档兼容/发布门禁；
+  - **AGP 候选存档重载 = FAIL，不得作为发布候选**；已发布 smali 稳定版不受影响；
+  - Issue #25 保持 BLOCKED；修复方向 = 转换器保留 DEX 注解/泛型签名（或严格验证的注解回填），不得改业务绕过。
+- **证据**：reports/R111-01/p0-agp-save-reload/（RESULT.md、AGP/smali 全量 logcat、两侧 after-load player.json、字段摘录）；Android PR #67；Issue #25 已留言。
