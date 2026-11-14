@@ -103,3 +103,26 @@
 - 技术障碍：无 iOS 源码、需 macOS/Xcode 与签名、Swift 二进制注入成本高、分发只能侧载；运行时验证 NOT RUN。
 - 报告：research/ios-ipa/iOS-IPA-技术调查.md（本地静态证据；未提交 IPA/二进制/游戏资源）。
 - 后续：REA + Ghidra 12.1.4 已安装并启动对主二进制的反编译分析（进行中，结论待补）。
+## 11. build_mod 退役 C2（Issue #52 阶段二）
+
+- **C2 = PASS**：PR #64 合并 main（01f8c4a4）；退役台账 PR #65 同步状态。
+- 变更：AGP 新增 `generateChangelogZh`，独占输出 `build/agp-generated-res/raw/changelog.txt`；
+  `agp_prepare_fullgame.stage_resources` 排除 `res/raw/changelog.txt`；`res.srcDirs` 叠加生成目录，mergeResources 显式依赖；
+  `build_mod.py` 在 `OREKI_AGP_BASE=1` 时跳过 `patch_changelog_zh`（普通 smali 路径不变）。
+- Codex 两个 P2 已修复并复核：① 不再改写 prepare 声明输出（连续两次调用第二次 UP-TO-DATE，stage mtime 不变）；
+  ② 旧 build_mod 已翻译输入可识别（与当前译文逐字一致才接受，否则失败）。
+- 验证证据：
+  - 基座构建 PASS，日志 `R111-C2] AGP 基座…build_mod 跳过`；
+  - 生成产物 10,956 B，SHA-256 `b5168107…`，与旧 `patch_changelog_zh` 产物逐字节一致；
+  - AGP R8 OFF 候选构建 PASS，APK SHA-256 `18716d87…`（与既已 AVD 通关候选逐字节一致），
+    APK 内更新日志唯一（res/e9.txt）且 SHA-256 一致；阶段目录无 changelog 残留；
+  - `test_agp_fullgame_prepare.py` 5 tests OK（新增 changelog 排除断言）。
+- 未删除 build_mod.py；删除仍需 #52 的完整 AGP 无脚本构建与真实门禁。
+
+## 12. iOS IPA 反编译分析（REA + Ghidra，补充任务）
+
+- 工具链：REA 6.8 已有；按 REA 要求安装 Ghidra 12.1.4（/home/oreki/tools/ghidra_12.1.4_PUBLIC）。
+- REA `rea analyze` 对主二进制 arm64 Mach-O 分析 PASS（provider Ghidra 12.1.4）；
+  REA `rea search --kind strings` 命中 `SaveUtilsError`(0x100fe6af8)、`SaveUtils`(0x100fe6b19)、`SaveUtils error: `(0x1010a1f60)。
+- `rea decompile-all` 全函数反编译进行中（NOT RUN：耗时较长，完成后补充关键存档/SaveType 函数伪代码）。
+- 结论不变：iOS 为原生 Swift/UIKit 实现，存档与 Android/Web schema 同源但代码不能复用；iOS MOD 属独立工程量。
