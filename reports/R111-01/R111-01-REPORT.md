@@ -133,3 +133,30 @@
   - candidate-unified.yml 移除多余 compileKotlinClasses 预调用，更新过期注释；actionlint + Source CI PASS；候选端到端运行需受保护 Environment 审批（NOT RUN）。
 - **CI-4（Candidate/Verify/Release 共享校验去重）= NOT RUN**：release-gate/release-unified 约 90% 重复，但抽取 reusable workflow 属发布关键路径，无法在本轮 PR 中端到端验证，保留到下一轮以独立 PR + 受保护环境演练处理。
 - **CI-5 = PASS**：Web PR #36 合并（web main 09d513f），Web CI run 43605055088/43605224696 PASS。
+## 14. 本轮结论汇总（R111，2026-11-15 01:10）
+
+| 项目 | 状态 | 证据 |
+|---|---|---|
+| P0-A Android 真实运行稳定性 | PASS | m13 全程 112 分钟进程存活、0 FATAL/ANR；原版通关 UI |
+| P0-B 默认新档 ≤180 分钟真实通关 | PASS（2 次） | m12 114.3 分钟、m13 112.25 分钟，均 isGameEnd=true |
+| P1-B AGP 构建迁移 C1（教程资产） | PASS（前序轮次） | 已合并 |
+| P1-B AGP 构建迁移 C2（更新日志） | PASS | PR #64（01f8c4a4）、台账 PR #65（c06a0454） |
+| P1-B build_mod 退役 C4/C5 | NOT RUN | 待后续独立闭包 |
+| P1-A 效能/双端差异 | NOT RUN（本轮顺延） | AVD 长跑与构建迁移占满夜间资源 |
+| CI-1 Web 缓存 | PASS | Web PR #35（9d44398），run 43603781480 / 43603884003 |
+| CI-2 R8 重试与失败证据 | PASS | Android PR #58（f84f71b6），run 43603773697（158s，对照 43591926434 201s） |
+| CI-3 Candidate 单次 Gradle | PASS | PR #66（7e3b3ef6），本地干净验证 + actionlint/Source CI |
+| CI-4 共享校验去重 | NOT RUN | 发布关键路径，需受保护环境演练 |
+| CI-5 Pages 部署可观测性 | PASS | Web PR #36（09d513f），run 43605055088/43605224696 |
+| CI-6 AGP 失败证据 | PASS | Android PR #59（70983620），main CI 43604563435 |
+| CI-7 权限收敛 | PASS | Android PR #60（5f26238e），main CI 43604655866 |
+| S0/S1 目录标准化 | PASS | Issue #61、PR #63（3b03d1c5）、docs/PROJECT_LAYOUT_S0.md |
+| S2–S4 目录迁移 | NOT RUN | 依赖 #25/#52 与正式门禁 |
+| iOS IPA 静态调查 | PASS（静态） | research/ios-ipa/iOS-IPA-技术调查.md；结论 C |
+| iOS REA/Ghidra 反编译 | 进行中 | analyze PASS；decompile-all 后台运行（NOT RUN） |
+
+### 遗留 P1
+
+1. 数值观察：m12/m13 均出现 eternities ~1e89、EP 指数 ~6.6e10、totalAntimatter 指数 ~9.0e15（≈2^53 浮点整数上限量级）。通关由原版 GameEnd 判据真实计算，非伪造成；但正式发布前需评估极端值下的存档/后续运行稳定性。
+2. Candidate/Verify/Release 与四渠道交付：本轮未运行（fail-closed 性质，需要合格 AGP 候选与独立 AVD 验收证据）。
+3. R8 ON 完整游戏运行：仍 BLOCKED（ClassCastException，实验开关保持关闭）。
