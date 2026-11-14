@@ -71,3 +71,13 @@
 - CI-4（Candidate/Verify/Release 共享验证去重）：未开始（大改，需独立测试）。
 - CI-5（Pages 跨仓部署可观测性）：分析完成，改动未提交（NOT RUN）。
 - 历史失败 Run 43591790766/43591790861/43551377126 均已被后续成功 Run 覆盖；本轮未重复修复。
+## 8. 目录标准化 S0/S1（Issue #61，与 R111 并行）
+
+- PR #62（规则：AGENTS §16 + DELIVERY_RULES §11）已由 main 合并；本轮核对后未重复创建。
+- **S0 依赖盘点 = PASS**：docs/PROJECT_LAYOUT_S0.md（PR #63，合并 main 3b03d1c5）：
+  - 现状：根 Groovy 旧链 + 独立 agp/ Kotlin DSL 双入口；AGP Kotlin 源 = scripts/payload/kotlin + build/kt/generated；
+  - 消费者：根 build.gradle、agp/app/build.gradle.kts、candidate-unified.yml、r8-experiment.yml、ci.yml、scripts/*.py 与 reconstructed 研究脚本；
+  - 输出旧→新路径映射（安全等级/先决条件）、风险清单与 S2/S3/S4 闭包计划。
+- **S1 = PASS**：README §6 修正为真实双构建现状，并声明 S3/S4 前目标结构不生效；未改动构建/源码/CI/游戏行为。
+- S2/S3/S4 = NOT RUN（依赖 #25/#52 与正式门禁）。
+- Issue #61 已记录 S0/S1 进展与下一步闭包顺序。
