@@ -41,6 +41,7 @@
 | web/_wt_deploy | worktrees/web/deploy | detached | 6e90edef | 0 |
 | （新增） | worktrees/web/r110-docs | r110-01/docs-governance | 见 Web PR #28 | 0 |
 | （新增） | worktrees/web/r112-web | r112-01/web-p1 | c77126f（Web PR #37，R112-01-W） | 0 |
+| （新增） | worktrees/web/r112-web2 | r112-01/web-p1-2 | 4aa14a3（Web PR #38，R112-01-W2） | 0 |
 
 ### Pages 仓库（OrekiDawson.github.io）
 
