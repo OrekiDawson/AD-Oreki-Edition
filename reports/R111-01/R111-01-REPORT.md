@@ -48,3 +48,26 @@
 
 - AVD emulator-5554 正被 m13 独占；采样进程运行中。
 - Android 技术分支 1bb77df2（已推送）；工作区含未跟踪历史证据目录。
+## 7. CI/CD 优化（R111 专项，进行中）
+
+### 7.1 已合并（真实 PR + CI Run）
+
+| 项目 | 变更 | PR | Commit | 验证 |
+|---|---|---|---|---|
+| CI-1 Web 缓存 | 删除无效的 node_modules 缓存；保留 ~/.npm 与精确 Chromium 缓存 | Web #35 | 9d44398 | Web CI run 43603781480（PR，45s，Node+Chromium 全 PASS）；main push run 43603884003（56s），Mobile Chromium smoke 38s |
+| CI-2 R8 实验 | 移除确定性构建的 3 次整包重试；日志 tee 落盘；证据 if: always() 上传 | Android #58 | f84f71b6 | R8 实验 run 43603773697（158s，PASS）；对照修改前 run 43591926434（201s） |
+| CI-6 失败证据 | AGP Kotlin-DEX 构建日志落盘；证据 always 上传；独立 parity 证据校验 | Android #59 | 70983620 | Android Source CI run 43604563435（PASS，含改动后 CI） |
+| CI-7 权限收敛 | release-validate 顶层写权限降到作业级 | Android #60 | 5f26238e | Android Source CI run 43604655866（PASS，actionlint 校验该 workflow） |
+
+### 7.2 观测结论
+
+- Web 浏览器作业：node_modules 缓存在 npm ci 下本就会被删除，属无效缓存；移除后不再产生下载/解压开销，Playwright 与 npm 缓存仍生效。
+- R8 实验：成功路径耗时差异主要来自缓存/VAE 波动（201s → 158s 仅作观测，不作为收益承诺）；真实收益是失败路径最多少跑 2 次全量构建（约 6 分钟）且失败后仍保留日志/半成品证据。
+- Required Checks、Ruleset、受保护 Environment 与发布门禁未做任何放宽。
+
+### 7.3 未完成
+
+- CI-3（Candidate Kotlin→D8 单次调用验证）：需本地干净工作区验证后提交，尚未执行（NOT RUN）。
+- CI-4（Candidate/Verify/Release 共享验证去重）：未开始（大改，需独立测试）。
+- CI-5（Pages 跨仓部署可观测性）：分析完成，改动未提交（NOT RUN）。
+- 历史失败 Run 43591790766/43591790861/43551377126 均已被后续成功 Run 覆盖；本轮未重复修复。
