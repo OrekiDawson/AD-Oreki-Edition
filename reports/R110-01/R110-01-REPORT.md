@@ -459,3 +459,71 @@ AVD：emulator-5554（API 37），脚本 scripts/tests/r107/avd_gate.py --mode a
 2. 同时核对 OrekiEternityLaunch（SuspendLambda 子类）等其余协程桥接点；
 3. 通过后再跑 AVR 门禁 A（R8 OFF），B（R8 ON）另按 P1-B 处理。
 不得在修复并真实通过 AVD 前声称 AGP 完整游戏验收通过。
+
+## 16. P0-C R8 OFF AVD 运行验收：PASS（2026-11-14 19:08–19:15）
+
+### 16.1 修复：AGP 基座 payload smali 必须指向 shadow 协程类
+
+- 前序失败链：NoSuchFieldError EmptyCoroutineContext.a → NoSuchMethodError ContinuationImpl.<init>(Lrj0;Lek0;)V。
+- 根因确认（game JAR javap 实测）：AGP 完整游戏 JAR 把官方类的 kotlin/** 引用重定位到
+  oreki/shadow/kotlin/**（72 个 shadow 类，保留原版混淆成员名）：
+  - oreki/shadow/kotlin/coroutines/EmptyCoroutineContext.a（INSTANCE）；
+  - oreki/shadow/kotlin/coroutines/jvm/internal/ContinuationImpl 构造器 (rj0, ek0) 与 getContext():ek0。
+  payload smali 仍用 Lkotlin/ 前缀 ⇒ 解析到 AGP 内置 Maven stdlib ⇒ 字段/方法名不匹配。
+- 修复：build_mod.py 新增最终步骤 patch_agp_payload_shadow_prefix()（仅 OREKI_AGP_BASE=1 时执行，
+  排在全部验证/补丁之后，避免破坏既有断言）：把 payload smali 的 Lkotlin/ 改为 Loreki/shadow/kotlin/，
+  成员名保持原版（a / <init>(Lrj0;Lek0;)V）。
+- 重建链：AGP 基座 98065c64 → game JAR 全量重建（禁止 --reuse-existing，否则复用旧 modded-enjarify）
+  → J8 8 类替换 → 过滤 22 平台类 → AGP R8 OFF 候选。
+
+### 16.2 候选与门禁结果（PASS）
+
+- 候选：build/r109-r8/ab-j8-r110/r8off/app-release.apk，81,511,143 B，
+  SHA-256 `18716d87aa0127cbff7ea0b9186ad85ce0c4ec0e5eece39243aa204f923c909b`。
+- AVD 门禁（emulator-5554 API37，pm clear 新档 + 冷启动 + 重启）：
+  - preflight PASS、install-upgrade PASS、new-save PASS（fatal_exception=0）、launch PASS（MainActivity resumed）、
+  - restart-load PASS、save-file-persist PASS（player.json 28,066 B 重启后保留）、gui-screenshot PASS；
+  - save-import/stage-gate/autobuyer-core 为脚本范围外 NOT RUN（由 Lead 补测）。
+- 证据：reports/R110-01/avd-evidence/P0C-A-r8off-shadow2/（含 avd-gate-report.json 与截图/logcat）。
+- 功能抽检：启动后 AM 正常增长（UI 2.78e114、每秒 5.11e111、无限进度 37.13%、维度提升 15），
+  游戏速度倍率 10000× 生效（OREKI_GATE mult=10000.0），OREKI Kotlin 日志 673 行，无 FATAL/ANR。
+- 说明：首次门禁 FAIL 是 logcat crash 缓冲区残留上一候选（18:53）的旧崩溃；清空 logcat 后 PASS。
+  该脚本缺陷已记录（建议 avd_gate.py 在安装前清空 crash buffer）。
+
+### 16.3 R8 ON（进行中）
+
+- 首次 R8 ON 构建 FAIL：Missing class com.amazon.privacypass.* / dalvik.system.VMStack / libcore.io.Memory
+  （R109 已用精确 -dontwarn 处理，但主工作树 agp/app/proguard-rules.pro 仍是旧 R108 精简版）。
+- 已把 r109-build 工作树中经验证的 279 行 keep/dontwarn 规则同步回主工作树，重新构建 R8 ON 进行中。
+
+## 17. CI/CD 自主管理首轮执行（2026-11-14 19:30–19:45）
+
+### 17.1 巡检结果（真实 GitHub 状态）
+
+- Android：最近 8 个 Run 全部 success（最新 main 29d79557 / 3e71bcd0 的「Android 源码持续集成」）；无开放 PR；开放 Issue #52/#25/#17。
+- Web：最近 8 个 Run 全部 success（main 947aebf / dd83085）；无开放 PR。
+- Pages：最近 6 个 Run 全部 success（含「Pages 正式部署与线上验证」6b6e67cf）；main 8b43bb4。
+- frame-observer：main e7ea390，本次未涉及构建/测试变化，未操作。
+- 结论：本轮无可修复的 CI 失败流水线；不重复触发无必要构建。
+
+### 17.2 规则登记（避免重复）
+
+- 检查发现各仓 main 已由 #53/#55、Web dd83085 等提交落地「Lead 自主管理 CI/CD 与故障自愈」规则：
+  Android AGENTS §15 + DELIVERY_RULES §10；Web AGENTS §14 + DELIVERY_RULES §7；Pages AGENTS §7。
+- 因此本轮不再重复登记：我创建的 Android #54、Web #32、Pages #12 因与 main 等价规则冲突，已按「不重复登记、不制造规则分叉」原则关闭（保留真实记录与说明）。
+
+### 17.3 本轮 CI/CD 实际产出
+
+- Android PR #56「构建迁移 C1：教程资产校验迁入 Gradle Kotlin DSL」（Issue #52 第一个闭包），源码 4 文件：
+  `agp/app/build.gradle.kts`（verifyTutorialAsset + assets 源 + preBuild 依赖）、`scripts/build_mod.py`（AGP 基座跳过教程生成）、
+  `build.gradle`（AGP 基座中间 APK 校验放宽）、`docs/BUILDMOD_RETIREMENT_LEDGER.md`（退役台账）。
+- 本地真实验证：AGP 基座构建 PASS、AGP R8 OFF 候选构建 PASS、APK 内教程资产与提交版本 SHA-256 一致、
+  候选 APK SHA-256 与既有 AVD PASS 候选 18716d87… 一致（确定性构建）。
+- Issue 更新：#25（AGP R8 OFF AVD PASS + R8 ON retrace）、#52（C1 进展 + 台账）、#17（CI/CD 巡检状态）。
+
+### 17.4 待办
+
+- PR #56 Required Checks + 合并（进行中）。
+- C2：changelog 生成迁移；C4：verify_* 迁 CI 独立任务；C5：dead/disabled 函数删除。
+- R8 ON 转换语义阻塞（Issue #25）：需 Kotlin 关键闭包重建/字节码变换器，保持 opt-in，不作 Candidate。
+- Candidate/Verify/Release 继续 fail-closed；四渠道未发布（无合格发布条件）。
