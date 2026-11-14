@@ -124,7 +124,7 @@
 - 工具链：REA 6.8 已有；按 REA 要求安装 Ghidra 12.1.4（/home/oreki/tools/ghidra_12.1.4_PUBLIC）。
 - REA `rea analyze` 对主二进制 arm64 Mach-O 分析 PASS（provider Ghidra 12.1.4）；
   REA `rea search --kind strings` 命中 `SaveUtilsError`(0x100fe6af8)、`SaveUtils`(0x100fe6b19)、`SaveUtils error: `(0x1010a1f60)。
-- `rea decompile-all` 全函数反编译进行中（NOT RUN：耗时较长，完成后补充关键存档/SaveType 函数伪代码）。
+- rea decompile-all：见第 15 节补记（61,288 个函数伪代码，PARTIAL）。
 - 结论不变：iOS 为原生 Swift/UIKit 实现，存档与 Android/Web schema 同源但代码不能复用；iOS MOD 属独立工程量。
 ## 13. CI-3 / CI-4 状态
 
