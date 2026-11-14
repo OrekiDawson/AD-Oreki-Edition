@@ -527,3 +527,14 @@ AVD：emulator-5554（API 37），脚本 scripts/tests/r107/avd_gate.py --mode a
 - C2：changelog 生成迁移；C4：verify_* 迁 CI 独立任务；C5：dead/disabled 函数删除。
 - R8 ON 转换语义阻塞（Issue #25）：需 Kotlin 关键闭包重建/字节码变换器，保持 opt-in，不作 Candidate。
 - Candidate/Verify/Release 继续 fail-closed；四渠道未发布（无合格发布条件）。
+
+### 17.5 C1 合并结果（2026-11-14 19:56）
+
+- PR #56 已合并到 Android main：`7975a6c4`（合并提交；功能提交 719e2cf1）。
+- 合并前 Required Checks 全绿（Source checks / 源码规范 / AGP Kotlin DEX parity / R8 对照 / 规模提示），
+  Codex 评审 3 条 P2 全部按修复处理并 resolve：
+  ① 旧 work/mod 自带教程资产导致 AGP 资源双来源 → `prepareFullGameAssets` 去重暂存；
+  ② Copy 不清理增量残留 → 改用 Sync；
+  ③ UTF-8 校验静默替换 → CharsetDecoder REPORT 严格解码。
+- 合并后本地验证（每次修复后）：AGP R8 OFF 构建 PASS，APK SHA-256 恒为 `18716d87…`（与 AVD 门禁 PASS 候选一致）。
+- 合并后 main CI（7975a6c4）运行中，结果以 GitHub Actions 为准。
