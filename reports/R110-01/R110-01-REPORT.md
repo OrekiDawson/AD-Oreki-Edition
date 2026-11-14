@@ -391,3 +391,71 @@
 - Android/Web/Pages 已同步到各自 origin/main（Pages 分支领先 2 个提交等待 PR/合并策略，未强推）。
 - 本地工作区保留未跟踪证据（android 178 个未跟踪文件 = AVD 证据目录），未丢弃。
 - 下一轮开发前仍按本规则先 fetch/比对 origin/main。
+
+## 15. P0-C：AGP 9.5.1 完整游戏 APK AVD 验收（首轮真实执行，2026-11-14 18:22–18:37）
+
+### 15.1 候选与结果
+
+| 轮次 | APK | SHA-256 | 大小 | 结果 |
+| --- | --- | --- | --- | --- |
+| A（R8 OFF/J8） | worktrees/android/r109-build/build/r109-r8/ab-j8/r8off/app-release.apk | ac33cc03…5300 | 81,496,059 B | **FAIL** |
+| B（R8 ON/J8） | 同目录 r8on/app-release.apk | 1e09669a…879d0 | 75,259,925 B | **FAIL** |
+
+AVD：emulator-5554（API 37），脚本 scripts/tests/r107/avd_gate.py --mode all --execute --allow-clear --allow-root。
+证据：worktrees/android/r109-build/reports/R109-01/build-chain/avd/A-r8off-j8/ 与 B-r8on-j8/。
+
+### 15.2 根因（真实崩溃）
+
+- A（R8 OFF）：preflight PASS、install-upgrade PASS、gui-screenshot PASS；new-save/launch/restart-load/save-persist FAIL。
+  crash log：`FATAL EXCEPTION: AntimatterGameThread / java.lang.NoSuchFieldError: No field a of type
+  Lkotlin/coroutines/EmptyCoroutineContext; at OrekiEcContinuation.<clinit>`（PID 14849）。
+  原因：AGP 运行期使用 AGP 内置 Maven kotlin-stdlib（成员名未混淆，EmptyCoroutineContext.INSTANCE），
+  而 game JAR 内 payload 类（OrekiEcContinuation/OrekiChallengeAuto，来自旧 staged dex）引用原版混淆成员名 `a`。
+- B（R8 ON）：new-save FAIL（fatal_exception=2、process_died=1），crash 为
+  `java.lang.ClassCastException: na3 cannot be cast to fn7`（Firebase Background Thread）⇒ R8 ON 另有混淆/类型假设问题，
+  与 A 不同源；B 属 R109 的 P1-B，非本轮 P0-C 必需（手册建议 A 为首选）。
+
+### 15.3 修复尝试（进行中）
+
+1. `scripts/build_mod.py` 新增 `OREKI_AGP_BASE=1` 分支：只在构建 AGP 基座时把 payload smali 的 4 处原版混淆
+   Kotlin 成员引用改为官方名（EmptyCoroutineContext.INSTANCE、CoroutineSingletons.COROUTINE_SUSPENDED），
+   并让 patch_auto_enter_eternity_challenge 的断言在 AGP 基座下接受官方名；普通 smali 构建不受影响。
+2. AGP 基座重建 PASS：build/gradle-stage/反物质维度.apk SHA-256 `26cb2328928d0babeef0e7b1620fdc9801af1cb75c24aed3817d43b171836036`。
+   work/mod 中 OrekiEcContinuation 已确认使用 INSTANCE / COROUTINE_SUSPENDED。
+3. AGP 候选重构建 PASS（新 SHA-256 `8d23fcd48f6bd1856b59b89bd661f5d9c51483eea1ed3c8370a40f2031371975`，81,510,215 B），
+   但 AVD 仍复现同一 NoSuchFieldError ⇒ 证明崩溃类来自 game JAR（旧 staged dex 的 payload 类），不是新基座。
+4. 下一步（本轮已启动）：用新 staged APK 重建 game JAR（scripts/agp_gamejar2.py --reuse-existing），
+   再按 J8 集替换 8 个 dex2jar 类、过滤 android.jar 重名类，重建 AGP 候选并重跑 AVD 门禁。
+   未完成前 P0-C 保持 **FAIL/BLOCKED**，不得声明 AGP 完整游戏验收通过。
+
+### 15.4 判据纪律
+
+- 构建 PASS ≠ 运行验收；本阶段仅完成「AGP 原生构建链可产出完整 APK」的构建级证据，运行级 FAIL。
+- R8 ON 仍为实验，不作为 Candidate；正式 Release 继续 fail-closed。
+
+### 15.5 修复链进展（P0-C 仍 FAIL，已定位到协程桥接层）
+
+第一轮修复（payload smali 原版 Kotlin 成员名）已在真实产物中生效：
+- 用新 staged APK 重建 game JAR（scripts/agp_gamejar2.py，全量 enjarify；`--reuse-existing` 会复用旧
+  `modded-enjarify.jar` 导致旧 payload 类混入，已记录为陷阱）；
+- game-final.jar（19,417,284 B，15,344 类）中 OrekiEcContinuation 已确认 `EmptyCoroutineContext.INSTANCE`、
+  `CoroutineSingletons.COROUTINE_SUSPENDED`；
+- 重新组装 J8（8 类 dex2jar 替换，替换 8/8）、过滤 22 个 android.jar 重名类（15,344→15,322），
+  AGP R8 OFF 候选 `bd0ed73aab455081d78b185054292d4a568d658489535d9c50a646c5bd5bab87`（81,511,143 B）；
+- AVD 重跑：EmptyCoroutineContext 崩溃消失，但出现下一层真实错误：
+  `java.lang.NoSuchMethodError: No direct method <init>(Lrj0;Lek0;)V in class
+  Lkotlin/coroutines/jvm/internal/ContinuationImpl`（OrekiEcContinuation.<init>）。
+
+根因（第三层，需设计级修复）：payload smali 的协程 continuation 直接继承/调用 AGP 内置 Maven stdlib 的
+`kotlin.coroutines.jvm.internal.ContinuationImpl`，但构造参数仍是原版 R8 混淆后的游戏类型 `rj0`(Continuation)/
+`ek0`(CoroutineContext)，完成对象是游戏类 `ld0`；AGP 运行期该构造器期望 Maven 的
+`kotlin.coroutines.Continuation`/`CoroutineContext`，且游戏类经 shadow 重定位后实现的是 `oreki/shadow` 接口。
+⇒ 仅改常量池名字不够，需要把该 continuation 桥接层改为按构建目标编译（Kotlin 侧实现，或 AGP 专用 smali 变体）。
+
+判定：**P0-C FAIL/BLOCKED（运行级）**；证据目录 avd-evidence/P0C-A-r8off-fix、P0C-A-r8off-r110、P0C-A-r8off-r110b。
+下一步建议（下一轮）：
+1. 把 OrekiEcContinuation 从 smali 改为 Kotlin 实现（按构建目标编译：smali 构建引用原版混淆类型、AGP 构建引用 Maven 类型），
+   或为 AGP 生成专用 smali 变体（由 build_mod 依 `OREKI_AGP_BASE` 改写构造器/类型）；
+2. 同时核对 OrekiEternityLaunch（SuspendLambda 子类）等其余协程桥接点；
+3. 通过后再跑 AVR 门禁 A（R8 OFF），B（R8 ON）另按 P1-B 处理。
+不得在修复并真实通过 AVD 前声称 AGP 完整游戏验收通过。
