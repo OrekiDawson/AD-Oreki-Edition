@@ -180,3 +180,25 @@
   - **AGP 候选存档重载 = FAIL，不得作为发布候选**；已发布 smali 稳定版不受影响；
   - Issue #25 保持 BLOCKED；修复方向 = 转换器保留 DEX 注解/泛型签名（或严格验证的注解回填），不得改业务绕过。
 - **证据**：reports/R111-01/p0-agp-save-reload/（RESULT.md、AGP/smali 全量 logcat、两侧 after-load player.json、字段摘录）；Android PR #67；Issue #25 已留言。
+### P0 修正（01:27，Codex P1 复核后）
+
+原控制实验被 Codex 指出不成立：smali 稳定版同样无法加载 m13（AGP 写出）的存档，日志为
+`JsonSyntaxException: Array must have size 1, but has size 5`；两份 after-load JSON 相同源于两次都回退。
+
+重做矩阵验证（同一 AVD、同一覆盖方式）：
+
+| 存档 | smali 稳定版 | AGP R8 OFF 候选 |
+|---|---|---|
+| AGP 写出的 m13 gameEnd 存档 | FAIL（JsonSyntaxException size 5） | FAIL（LinkedTreeMap ClassCastException） |
+| AGP 写出的 m13 运行中采样 | FAIL（size 2） | FAIL（同上） |
+| smali 写出的 R110 晚期存档（laitela 8） | **PASS**（0 异常，状态保持） | FAIL（同上） |
+
+**修正后的明确结论**：
+
+1. **AGP 候选存档写读双向 FAIL**：它写出的存档连 smali 稳定版也读不了（glyph effects 应为 int 位掩码 983042，被写成 4–5 个对象的数组）；
+   它也无法读取 smali 写出的正常晚期存档；
+2. **smali 稳定版存档往返 PASS**；
+3. 根因：enjarify DEX→JAR 丢失 `dalvik/annotation/Signature`（2,377/2,403 类），Gson TypeToken 适配器读写两侧失配 —— 
+   jar 级复核 `javap -v Player$Laitela.class` 确认 JAR 中已无 Signature 属性，丢失发生在 enjarify，而不是 D8/AGP；
+4. m13 112 分钟通关只证明单进程内游戏过程，**不证明存档兼容或发布门禁**；Issue #25 保持 BLOCKED。
+- 证据：Android PR #67 已合并（550c2602）；`reports/R111-01/p0-agp-save-reload/`（矩阵 logcat、after-load 状态、save-shape-diff.txt、RESULT.md）。
