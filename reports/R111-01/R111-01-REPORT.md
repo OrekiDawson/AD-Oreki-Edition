@@ -126,3 +126,10 @@
   REA `rea search --kind strings` 命中 `SaveUtilsError`(0x100fe6af8)、`SaveUtils`(0x100fe6b19)、`SaveUtils error: `(0x1010a1f60)。
 - `rea decompile-all` 全函数反编译进行中（NOT RUN：耗时较长，完成后补充关键存档/SaveType 函数伪代码）。
 - 结论不变：iOS 为原生 Swift/UIKit 实现，存档与 Android/Web schema 同源但代码不能复用；iOS MOD 属独立工程量。
+## 13. CI-3 / CI-4 状态
+
+- **CI-3（Candidate Kotlin→D8 单次调用）= PASS**：PR #66 合并 main（7e3b3ef6）。
+  - 本地干净 build/kt 单次 `./gradlew buildKotlinDex`：4 tasks（bindings→compile→abi→dex），D8 46 class，dex 2,920,232 B，kajfosz 业务类存在；
+  - candidate-unified.yml 移除多余 compileKotlinClasses 预调用，更新过期注释；actionlint + Source CI PASS；候选端到端运行需受保护 Environment 审批（NOT RUN）。
+- **CI-4（Candidate/Verify/Release 共享校验去重）= NOT RUN**：release-gate/release-unified 约 90% 重复，但抽取 reusable workflow 属发布关键路径，无法在本轮 PR 中端到端验证，保留到下一轮以独立 PR + 受保护环境演练处理。
+- **CI-5 = PASS**：Web PR #36 合并（web main 09d513f），Web CI run 43605055088/43605224696 PASS。
