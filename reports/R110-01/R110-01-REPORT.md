@@ -280,3 +280,42 @@
 - 严格 .gitignore（默认忽略、显式允许）：android/、web/、frame-observer/、worktrees/、build/、test-results/、.tmp/、.agents/、.codex-attachments/、.workbuddy/、skills/、二进制/APK/日志/存档/密钥/代理数据与历史大体积证据均不入库。
 - 验证：GitHub API 确认 visibility=PRIVATE、19 个 blob、无 apk/jks/keystore/dex/zip/log/png/jar/xapk 文件；本地 git status 干净；Android/Web/frame-observer/Pages 独立仓库与全部 worktree 状态正常；m8 AVD 跑次未中断。
 - 未做：未改为 Public、未创建子模块、未复制子仓库源码、未合并历史。
+
+### 13.11 m8 跑次（TeresaGate 修复版）中途结论与第二个真实死锁
+
+- APK：336acf72…（TeresaGate 首版）；16:23:10 启动 --fresh。
+- PASS 项：Teresa hold 闸门真实生效（16:32:26 OREKI_TERESA_GATE: release: RU not all bought bits=0/20）；
+  首次现实 **9.8 分钟**（t=586s）正常发生；第二次现实 t≈1185s（19.7 分钟）。
+- FAIL 项（新根因，已修复待重跑）：
+  - 16:42:14 现实重置帧 OrekiIu15Sprint armed，并打印「已关闭 8 层 ID 原版自动购买器 count=8」；
+  - 随后 AM 产量归零、amE 卡 1e1、realities 卡 2、et=0、EP=0，冲刺日志持续 10 分钟到超时；
+  - 根因：GameApi.dimensionAutobuyers() 是「8 个反物质维度自动器」，关掉它等于停掉 AM 主引擎；
+    而 IU15 的 maxID1 是无限维度 1 的购买量，与该自动器无关 ⇒ 旧封锁既无效又自锁。
+  - 另观测到 reality 重置后出现教学弹窗（粘滞键/现实机器软上限），已手动点「确定」解除（属正常玩家操作，不写存档）。
+  - 附带记录：OREKI_REALITY_DIAG 出现一次 IndexOutOfBoundsException（Index -1 out of bounds for length 5），未影响主流程。
+- 修复：PR #48（OrekiIu15Sprint 改为 idBuyGuardOn 拦截无限维度购买；OrekiStageAuto.tryBuyId1 冲刺期返回 false）。
+- 处置：m8 判定 **FAIL（不可达 IU15 → Laitela → gameEnd）**；用修复版 APK 从新档重跑 m9。
+
+### 13.12 m9 跑次（TeresaGate BigDouble 修复 + IU15 冲刺修复）
+
+- APK：build/gradle-stage/反物质维度.apk，84,699,307 bytes，
+  SHA-256 64235fa5ddc778e5345f3a1da8907860df9a20ab88fd56ed0e61da8648c976de，签名证书 95960bce…3197。
+- 构建源：android 主工作树 r107-01/agp-runtime，新增提交（3 个 Kotlin 文件）：OrekiTeresaGate（getMantissa/getExponent 修复）、
+  OrekiIu15Sprint（idBuyGuardOn 拦截无限维度购买，不再关反物质维度自动器）、OrekiStageAuto（tryBuyId1 冲刺期守卫）。
+- 启动：17:02:43（--fresh，pm clear 后全新存档；15s 后手动点加载页「开始游戏」）。
+- 目录：android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m9-fresh-180/
+- 门禁：真实墙钟 <= 10800s（截止 20:02:43）且原版 isGameEnd=true。
+- 关键观察点：首次现实（约 10 分钟）→ realities=2（约 20 分钟）→ IU15 冲刺应在现实重置帧 armed，
+  预期 OREKI_IU15 不再出现「已关闭 8 层 ID 原版自动购买器」，且 amE 应持续增长到 1e8 后真实买入 IU15。
+
+### 13.13 m9 → m10：评审发现第三处调用点，重建后重跑
+
+- m9（APK 64235fa5…，17:02:43 启动）在运行到首次现实前被主动终止：代码评审（chatgpt-codex-connector P1）指出
+  `OrekiRealityPacing.onRealityReset() -> onRealityResetHook()` 仍调用 `applyIdAutobuyerLockdown()`，
+  会在每次现实重置帧再次关闭反物质维度自动器（与 m8 死锁同一根因），仅替换 tick() 内两处不足以修复。
+- 修复：PR #48 追加提交 ec2d0c90，把重置钩子、预封锁、tick 共 3 处调用全部改为 `beginIdBuyBlock()`；
+  代码中不再有「关闭反物质维度自动器」的执行路径（仅保留未使用的函数定义与恢复逻辑）。
+- 重建 APK：84,699,307 bytes，SHA-256 **562ba58393b3ea3d075c39e85a5681ff6b9408babdf4622a8d47f377db41916b**，
+  签名证书 95960bce…3197；构建源提交见 android 主工作树 r107-01/agp-runtime。
+- m10：17:09:08 启动 --fresh（pm clear 新档），17:09:2x 手动点「开始游戏」；45s 时 AM=1.73e55、8th 维度 20、无限进度 17.92%（正常）。
+- m10 目录：android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m10-fresh-180/；门禁截止 20:09:08。
