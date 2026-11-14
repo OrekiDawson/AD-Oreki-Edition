@@ -105,3 +105,5 @@
 - 根目录轻量项目管理仓库（若已创建）：只跟踪项目级规则/事实/文档/任务/交接/报告文本与项目级配置；必须用严格 .gitignore 排除 worktrees、嵌套仓库、构建产物、测试日志、缓存、敏感文件与大型证据。嵌套仓库不转为 submodule。
 - 历史报告与交接中的旧路径属于当时事实，不改写；路径迁移以 docs/WORKTREE_MAPPING.md 映射表为准。
 - 目录整理不得中断正在进行的 AVD 跑次、构建或 R110 验收：移动前确认无进程占用，保留分支、HEAD、未提交与未跟踪文件，移动后验证并记录 PASS/FAIL/BLOCKED。
+- 根目录总管理仓库：https://github.com/OrekiDawson/AD-Oreki-Unified （Private，2026-11-14 创建）。只维护项目级规则/事实/索引/共享规范与当前轮次报告文本；不得放入子仓库源码、worktrees、构建/测试产物、日志、存档、APK、反混淆大 JSON、AVD 镜像或密钥凭据；默认 Private，不得未经用户明确授权改为 Public。
+- 总管理仓库提交只显式暂存已审核文件（禁止不加筛选的 git add . / -A）；推送前检查文件列表、总大小与单文件大小、二进制、gitlink、凭据与隐私；子仓库 HEAD 等状态索引见 docs/REPOSITORIES.md。

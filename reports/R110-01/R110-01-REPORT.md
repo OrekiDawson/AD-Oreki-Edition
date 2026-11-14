@@ -271,3 +271,12 @@
 
 - 根目录 PM 仓库远端创建与推送：BLOCKED（需受控授权；本地仓库已就绪）。
 - 4 个 Windows 历史 worktree 登记：保留 prunable，未处理（不影响开发）。
+
+### 13.10 总管理仓库（GitHub，已创建并推送）
+
+- 仓库：https://github.com/OrekiDawson/AD-Oreki-Unified （**Private**，2026-11-14 创建）。
+- 首次推送：提交 eedf6a5，19 个文本文件，约 0.91 MB，最大单文件 732 KB（FACTS.md）；无二进制、无 gitlink、无嵌套仓库、无凭据（已扫描）。
+- 只维护：AGENTS.md、FACTS.md、README.md、PROJECT_PAUSED.md、RULES_INDEX.md、WEB_ANDROID_DIFFERENCES.md、package.json、skills-lock.json、docs/WORKTREE_MAPPING.md、docs/REPOSITORIES.md、tasks/INDEX.md、handoff/INDEX.md 与最近两次交接、reports/R110-01/R110-01-REPORT.md、scripts/oreki_time.py、shared/spec/*.json。
+- 严格 .gitignore（默认忽略、显式允许）：android/、web/、frame-observer/、worktrees/、build/、test-results/、.tmp/、.agents/、.codex-attachments/、.workbuddy/、skills/、二进制/APK/日志/存档/密钥/代理数据与历史大体积证据均不入库。
+- 验证：GitHub API 确认 visibility=PRIVATE、19 个 blob、无 apk/jks/keystore/dex/zip/log/png/jar/xapk 文件；本地 git status 干净；Android/Web/frame-observer/Pages 独立仓库与全部 worktree 状态正常；m8 AVD 跑次未中断。
+- 未做：未改为 Public、未创建子模块、未复制子仓库源码、未合并历史。
