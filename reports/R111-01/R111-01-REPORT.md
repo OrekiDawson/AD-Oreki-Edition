@@ -81,3 +81,25 @@
 - **S1 = PASS**：README §6 修正为真实双构建现状，并声明 S3/S4 前目标结构不生效；未改动构建/源码/CI/游戏行为。
 - S2/S3/S4 = NOT RUN（依赖 #25/#52 与正式门禁）。
 - Issue #61 已记录 S0/S1 进展与下一步闭包顺序。
+## 9. P0-B：Android 默认新档 180 分钟验收（m13，R111 复现）
+
+- **PASS（第 2 次独立复现）**：22:04:23 新档 → 23:56:38 存档 isGameEnd=true（原版通关 UI），
+  墙钟约 **112 分钟 15 秒** ≤ 10800 秒；证据 reports/R110-01/avd-evidence/m13-agp-fresh-180/（RESULT.md、
+  player-gameend.json、90-m13-0001.png、日志摘录），Android 技术分支提交 5944432e。
+- APK 恒为 AGP 9.5.1 R8 OFF 候选 18716d87…；m12（114 分钟）与 m13（112 分钟）两次独立通关。
+- 稳定性：进程全程存活、无 FATAL/ANR；通关流程中 player.json 短暂重写导致采样侧读取失败，非存档损坏。
+- 遗留 P1：eternities/EP/totalAntimatter 指数达到浮点上限量级（与 m12 同源），正式发布前需数值复核。
+
+## 10. iOS IPA 静态调查（R111 补充任务，P2）
+
+- IPA：/home/oreki/AD-Oreki-Unified/Antimatter+Dimensions_2.6.1.ipa，
+  SHA-256 0681827e2e9d48dda95b627cce0448002339986cfe1e36a39d9141d282648975，ZIP 完整。
+- 结论：**C（原生 Swift 实现，需明显更多工程工作，不能复用 Web/Android 代码）**。
+  - Bundle kajfosz.AntimatterDimensions，2.6.1 (build 2)，min iOS 15，arm64 Mach-O，cryptid=0（未加密）；
+  - 176 个 Swift 源文件名、UIKit ViewController 体系；无 Unity/RN/Flutter/Capacitor；
+  - 无 HTML/JS/CSS/WASM 游戏资源（WebKit 仅用于认证/广告同意）；
+  - 存档：SaveType 支持 AndroidOld/New、Apple、WebOld/New 格式互导，JSON schema 与 Android/Web 同源；
+  - 43 个本地化（zh-Hans 3,868 条），Assets.car 80MB。
+- 技术障碍：无 iOS 源码、需 macOS/Xcode 与签名、Swift 二进制注入成本高、分发只能侧载；运行时验证 NOT RUN。
+- 报告：research/ios-ipa/iOS-IPA-技术调查.md（本地静态证据；未提交 IPA/二进制/游戏资源）。
+- 后续：REA + Ghidra 12.1.4 已安装并启动对主二进制的反编译分析（进行中，结论待补）。
