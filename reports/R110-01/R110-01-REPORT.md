@@ -319,3 +319,75 @@
   签名证书 95960bce…3197；构建源提交见 android 主工作树 r107-01/agp-runtime。
 - m10：17:09:08 启动 --fresh（pm clear 新档），17:09:2x 手动点「开始游戏」；45s 时 AM=1.73e55、8th 维度 20、无限进度 17.92%（正常）。
 - m10 目录：android/AD_Oreki_Edition_Android/reports/R110-01/avd-evidence/m10-fresh-180/；门禁截止 20:09:08。
+
+### 13.14 m10 跑次：IU15 冲刺修复真实生效，但撞上「永恒自动器配置被现实重置复位」死锁（FAIL）
+
+- APK：562ba583…（IU15 钩子修复版）；17:09:08 启动 --fresh。
+- PASS 里程碑（真实）：
+  - 首次现实 ~10 分钟（17:19:2x）；
+  - **IU15 冲刺首次在 fresh 档真实成功**：17:28:16 现实重置钩子 armed 并拦截无限维度购买，
+    17:28:43「冲刺成功：IU15 已买入 amE=1e1.40e+09 用时 26s」（OREKI_IU15 日志）；
+  - 鹿颈长（Laitela）解锁并完成第 1 次 run（difficultyTier=1，entropy=-1，darkEnergy 101）。
+- FAIL 点（真实死锁，已定位）：
+  - 17:28:16 现实重置后，原版永恒自动器配置被游戏恢复为默认（存档 mode=2 / xHighest=1 / isActive=false），
+    而 17:18:52 bootstrap 曾写入并校验 mode=X_HIGHEST / xHighest=10；
+  - 之后 EP 恒 0、eternities 从 0 涨到 5e88、canReality=false、realities 卡 2，
+    OrekiRealityPacing 持续 hold=laitela，OREKI_LAITELA 持续 wait entropy<0 ⇒ Laitela 无法进入下一次 run；
+  - 与 [R101 P0] 记录的「每帧永恒重置」现象一致：EP 冻结、realities 卡住、isRealityAvailable 永假。
+  - 另：现实重置后再次出现原版教学弹窗（粘滞键/现实机器软上限），已手动点「确定」解除；属 UI 干扰，非本次死锁主因。
+- 修复（待验证）：GameApi.ensureEternityAutobuyerConfigured(10.0)（不复用一次性 flag），
+  由 OrekiStageAuto 每 30s 强制复位 mode=2 / xHighest=10 / isActive=true；修复后重跑 m11。
+- 处置：m10 判定 **FAIL（180 分钟门禁未通过）**；m11 从 pm clear 新档重跑。
+
+### 13.15 m11 跑次（永恒自动器守卫版）
+
+- APK：664a8b649199cde8f9faa50c1118813316df6c0915e67bcc69da19360dfdf63d，84,699,307 bytes，证书 95960bce…3197。
+- 启动：17:42:16（--fresh，pm clear 新档；t≈22s 手动点「开始游戏」）。目录：avd-evidence/m11-fresh-180/。
+- 门禁：真实墙钟 <= 10800s（截止 20:42:16）且原版 isGameEnd=true。
+- 新增守卫：OrekiStageAuto 每 30s 调用 GameApi.ensureEternityAutobuyerConfigured(10.0)，
+  强制 mode=2 / xHighest=10 / isActive=true；日志前缀 OREKI_ET_GATE guard。
+
+## 14. Git 同步与 CI/CD 协作状态（用户补充指令，2026-11-18:35 执行）
+
+### 14.1 开发起点（origin/main）
+
+| 仓库 | origin/main | 同步前本地 HEAD | 状态 | 同步后 |
+| --- | --- | --- | --- | --- |
+| Android | 7af89b4f | r107-01/agp-runtime @ fe849a8c（behind 49/ahead 4） | 安全合并保留 4 个本地提交 | 06320361（已推送） |
+| Web | 9bf37a8 | feat/r108-01-web-reality-chain @ 416ce94（behind 2） | fast-forward | 9bf37a8 |
+| frame-observer | e7ea390 | main @ e7ea390 | 已同步 | e7ea390 |
+| GitHub Pages | 8b43bb4 | ci/r108-pages-live-smoke @ c55a3e3（behind 8/ahead 1） | 合并；1 处工作流冲突取 main 版本（see 14.3） | c256b5e（已推送） |
+
+### 14.2 本次修改文件（R110-01 已并入 main 的提交）
+
+- PR #46（已合并 89dd3ad→main）：OrekiTeresaGate.kt、OrekiReality.smali（Teresa hold 闸门）。
+- PR #48（已合并 7af89b4f）：OrekiIu15Sprint.kt、OrekiStageAuto.kt（IU15 冲刺拦截无限维度购买）、
+  GameApi.kt/OrekiStageAuto.kt（永恒自动器 30s 复位守卫）。
+- Android 技术分支 r107-01/agp-runtime：06320361（合并 main，保留本地构建源提交 994cdce5/fe849a8c 等）。
+
+### 14.3 冲突处理
+
+- Pages 仓库 `.github/workflows/deploy-approved-web.yml` 冲突：本地分支为旧英文版（c55a3e3），
+  origin/main 为已增强的中文版（含 ed344e2 本分支成果再加移动端验收轮询优化）；
+  处理方式：取 main 版本（`git checkout --theirs`），不丢失 main 既有增强，不重写历史；合并提交 c256b5e。
+- 其他文件（site-integrity.yml、AGENTS.md）自动合并无冲突。
+
+### 14.4 CI/CD 规则核查
+
+- Android 工作流：ci.yml（PR/推送检查）、candidate-unified、verify-unified、release-gate-unified、
+  release-unified、release-validate-unified、pr-review-summary。
+  - 发布类全部 `workflow_dispatch` 手动触发，并要求输入精确 candidate run ID / verify run ID /
+    APK SHA-256 / 公共提交 SHA；`release-unified` 需输入 PUBLISH-STABLE 且使用受保护 Environment
+    `stable-release` / `android-release-review`；
+  - 未发现任何 `git push` / `git commit` 回写 main 的步骤（CI 不自动修改业务代码）；
+  - `pr-review-summary` 使用 `pull_request_target`，`contents: read`，不检出/运行未受信任 PR 代码。
+- Web 工作流：ci.yml（Node/Playwright）、deploy.yml（仅 main + workflow_dispatch + Environment `web-production`，
+  校验 APPORVED_SHA == GITHUB_SHA 并复用同 SHA 的 CI run）；未发现回写 main。
+- 结论：符合「构建绑定明确 SHA、PR 检查与发布分离、CI 不自动改业务代码、发布防竞争」规则；
+  本轮**未执行任何发布**，四渠道发布机制（GitHub Releases / OneDrive / Google Drive / SSH-SFTP）保持原状。
+
+### 14.5 同步状态与未完成项
+
+- Android/Web/Pages 已同步到各自 origin/main（Pages 分支领先 2 个提交等待 PR/合并策略，未强推）。
+- 本地工作区保留未跟踪证据（android 178 个未跟踪文件 = AVD 证据目录），未丢弃。
+- 下一轮开发前仍按本规则先 fetch/比对 origin/main。

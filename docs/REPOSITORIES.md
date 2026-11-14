@@ -4,10 +4,10 @@
 
 | 项目 | GitHub 仓库 | 用途 | 当前默认分支 HEAD |
 | --- | --- | --- | --- |
-| Android MOD | https://github.com/OrekiDawson/AD-Oreki-Edition-Android | Android 3.21 基线 MOD 源码、Gradle/AGP 构建、签名、AVD 验收 | main @ fd790326 |
+| Android MOD | https://github.com/OrekiDawson/AD-Oreki-Edition-Android | Android 3.21 基线 MOD 源码、Gradle/AGP 构建、签名、AVD 验收 | main @ 7af89b4f |
 | Web MOD | https://github.com/OrekiDawson/AD-Oreki-Edition-Web | Web MOD 源码、Node 工具、Playwright 验收、冻结上游差异 | main @ 9bf37a8 |
 | frame-observer | https://github.com/OrekiDawson/frame-observer | Android 真实屏幕截图/帧统计/控件树观测工具 | main @ e7ea390 |
-| GitHub Pages 部署 | https://github.com/OrekiDawson/OrekiDawson.github.io | oreki.net 静态部署仓库（部署副本，非功能源码入口） | main @ 309ff4e |
+| GitHub Pages 部署 | https://github.com/OrekiDawson/OrekiDawson.github.io | oreki.net 静态部署仓库（部署副本，非功能源码入口） | main @ 8b43bb4 |
 
 ## 关系说明
 
