@@ -66,3 +66,8 @@
 - 合并冲突已人工解决并保留双侧测试步骤（ci.yml），YAML 校验通过。
 - 仍未解除：C1 bundle 上传（assets/baseline/legacy/gamejar/modtree → 私有仓 AD-Oreki-Unified release asset，01:05 后执行）、versionCode bump、8 项 AVD acceptance.json、delivery_tool 审计。
 - 长跑：realities=7 @4578.2s（76.3 分钟），autoEt 持续 true。
+
+## 23:26 Wiki 导航线上验收（PASS）
+- 用 curl 抓取 https://wiki.oreki.net/ 的 HTML，13 个导航项全部存在，出现顺序为：
+  游戏总览 → 入门指南 → 原版 Wiki 中文翻译 → MOD 玩法与机制 → 当前项目状态 → 架构与运行时 → 逆向与语义映射 → 构建与交付 → 故障排查 → 参考资料 → 历史归档 → 知识库规则 → 版权与许可。
+- 与用户要求的 11 项一级 + 末尾站务链接完全一致（服务端渲染顺序，非运行时 JS 排序）。
