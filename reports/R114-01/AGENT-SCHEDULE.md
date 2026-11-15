@@ -30,3 +30,9 @@
 5. 没有可执行任务时正常释放：PASS（无占位任务；已完成的 Agent 未强行续派无关工作）。
 6. 用户暂停或高峰停工时全部调度停止：规则已写入 §14 第 12 条（本轮未触发）。
 7. 无无限空轮次/重复派遣/文件冲突：PASS（4 个 Agent 写入范围互不重叠，且均禁用构建与 AVD）。
+## 完成记录（21:14）
+- **web-parity**：合并后回归 4 PASS / 1 FAIL（换存档失效）→ 立即复用派发「最小修复」；
+  已交付 PR #41（commit dfae477，+43/−2，worktree worktrees/web/r114-saveid，未动分歧的本地 main）：
+  诊断用例 24/27 → **27/27 PASS**；check_eternity_gate 87/0、check_stage_gate 18/18、check_managed_autobuyer_state 14/0 全 PASS；CI（含 Mobile Chromium smoke）全 PASS。
+  Lead 决策：**已合并**（squash 78003079），Web main CI 重新运行中。该 Agent 当前无其它 Web 任务 → 正常释放（不造占位任务）。
+- 记录：Web 侧「换存档失效」缺口 = CLOSED（PR #41）；Android 侧对应能力由 OrekiAutoEternityAdoption.bindSave() 提供。
