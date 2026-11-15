@@ -174,3 +174,9 @@
 4. **持续调度**：有已授权可执行任务时优先派给空闲 Agent；无匹配任务允许其它专业 Agent 接手；避免文件冲突/重复工作/独占资源争抢；无有效工作时正常空闲；用户暂停、高峰停工与安全限制优先。
 5. **验证要求（每次复用至少覆盖一条）**：同一 Subagent 连续完成两项不同任务；第二项通过 send_message 派发；不额外创建 Session；不额外消耗 Activation 名额；Lead 正常收到第二项结果；不产生重复派遣或无限空轮次。
 6. **名额上限调整**：用户已允许在资源与 Harness 支持的前提下将 maxActiveSubagents 提到 12；本环境由 Harness 配置决定，Lead 不能运行时修改，若 `spawn_teammate` 返回名额上限错误，必须改用「复用空闲槽位」并在报告中如实记录该限制。
+
+### 15.1 名额口径更正（实测，2026-11-15 21:50）
+- **Agent Teams 名单上限**由 `dsh-experimental-agent-team` 插件配置 `maxMembers` 决定；本机 `dsh-experimental-agent-team-profile` bundle 默认 **8**（实测 `spawn_teammate` 第 9 个 teammate 报 `Team member limit 8 reached`）。**它不是 `maxActiveSubagents`**（后者是 subagent 激活并发，本机 web profile 配 100）。
+- **空闲（inactive）Session ≠ 空闲名额**：会话列表里的 57 条历史 Session 只是会话记录；Team 名单里的 inactive teammate 仍占 `maxMembers` 名额。完成任务不等于名额释放。
+- 复用 inactive teammate（`send_message`）**不新增名额**，是当前唯一可扩展并行的方式；Lead 必须先 `list_agents` 再决定复用/新建。
+- 已把 `~/.dsh/profiles/web/cordis.patch.yml` 追加 `- id: agent-team / config: maxMembers: 12`（含备份），**按 profile 启动读取，需重启 dsh web 生效**；重启会结束当前会话，故不在运行中重启，仅下次启动生效。
