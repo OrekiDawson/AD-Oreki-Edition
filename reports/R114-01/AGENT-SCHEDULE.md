@@ -60,3 +60,9 @@
 - PR #108 已合并（AGP provenance 生产者 + AGP 候选入口 + fullGame v3 签名 + patch-contract 四项判为契约过时）。
 - PR #107 命名增量违规已修（dilationStudy6Bought），CI 重跑中；AVD 验证前不合并。
 - Wiki：全部内容/导航 PR 已合并并部署，线上 https://wiki.oreki.net/ 200 且首页出现「游戏总览/入门指南/原版 Wiki 中文翻译」新导航文案。
+
+## 23:22 发布链路合并快照
+- Android 已合并：#110 2353c9cd（bundle 组装脚本）、#111 0ff543e0（patch-contract 4 项对齐，真实 APK 17/17）、#109 0464d0fb（candidate-unified 接 AGP 路径 + provenance + 强制 v2+v3，删除旧链入口）。
+- 合并冲突已人工解决并保留双侧测试步骤（ci.yml），YAML 校验通过。
+- 仍未解除：C1 bundle 上传（assets/baseline/legacy/gamejar/modtree → 私有仓 AD-Oreki-Unified release asset，01:05 后执行）、versionCode bump、8 项 AVD acceptance.json、delivery_tool 审计。
+- 长跑：realities=7 @4578.2s（76.3 分钟），autoEt 持续 true。
