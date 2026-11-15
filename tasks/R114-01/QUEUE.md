@@ -29,3 +29,8 @@
 - Q3b：ci-r8 重 dispatch candidate（source_sha=e3f881e7），目标 versionCode=30210001 + v2/v3（--min-sdk-version 24 口径）+ provenance + 新 verify run。
 - Q13：Lead 在 01:04:55 长跑结束后用新 candidate 跑 8 项 AVD acceptance 并入库 pin commit。
 - Q14：用同一新 candidate 启动下一轮 180 分钟真新档跑次（发布级证据需同一 APK）。
+
+## 00:23 队列更新
+- PR #117（verify_release/verify_patch_contract 的候选期望改从 release-gate-policy 派生，baseline 身份保留审计）已合并 d3ff9197（无未解决评审线程）。
+- Q3b 继续：ci-r8 重新 dispatch candidate（source_sha=d3ff9197），目标 versionCode=30210001 + v2/v3 + provenance + verify run。
+- 当前 180 分钟跑次已达标（114.4 分钟 credits），继续至 01:04:55 采集稳定性。
