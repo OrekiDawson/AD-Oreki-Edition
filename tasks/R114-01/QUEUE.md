@@ -65,3 +65,10 @@
 - Web parity 预警：candidate 旧 web_ref=1bf34c37 会导致 Web 180 分钟 game_end=false，不能用于发布门禁。决策 A：升 web_ref → Web main fffd66fb4569068c52dc2f9ac60624c83c6cc1d1（OREKI_WEB_REF 已改），重 dispatch candidate run 43737843028。
 - Q19 UX 审计：DONE（报告 android-ui-hunter-ux-audit.md；P0=0/P1=6/P2=12，含 Issue #104 可落地 smali 补丁建议）→ 记入 Q20 UX 修复 backlog，发布链优先。
 - Q21 Web 发布级 180 分钟跑次：等新 candidate web_ref 确认后由 web-parity 执行（fffd66f）。
+
+## R114-02 三条架构专职工作流（已派发，文件交接）
+- agp-native ← tasks/R114-02/R114-02-AGP.md（AGP 原生完整游戏/Source Sets，Issue #25/#61）
+- r8-on ← tasks/R114-02/R114-02-R8.md（R8 ON 类型语义/Keep/运行验收）
+- buildmod-retirement ← tasks/R114-02/R114-02-BUILDMOD.md（build_mod.py 彻底退役，Issue #52）
+- 文件所有权与依赖见 docs/AGENT-DISPATCH.md §13；三者不占正式 AVD、不抢发布、不并发改 Gradle 主构建文件。
+- 团队现 12 个 teammate（软上限 12），不再新建；后续新需求优先复用。

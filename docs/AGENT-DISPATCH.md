@@ -60,3 +60,16 @@ completion → 读结果文件 → 核验 → 更新状态 → 查剩余队列 �
 ⑤资源冲突：两 Agent 需改同一文件时 Lead 识别并协调所有权。
 ⑥无任务：队列无 READY 时 Lead 不造任务、不无限自唤醒。
 ⑦停工：用户暂停/禁止时段，停止调度并按安全规则收口。
+## 13. 三条架构专职工作流（R114-02 起，强制）
+
+| 专项 | 负责人 | 关联 | 所有权文件 | 结果路径 |
+|---|---|---|---|---|
+| AGP 原生完整游戏 | agp-native | Issue #25 / #61 | `agp/app/build.gradle.kts`、`settings.gradle.kts`、根 `build.gradle*`、`app/src/main/**` Source Sets | `reports/R114-02/agents/agp-native-*` |
+| R8 ON 运行兼容/启用 | r8-on | R8 长期规则、`docs/BUILDMOD_RETIREMENT_LEDGER.md` | R8/Keep 规则文件、r8 实验脚本 | `reports/R114-02/agents/r8-on-*` |
+| build_mod.py 退役 | buildmod-retirement | Issue #52 | `scripts/build_mod.py` 调用链、`scripts/agp/**`、ledger | `reports/R114-02/agents/buildmod-retirement-*` |
+
+依赖：AGP 提供正确编译/运行输入 → R8 在其输入上验证 → buildmod 最终删除依赖完整原生构建通过。三者可并行但**不得同时改 Gradle 主构建文件**；需改他人所有权文件必须先报 Lead 协调，并在 PR 说明。
+
+隔离：各自独立 worktree 与实验 outdir；不占正式 AVD、不碰长跑存档、不竞争签名/发布、不自行发布实验 APK、不绕过 Required Checks；`ci-r8` 及其正式 Candidate/Verify/Release 优先级高于三项架构实验。
+
+节奏：每闭包最小改动 → 验证 → 结果文件 → 中文 commit → PR → Checks → Lead 验收合并 → 同 Agent 继续；禁止长期只报告无成果。
