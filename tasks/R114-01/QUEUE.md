@@ -90,3 +90,11 @@
 - buildmod C5 PR #124 已合并 959661ff（build_mod 7394 行，死代码 2 个删除，patch_autobuyer_unlock 保留待 C5b）；C4 进行中。
 - r8-on 首闭包：CCE 根因 = R8 9.5.29 水平 lambda 类合并（482 类，nomerge 后 0，体积 75.6MB，比 R8 OFF 小 7.25%）；PR #125 待合并；下一闭包：AVD 验收 harness + AGP 接线方案（不改 build.gradle.kts）。
 - 发布级 Android candidate 跑次进行中（01:10:42 起，04:10:42 止）；Web 跑次 web-parity 进行中。
+
+## 01:47 发布窗口冻结策略
+- 发布候选 a12b5cd6 已构建完成（30210001）；发布窗口内**冻结修改 candidate 构建链/构建输入**的 PR：
+  - #126 agp-native C2（fullGame verify 任务，会加 preBuild 依赖）→ 发布后合并；
+  - #129 buildmod C4b（candidate 新增树级校验 step）→ 发布后合并；
+  - #125 r8-on 实验脚本（不碰生产链）修评审后可合并。
+- 各 Agent 继续在不影响候选链的分支推进（C4c、r8 AVD harness 已交付、agp-native 下一闭包）。
+- 发布级 Android 跑次 01:10:42 起（t≈1500s realities=2 autoEt=true）；Web 跑次 web-parity 进行中。
