@@ -84,3 +84,9 @@
 - buildmod-retirement C1：PR #121 已合并 95c61c83（教程资产生成迁出 build_mod.py，build_mod 7694->7448 行）；已派 C5（死代码删除）。
 - r8-on：首闭包进行中。
 - 发布级 Android candidate 跑次：01:10:42 开始（至 04:10:42）；Web 跑次由 web-parity 执行中。
+
+## 01:25 架构专线进展
+- agp-native C1 已合并 153f273d；C2 进行中。
+- buildmod C5 PR #124 已合并 959661ff（build_mod 7394 行，死代码 2 个删除，patch_autobuyer_unlock 保留待 C5b）；C4 进行中。
+- r8-on 首闭包：CCE 根因 = R8 9.5.29 水平 lambda 类合并（482 类，nomerge 后 0，体积 75.6MB，比 R8 OFF 小 7.25%）；PR #125 待合并；下一闭包：AVD 验收 harness + AGP 接线方案（不改 build.gradle.kts）。
+- 发布级 Android candidate 跑次进行中（01:10:42 起，04:10:42 止）；Web 跑次 web-parity 进行中。
