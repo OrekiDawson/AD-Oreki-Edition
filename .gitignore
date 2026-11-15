@@ -53,3 +53,9 @@
 !/reports/R113-01/
 !/reports/R113-01/*.md
 !/handoff/R113-01-交接.md
+
+# R114-01 轮次报告、任务与事实索引
+!/reports/R114-01/
+!/reports/R114-01/*.md
+!/reports/R114-01/agents/*.md
+!/tasks/R114-01.md
