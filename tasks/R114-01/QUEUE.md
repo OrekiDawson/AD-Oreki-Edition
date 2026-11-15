@@ -24,3 +24,8 @@
 - Q3 candidate：ci-r8 继续（重 dispatch run，source_sha=db64a94e；审批用 environment_ids[]）。
 - Q4 ds1 审查 DONE；Q12（F7-F9 follow-up）待 AVD 验证后决定。
 - Q5/Q11 wiki DONE（#37/#38 合并）；Q6 facts DONE（#113 合并）。
+## 00:13 队列更新
+- PR #116（versionCode 30210001 / modVersion 1.0.1 / ready-for-release + pull_stable_release 从 policy 派生）已合并 e3f881e7。
+- Q3b：ci-r8 重 dispatch candidate（source_sha=e3f881e7），目标 versionCode=30210001 + v2/v3（--min-sdk-version 24 口径）+ provenance + 新 verify run。
+- Q13：Lead 在 01:04:55 长跑结束后用新 candidate 跑 8 项 AVD acceptance 并入库 pin commit。
+- Q14：用同一新 candidate 启动下一轮 180 分钟真新档跑次（发布级证据需同一 APK）。
