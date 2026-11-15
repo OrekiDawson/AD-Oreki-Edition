@@ -83,3 +83,14 @@
 - worktrees/web/r110-rules（Web 规则 PR #32，main 已有等价规则，关闭）
 - worktrees/pages/rules、worktrees/pages/r110-rules（Pages 规则 PR #12，main 已有等价规则，关闭）
 清理后 git worktree prune 校验通过；无未提交内容丢失（均为已推送/已关闭分支）。
+
+## R114-01 期间新增 worktree（2026-11-15）
+
+| worktree 路径 | 仓库 | 分支 | HEAD（登记时） | 用途 |
+| --- | --- | --- | --- | --- |
+| worktrees/android/facts-split | Android | docs/r114-facts-split | 95dba6ec | R114-01 补充：docs/FACTS.md 模块化拆分（PR #93） |
+| worktrees/experiments/ad-kb-r114 | 知识库 AD-Oreki-Knowledge | docs/r114-anti-changelog | effbe80 | R114-01 补充：Wiki 反日志化与专题治理 |
+
+- 两者均由子 Agent 在独立 worktree 内完成，主工作树（android/AD_Oreki_Edition_Android → r114-01/reality-autoeternity）未被其改动。
+- 主工作树 R114-01 生产分支：r114-01/reality-autoeternity（Reality 后自动永恒复位修复，PR #92）。
+
