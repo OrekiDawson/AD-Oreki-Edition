@@ -19,3 +19,8 @@
 - 新增 Q11 翻译 batch17：**RUNNING**（wiki-translation 复用第 3 项任务，任务文件 T-wiki-translation-batch17.md）。
 - Q3 candidate 二次跑：ci-r8 RUNNING（bundle 8131dfb2 上传中/待重 dispatch）。
 - Q4 ds1-window 审查、Q6 facts 入库：RUNNING。
+## 23:52 队列更新
+- PR #115（candidate 重签 v2+v3 + aapt2 定位修复）已合并 db64a94e（main 新 SHA）。
+- Q3 candidate：ci-r8 继续（重 dispatch run，source_sha=db64a94e；审批用 environment_ids[]）。
+- Q4 ds1 审查 DONE；Q12（F7-F9 follow-up）待 AVD 验证后决定。
+- Q5/Q11 wiki DONE（#37/#38 合并）；Q6 facts DONE（#113 合并）。
