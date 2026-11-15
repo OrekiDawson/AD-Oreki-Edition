@@ -29,3 +29,7 @@
 - 禁止长时间只出报告不出可验证成果；禁止为凑量改无关生产代码。
 - 结果文件：`reports/R114-02/agents/<role>-<slug>.md`。
 - 引用既有 Issue：#25（AGP 原生）、#61（目录标准化）、#52（build_mod 退役）与 R8 长期规则；不重复建 Issue。
+## 第二个闭包（Lead 已批准方向，C5）
+- C1 已合并（PR #121 -> 95c61c83）。
+- C5：纯删除 build_mod.py 中已确认死代码（patch_autobuyer_unlock / patch_frame_cadence / verify / smali_file 等，按 AST 确认无调用），并更新 ledger；不触碰仍被消费的函数。
+- 验证：AST 断言、python -m compileall、相关单测、CI；不得破坏现有构建；报告 + PR 不合并。
