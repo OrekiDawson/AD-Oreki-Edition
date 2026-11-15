@@ -106,3 +106,8 @@
 - 里程碑：无限 11.2s → Break 21.2s → 永恒 91.2s → 现实 441.1s → 特蕾莎/A147/全 RU 1161.3s → 佩勒 1891.2s → 通关 1931.2s。
 - 双端一致性矩阵（10 项）：8 EQUIVALENT、1 预期 DIFF（Android AU2~AU7 放宽自动器解锁）、1 UNKNOWN（IU25/EC 除数/V 阈值常量 Android 侧同值待 AVD 复测）。
 - 发布窗口冻结：#126/#129/#130 待发布后合并；#125 待 r8-on 修最后 2 条评审。
+
+## 02:00 buildmod C4c（待发布后合并）
+- PR #131：verify_payload 693 行迁 scripts/verify_build_contracts.py::check_payload（--mod-tree/--decoded-tree/--legacy-base）；build_mod 6532→5644 行（-888），函数 85→81；真实树 77 文件 touched 重建、41/41 别名 0 差异、10/10 PASS、新旧等价 PASS、公开 CI 树级 SKIP。
+- 合并顺序（发布后）：#129（C4b）→ #131（C4c）；#131 diff 含 C4b 提交，若合并后仍含则按 origin/main 重建、内容等价。
+- PR #130（agp-native C3 docs）同为发布后合并。
