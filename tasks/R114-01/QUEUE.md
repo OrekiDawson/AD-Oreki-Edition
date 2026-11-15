@@ -1,0 +1,16 @@
+# R114-01 任务队列（Lead 维护）
+
+状态：READY / ASSIGNED / RUNNING / WAITING / BLOCKED / REVIEW / DONE / FAILED / CANCELLED
+
+| ID | 优先级 | 类型 | 责任 Agent | 状态 | 输入/依据 | 预期产物 | 文件范围 | 资源 | 依赖 | 验收 | 结果路径 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Q1 | P0 | 180 分钟真新档长跑 | Lead | RUNNING | run 22:04:55 开始，APK f7f900ae | verdict + 里程碑 + C1–C10 | 只读日志 | AVD 独占 | 无 | 同一次新档连续墙钟证据 | reports/R114-01/avd-evidence/fresh-180min-final/ |
+| Q2 | P0 | 组合 APK AVD 单变量验证（膨胀+EC ds1-window） | Lead | WAITING | combo3 APK 08dbe416（待终局后安装） | 30 分钟运行 + 日志判定 | AVD 独占 | Q1 结束 | 无 | OREKI_DILATION/OREKI_REALITY_HOLD/EC 完成数/无崩溃 | reports/R114-01/avd-evidence/combo-verify/ |
+| Q3 | P1 | candidate run 二次跑（bundle legacy 修正） | ci-r8 | RUNNING | run 43730492485 FAIL 缺 base_decoded smali；新 bundle 8131dfb2 | run 结果 + 下一缺口定位 | release asset/env vars/workflow dispatch | 无 AVD | 无 | candidate run 通过或精确阻塞 | reports/R114-01/agents/ci-r8-candidate-run2.md |
+| Q4 | P1 | ds1-window 多 hold 逻辑审查 | android-logic-hunter | RUNNING | PR #107 未验证 | 风险清单 + 证据行号 | 只读分析 | 无 | 无 | 永压/hold 泄漏结论 | reports/R114-01/agents/android-logic-hunter-ds1-review.md |
+| Q5 | P2 | 原版 Wiki 翻译 batch16 | wiki-translation | RUNNING | 四级验收口径 | 新批文章 + PR | content/original/** | 无 | 无 | 结构核对 + 真实验证 | reports/R114-01/agents/wiki-translation-batch16.md |
+| Q6 | P2 | 发布链路事实入库 | facts-split | RUNNING | bundle 托管/审批/v3/命名策略 | facts 条目 + PR | docs/facts/** | 无 | 无 | 治理检查 PASS | reports/R114-01/agents/facts-split-release-chain.md |
+| Q7 | P1 | 合并 #103（膨胀）/ #107（EC ds1-window） | Lead | BLOCKED | AVD 验证未通过 | merge commits | Android 源码 | AVD | Q2 | 真实验证 PASS | PR #103/#107 |
+| Q8 | P1 | versionCode bump + 候选构建 + 8 项 acceptance | Lead | BLOCKED | 需 Q7 + 候选 APK | 新 versionCode + acceptance.json | policy/构建/AVD | AVD + 签名环境 | Q7 | 8 项检查 PASS + pin | reports/R114-01/ACCEPTANCE-RUNBOOK.md |
+| Q9 | P1 | candidate → verify → release-gate → release（四渠道同 SHA） | Lead | BLOCKED | 需 Q8 | 四渠道发布记录 | 发布资源 | 签名/发布 | Q8 | 同 SHA + 门禁全过 | reports/R114-01/ |
+| Q10 | P2 | PR #112（审批脚本修正）合并 | Lead | REVIEW | environment_ids 修正 | merge commit | scripts/ci | 无 | CI | 检查通过 | PR #112 |
