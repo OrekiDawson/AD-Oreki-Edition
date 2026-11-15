@@ -50,3 +50,7 @@
 - 长跑恢复方式：systemd user 单元 ad-r114-run.service（工作目录 + PATH 固定，日志 append 到 fresh-180min-final/service.log），22:04:39 安装最终 APK、22:04:40 pm clear 真新档、22:04:55 开始，预计 **01:04:55** 结束。
 - 最终 APK：build/r114-final/ab/r8off/app-release.apk = **f7f900ae61f41a52f1c0308c1a044e171d2d6914d059f487669a841cdeb8c51a**，与 build/r114-fix6 完全相同（合并后 main 树等价）；包含 #92 Reality P0 + #97 EC 门禁/EventHub 短名。
 - 已合并：#100 b8be89e4（事实库）、#97 33e15f7（Bug Hunter 修复，5 项 Required Checks 全 PASS）。
+## 文件交接规范落地（22:40）
+- 新增 `tasks/R114-01/` 任务派发目录与 README；已落盘：T-wiki-editorial-nav-prose、T-wiki-translation-prose、T-ci-r8-release-chain、T-econ-analyst-ec-tree-verify。
+- AGENTS.md 新增 §17（Subagent 文件交接强制规范）；此后 send_message 只发任务文件路径。
+- 结果统一写 `reports/R114-01/agents/<agent>-<slug>.md`，Lead 读文件验收。
