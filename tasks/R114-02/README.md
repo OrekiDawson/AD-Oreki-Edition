@@ -62,3 +62,7 @@
   - gdrive：`rclone copyto` 探针 403 RATE_LIMIT_EXCEEDED（rclone 共享 client_id project 202264815644 的每分钟配额）；**本机同 remote 唯一名探针实测 rc=0 并可清理** ⇒ 属瞬时共享配额，非配置错误。
   - 已派 ci-r8 P0 修复：GitHub 改真实临时 ref 创建/删除探针；gdrive 探针与上传加有限退避重试。保持 fail-closed。
 - 当前发布状态：**BLOCKED（外部配额/CI 探针缺陷修复中）**，未向任何渠道发布；候选/验收/门禁证据不受影响。
+## 04:55 release-gate 与发布状态（真实）
+- release-gate run **43757225993 SUCCESS**（VERIFY-ONLY）：acceptance commit fdcb3013、evidence commit 296619ad、8 项 AVD、Android 6844.4s credits、Web 2111.2s；程序化审批 android-release-review。
+- 发布链路连续失败与修复：①rclone setup SIGPIPE 误报（PR #136 合并）；②delivery_tool_sha=db64a94e 过期（改用当前 main，并记录原因）；③preflight github `.permissions.push` 误判 + gdrive 共享 client_id 限流（PR #137 合并，github 探针已 PASS）；④gdrive 瞬时限流仍使 preflight FAIL（正在按任务补充：限流与认证错误分离 + 更长退避）。
+- 当前：**未向任何渠道发布**；四渠道同 SHA 发布保持 BLOCKED（外部配额/CI 探针缺陷修复中），不绕过门禁。
