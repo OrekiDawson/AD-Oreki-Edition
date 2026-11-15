@@ -22,3 +22,8 @@
 `python -m unittest` 相关测试、`actionlint`（若可用）、workflow 干跑或 PR CI；不得真实发布。
 ## 交付物与完成标准
 PR + 报告 `reports/R114-01/agents/ci-r8-release-chain-2.md`（改动、blocker 清单、需 Lead/设置动作）；Lead 验收后合并并安排 candidate 实跑。
+## §B 追加（22:50，Lead 决策）
+1. **B9 采用 (a)**：在 `agp/app/build.gradle.kts` 的 fullGame signingConfig 显式启用 v3（`enableV3Signing = true`，保留 v1/v2 现状），使 AGP 产物满足 verify_release 的 v2+v3 口径；**不**放宽 verifier。请在你 PR #108 分支实现并本地用 r114-final 重签验证 `{v2:true,v3:true}`（真机构建可等长跑结束后跑；先做配置+单测/静态验证）。
+2. **B10 逐项分析**：对 `verify_patch_contract.py` 的 4 项失败逐条给出「真缺陷 / 契约过时」判定与证据（smali/DEX/Kotlin 实现），并提出最小对齐方案；若某项确已被 Kotlin 接管应删除该契约项，必须附证据与影响面（不得仅为过检而放宽）。
+3. 其余：bundle gamejar + repo variables（OREKI_GAME_JAR_SHA256 等）与 versionCode bump/acceptance 仍待 Lead 决策，先不接线 candidate-unified。
+4. 结果追加到 `reports/R114-01/agents/ci-r8-release-chain-2.md` §B。
