@@ -25,3 +25,9 @@
 ## 余额与时段
 - 2026-11-16 02:0x 北京时间：低谷（周一 09:00–12:00、14:00–18:00 为高峰）。
 - DeepSeek 余额：本机 shell 无 API key，`GET /user/balance` 无法查询 → **BALANCE_UNKNOWN**（不伪造；如用户收到低余额短信立即安全暂停）。
+## 02:15 常量对账（P1）完成
+- android-logic-hunter 静态对账 14 项：IU25=5e9、EC 门槛除数=100、EC 最大完成数 5/1000、IU15=1e8、IM_CAP=3000、现实前 EP 30、首次永恒前 IP 30、膨胀 TT 1000、Laitela 熵 2e7、GameEnd 1001 等 **EQUIVALENT**。
+- **唯一真实 DIFF：V 阈值** Web 60/1e30/1e20000 vs Android 10000/1e320/1e320000（build_mod.py:7094-7112 shape 不匹配、build.log:165 暂缓；APK 级实测见 R114-01 报告）。
+- UNKNOWN 2 项：EC12 限时口径（变速累计 vs 倍率反推）、RU 一次性成本 /1000（Android 未见实现但 base 成本未逐字段取证）。
+- 文档陈旧（非行为差异）：OrekiImCapScale.kt:15 与 build.log:168 仍写 ×300（实际 3000）；build_mod.py:7113-7160/7180-7250 的 V 目标 realities=200 落后 Web 60。
+- consistency-matrix 已更新：§1 第 4 行 UNKNOWN → DIFF（仅 V 阈值）；§2 风险项改为 P1。
