@@ -71,3 +71,8 @@
 - 用 curl 抓取 https://wiki.oreki.net/ 的 HTML，13 个导航项全部存在，出现顺序为：
   游戏总览 → 入门指南 → 原版 Wiki 中文翻译 → MOD 玩法与机制 → 当前项目状态 → 架构与运行时 → 逆向与语义映射 → 构建与交付 → 故障排查 → 参考资料 → 历史归档 → 知识库规则 → 版权与许可。
 - 与用户要求的 11 项一级 + 末尾站务链接完全一致（服务端渲染顺序，非运行时 JS 排序）。
+## 23:33 发布链路关键突破（C1 解除 + 程序化审批实测成功）
+- 私有 bundle 已上传：`OrekiDawson/AD-Oreki-Unified` draft release `r114-build-inputs`，asset `oreki-build-inputs-r114.tar.gz` 421,014,297 B，SHA-256 `7d7644f7fbb5fce2f2964b0ef6a1248e3ea05d722e5b00d639d975512bb16f72`（顶层布局已按 #109 的校验修正为 legacy/apktool.yml）。
+- `android-signing` Environment 变量已更新：`OREKI_BUILD_BUNDLE_URL=…/releases/assets/751422489`、`OREKI_BUILD_BUNDLE_SHA256=7d7644f7…`、`OREKI_GAME_JAR_SHA256=5f0fcf39…`。
+- 已 dispatch candidate（run **43730492485**，source_sha=0464d0fb，与 origin/main 一致）；`pending_deployments` 实测 `current_user_can_approve=true`，用 `environment_ids[]=27178153730` 程序化审批成功，run 从 waiting → **in_progress**，validate job PASS，构建/签名 job 进行中。
+- 审批脚本修正 PR **#112**（原实现漏传 environment_ids 导致 HTTP 422，已修并 fail-closed）。
