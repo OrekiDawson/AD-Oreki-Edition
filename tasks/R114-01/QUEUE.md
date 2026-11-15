@@ -60,3 +60,8 @@
   - Q18 双端一致性 + Web 发布级跑次：web-parity（T-web-parity-consistency-and-web-run.md）。
   - Q19 用户体验审计：android-ui-hunter（T-android-ui-hunter-ux-audit.md）。
 - 发布链不变：30210001 candidate（a12b5cd6）→ 8 项 AVD acceptance → 同一 APK 发布级 180 分钟 → release-gate → 四渠道。
+
+## 00:53 R114-02 决策与队列
+- Web parity 预警：candidate 旧 web_ref=1bf34c37 会导致 Web 180 分钟 game_end=false，不能用于发布门禁。决策 A：升 web_ref → Web main fffd66fb4569068c52dc2f9ac60624c83c6cc1d1（OREKI_WEB_REF 已改），重 dispatch candidate run 43737843028。
+- Q19 UX 审计：DONE（报告 android-ui-hunter-ux-audit.md；P0=0/P1=6/P2=12，含 Issue #104 可落地 smali 补丁建议）→ 记入 Q20 UX 修复 backlog，发布链优先。
+- Q21 Web 发布级 180 分钟跑次：等新 candidate web_ref 确认后由 web-parity 执行（fffd66f）。
