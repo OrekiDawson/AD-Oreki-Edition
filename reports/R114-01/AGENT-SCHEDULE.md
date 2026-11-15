@@ -54,3 +54,9 @@
 - 新增 `tasks/R114-01/` 任务派发目录与 README；已落盘：T-wiki-editorial-nav-prose、T-wiki-translation-prose、T-ci-r8-release-chain、T-econ-analyst-ec-tree-verify。
 - AGENTS.md 新增 §17（Subagent 文件交接强制规范）；此后 send_message 只发任务文件路径。
 - 结果统一写 `reports/R114-01/agents/<agent>-<slug>.md`，Lead 读文件验收。
+## 23:03 进展快照
+- 长跑：realities=5 @t=3314s，autoEt=true，无崩溃；预计 01:04:55 终局。
+- 组合验证 APK 重建为 combo2（含 #103 + #107 + 命名修正）：SHA-256 8f6a1d3b2decd6220287a3a16aa34fb88cb3846a786e513247ebea056c3f95c1，已更新 ad-r114-verify.service。
+- PR #108 已合并（AGP provenance 生产者 + AGP 候选入口 + fullGame v3 签名 + patch-contract 四项判为契约过时）。
+- PR #107 命名增量违规已修（dilationStudy6Bought），CI 重跑中；AVD 验证前不合并。
+- Wiki：全部内容/导航 PR 已合并并部署，线上 https://wiki.oreki.net/ 200 且首页出现「游戏总览/入门指南/原版 Wiki 中文翻译」新导航文案。
