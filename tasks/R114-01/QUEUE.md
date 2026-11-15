@@ -45,3 +45,9 @@
 - Q15 四渠道 preflight：DONE（读 PASS，写 NOT RUN；第四渠道开发机 checkout 已修正到 policy 30210001）。
 - Q16 acceptance 执行：WAITING（等 01:04:55 长跑结束）。
 - Q12/Q11 翻译/事实并行中（batch18 / release-facts-2）。
+
+## 00:41 队列更新
+- Q11 wiki batch18/#39、batch19/#40：已合并（coverage 50/68 = 73.5%）。
+- Q12 facts（release 事实）：#118 已合并（签名口径/versionCode 单一来源/candidate 30210001 现状）。
+- Q15 四渠道 preflight：DONE（读 PASS；第四渠道 checkout 已修正）。
+- Q16 acceptance：WAITING（等 01:04:55 长跑结束；工具 T-ci-r8-acceptance-json-tool 并行开发中）。
