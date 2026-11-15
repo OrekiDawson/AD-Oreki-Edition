@@ -72,3 +72,15 @@
 - buildmod-retirement ← tasks/R114-02/R114-02-BUILDMOD.md（build_mod.py 彻底退役，Issue #52）
 - 文件所有权与依赖见 docs/AGENT-DISPATCH.md §13；三者不占正式 AVD、不抢发布、不并发改 Gradle 主构建文件。
 - 团队现 12 个 teammate（软上限 12），不再新建；后续新需求优先复用。
+
+## 01:15 验收与发布级跑次
+- AVD acceptance 证据已打包并提交分支 r114-02/acceptance-evidence（commit d0cb3789，PR 待合并）：8 项 required_checks 全 PASS（avd_gate 6 项 + Lead 手工 save-import/stage-gate±/autobuyer-core）。
+- 发布级 180 分钟跑次已在 **candidate a12b5cd6**（30210001）上启动：ad-r114-run-candidate.service，01:10:42 开始，预计 04:10:42 结束；监听作业已挂。
+- Web 发布级 180 分钟跑次：web-parity 执行中（web_ref=fffd66fb）。
+- acceptance.json 需等两个跑次完成（完成跑步次证据 + 两提交模型）。
+
+## 01:14 架构专线进展
+- agp-native C1：PR #122（生成绑定 Gradle 原生化，42 条/1963B 与旧 Python 逐字节一致，bridge/fullGame A/B APK 相同，CI 4/4）待最终 checks；已派 C2。
+- buildmod-retirement C1：PR #121 已合并 95c61c83（教程资产生成迁出 build_mod.py，build_mod 7694->7448 行）；已派 C5（死代码删除）。
+- r8-on：首闭包进行中。
+- 发布级 Android candidate 跑次：01:10:42 开始（至 04:10:42）；Web 跑次由 web-parity 执行中。
