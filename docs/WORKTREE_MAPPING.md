@@ -101,3 +101,9 @@
 | --- | --- | --- | --- |
 | worktrees/android/facts-followup | Android | docs/r114-facts-followup | PR #94：旧 FACTS § 引用收口 |
 | worktrees/web/r114-saveid | Web | fix/r114-web-saveid | PR #41：Web 换存档失效最小修复（已合并 78003079） |
+
+## R114-01 worktree 补充（21:28）
+| worktree 路径 | 仓库 | 分支 | 用途 |
+| --- | --- | --- | --- |
+| worktrees/android/facts-followup | Android | docs/r114-facts-followup（已关闭）/ facts-followup-v2 | PR #94→#95 事实库收口 |
+| worktrees/experiments/ad-kb-b2 | 知识库 | docs/r114-original-tr-b2 | 原版 Wiki 天神 7 篇翻译（堆叠 #26） |
