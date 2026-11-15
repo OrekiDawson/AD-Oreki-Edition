@@ -22,3 +22,10 @@
 kotlinc + `scripts/build_kotlin.py --verify-abi` + AVD 真跑日志（PASS/FAIL/NOT RUN 明确）。
 ## 交付物与完成标准
 报告 `reports/R114-01/agents/econ-analyst-ec-tree-verify.md`（日志片段、判定、剩余风险）；Lead 验收后决定合并。
+## 追加（22:45，Lead 复核你的基线发现后）
+你指出 EC10/11/12 本来就能进入（START 23/23/12）、DS1 本来就能买（BUY id=1 ×12），因此 #107 的前提被证伪。
+请在同一 worktree/分支上继续回答并给出最小修正（仍只读+独立分支，不碰 AVD）：
+1. 从旧跑次日志精确重建一次 EC10 生命周期：`START id=10` 之后依次出现什么（是否 `OREKI_EC_AUTO` 进入、是否被 eternity/reality 打断、是否 timeout、是否 `SETTLE`/`RESPEC` 反复、最终为什么 completions 不 +1）。给出连续日志片段（时间序）。
+2. 判定真实首阻塞：是 (a) EC 运行中被打断（auto-eternity/reality 抢先）、(b) EC 完成条件所需的资源/树不满足导致跑不完、(c) 完成判定/计数写入路径未绑定，还是 (d) 其它。用日志与 smali 证据分级 CONFIRMED/INFERRED。
+3. 评估 PR #107 现有机制（备树期暂停真实永恒 + 批量买 + respec）是否**实际**能解决该阻塞：若不能，说明应改的设计（例如 EC 运行期暂停自动 Reality/自动永恒、或完成判定补绑定），给出最小 diff 方案；若需要改 Smali 则明确不可行并给 Kotlin 替代。
+4. 结论写入同一报告文件（`reports/R114-01/agents/econ-analyst-ec-tree-verify.md` 追加 §A），并在 reply 中给：真实首阻塞类别、关键日志行号、#107 是否仍有效、建议下一步。
