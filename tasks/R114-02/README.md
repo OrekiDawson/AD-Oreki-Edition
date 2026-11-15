@@ -49,3 +49,7 @@
 - 建议 **先插桩（Stage-1）** 再决定是否 dirty-check：新增 inv/changed/same/capHit/pumpUs 指标，预注册判据（changed≪targets 或 pumpUs<0.3ms）；P-B 条件执行 + 每 4 帧保底全量；P-C 缓存 GameApi:429-431 的 WeakReference.get Method、不可见时跳过。
 - 两个确定缺陷：targets 触顶 120 的 458s（4.1%）样本中超出部分可见 TextView 不被刷新；`mainActivityRef()` 每帧未缓存 getMethod。
 - 已记录为 **P2/P1 后续项（发布后处理）**，不阻塞本轮发布；验证需 AVD A/B/C/D 矩阵（NOT RUN）。
+## 02:32 四渠道发布配置只读复核（--check，无写入）
+- `publish_four_channels.py --check` 结果：**全部通过** —— rclone v1.60.1-DEV；OneDrive remote `onedrive`、Google Drive remote `gdrive` 与目录均可用；GitHub CLI 登录 `OrekiDawson/AD-Oreki-Edition-Android`；SSH 服务 active；本地发布目录 `/home/oreki/Releases/AD-Oreki-Edition` 就绪。
+- 未执行任何写入/上传；正式写入仍只由 release-unified 的受保护 job 在门禁通过后执行。
+- release-unified 输入已核实：`candidate_run_id / confirmation`（PUBLISH-STABLE）等，与 release-gate 共用同一候选输入。
