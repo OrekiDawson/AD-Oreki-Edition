@@ -43,3 +43,9 @@
   - `check_pinned_evidence.py --android-commit 2fabcc46 --web-ref fffd66f`（真实 gh API）→ **PASS: pinned Android/Web source ancestry, evidence git blobs, and screenshot files exist**。
 - 草稿中的 Android 时长（10800s）与 Web 时长（3911s）为占位，**不是真实证据**；真实 acceptance.json 将在 04:10 Android 跑次结束后用真实时间戳/证据生成（Web 用 web-parity 真实 run 数据）。
 - 结论：两提交模型的证据路径/blob/祖先/可达性校验链路已验证可用，降低正式 release-gate 的脚本风险。
+## 02:26 帧泵性能 P1 复核（只读，PASS 结论）
+- android-crash-hunter 独立重算：11,236 条 UI_FRAME_PUMP 采样，targets median 45/max 120，fps median 53.0；`OrekiUiFramePump.kt:92-112` 每帧无条件逐个 invalidate（约 2,540 次/s，最坏 7,200），无文本变化判断（:161-188）。
+- 因果仅 **INFERRED/弱**：targets↔fps 非单调（90–120 桶 55.2fps > 45–59 桶 52.7fps），不能断言 invalidate 线性决定 53fps；收益上限 0~+7fps，直接调用 µs 级。
+- 建议 **先插桩（Stage-1）** 再决定是否 dirty-check：新增 inv/changed/same/capHit/pumpUs 指标，预注册判据（changed≪targets 或 pumpUs<0.3ms）；P-B 条件执行 + 每 4 帧保底全量；P-C 缓存 GameApi:429-431 的 WeakReference.get Method、不可见时跳过。
+- 两个确定缺陷：targets 触顶 120 的 458s（4.1%）样本中超出部分可见 TextView 不被刷新；`mainActivityRef()` 每帧未缓存 getMethod。
+- 已记录为 **P2/P1 后续项（发布后处理）**，不阻塞本轮发布；验证需 AVD A/B/C/D 矩阵（NOT RUN）。
