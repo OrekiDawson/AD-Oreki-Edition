@@ -2,7 +2,7 @@
 
 ## 0. 当前状态
 - 180 分钟跑次：`ad-r114-run.service`，22:04:55 开始，APK f7f900ae…，证据 `reports/R114-01/avd-evidence/fresh-180min-final/`。
-- 组合验证 APK：`worktrees/android/verify-combo/build/r114-combo/ab/r8off/app-release.apk`，SHA-256 `d79702c44ac02f2c6820cf939bc7c7fc1a8e221715a7bf5185f1ff9b06e7907d`（main + #103 + #107）。
+- 组合验证 APK：`worktrees/android/verify-combo/build/r114-combo2/ab/r8off/app-release.apk`，SHA-256 `8f6a1d3b2decd6220287a3a16aa34fb88cb3846a786e513247ebea056c3f95c1`（main + #103 + #107）。
 
 ## 1. 收尾长跑（只追加证据，不改结论）
 ```bash
