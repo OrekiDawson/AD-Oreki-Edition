@@ -76,3 +76,11 @@
 - `android-signing` Environment 变量已更新：`OREKI_BUILD_BUNDLE_URL=…/releases/assets/751422489`、`OREKI_BUILD_BUNDLE_SHA256=7d7644f7…`、`OREKI_GAME_JAR_SHA256=5f0fcf39…`。
 - 已 dispatch candidate（run **43730492485**，source_sha=0464d0fb，与 origin/main 一致）；`pending_deployments` 实测 `current_user_can_approve=true`，用 `environment_ids[]=27178153730` 程序化审批成功，run 从 waiting → **in_progress**，validate job PASS，构建/签名 job 进行中。
 - 审批脚本修正 PR **#112**（原实现漏传 environment_ids 导致 HTTP 422，已修并 fail-closed）。
+## 180 分钟目标达成（真实新档连续跑次，未注入任何资源）
+- 跑次：ad-r114-run.service，2026-11-15 22:04:55 开始，APK f7f900ae61f41a52f1c0308c1a044e171d2d6914d059f487669a841cdeb8c51a（origin/main 树构建，含 #92/#97/#100）。
+- creditsFinished=true 于 t≈6864.9s（真实墙钟 114.4 分钟），远小于 180 分钟上限。
+- 三证：credits-6870s.png（通关界面截图）、credits-player.json、logcat-credits.txt（92,713 行）。
+- 存档真值：realities=9、creditsFinished=true、pelle.doomed=true、pelle.records.totalAntimatter≈1.52e646457009、laitela tier=8、imaginaryUpgradeBits=16400（bit4=Laitela、bit14=IU25 已买）、dilation.active=false（该 APK 不含 #103）。
+- 关键日志：OREKI_PELLE Pelle 毁灭已进入（原版 initializeRun）23:54:08 → 23:59:20 credits 触发。
+- records.fullGameCompletions=0 说明：该字段统计完整重置（再玩一遍）次数，不是通关判定；通关判定为 creditsFinished（原版 endState≥1，由 Pelle totalAntimatter 越阈值置位）。
+- 跑次继续至 180 分钟（01:04:55）采集稳定性与脚本 verdict，不提前终止。
