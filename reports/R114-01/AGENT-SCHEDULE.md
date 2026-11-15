@@ -42,3 +42,11 @@
 - Android PR #93 8e288779（FACTS 拆分）、#95 5813f314（事实收口 v2）、#96 7ef66727（R114 事实写入）均已合并；#94 已关闭由 #95 取代。
 - KB PR #25 eb460f8（反日志化+部署 PASS）、#26 0efd04c2（原版中文专区第一批）、#27 0d2c74bd（状态页+覆盖率台账）、#29 fe939071（七位天神全部译完）已合并；#28 因 main 前进冲突，editorial 正在重接。
 - 候选 APK 与 release 说明：fix3/fix5 均早于 #92 合并 HEAD；**最终候选必须从合并后 main 重建**，且 versionCode 需 bump 后才能作为新正式发布。
+
+## 事件：180 分钟长跑中断与恢复（22:00-22:06）
+- 原因：**用户主动重启电脑**（非 Harness/脚本故障）。旧跑次于 21:52:36 t=6317.0s（105.3 分钟）中断，emulator/adb 随重启消失；中断时 realities=9、autoEt=true、Lai'tela tier 8、credits=false，无 verdict。
+- 证据保留：android/AD_Oreki_Edition_Android/reports/R114-01/avd-evidence/fresh-180min/（run.log/samples.json/logcat.txt/milestones.json），另存中断存档 aborted-run-player.json（realities=9）。
+- AVD 恢复方式（抗会话归档/重启）：systemd user 单元 ad-avd-emulator.service（Restart=always、enable、loginctl Linger=yes），不再作为 Harness bash 作业子进程启动。
+- 长跑恢复方式：systemd user 单元 ad-r114-run.service（工作目录 + PATH 固定，日志 append 到 fresh-180min-final/service.log），22:04:39 安装最终 APK、22:04:40 pm clear 真新档、22:04:55 开始，预计 **01:04:55** 结束。
+- 最终 APK：build/r114-final/ab/r8off/app-release.apk = **f7f900ae61f41a52f1c0308c1a044e171d2d6914d059f487669a841cdeb8c51a**，与 build/r114-fix6 完全相同（合并后 main 树等价）；包含 #92 Reality P0 + #97 EC 门禁/EventHub 短名。
+- 已合并：#100 b8be89e4（事实库）、#97 33e15f7（Bug Hunter 修复，5 项 Required Checks 全 PASS）。

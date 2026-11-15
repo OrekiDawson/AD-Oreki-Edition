@@ -180,3 +180,6 @@
 - **空闲（inactive）Session ≠ 空闲名额**：会话列表里的 57 条历史 Session 只是会话记录；Team 名单里的 inactive teammate 仍占 `maxMembers` 名额。完成任务不等于名额释放。
 - 复用 inactive teammate（`send_message`）**不新增名额**，是当前唯一可扩展并行的方式；Lead 必须先 `list_agents` 再决定复用/新建。
 - 已把 `~/.dsh/profiles/web/cordis.patch.yml` 追加 `- id: agent-team / config: maxMembers: 12`（含备份），**按 profile 启动读取，需重启 dsh web 生效**；重启会结束当前会话，故不在运行中重启，仅下次启动生效。
+
+### 15.2 容量上限调整（2026-11-15 22:05，用户口径）
+- 用户说明：当前 Subagent 刚性上限已很大，但**实际并发尽量不超过 12 个**。调度时以 12 为软上限，优先复用；超过 12 需有明确收益并说明原因。
