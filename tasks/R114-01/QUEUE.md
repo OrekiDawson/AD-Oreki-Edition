@@ -98,3 +98,11 @@
   - #125 r8-on 实验脚本（不碰生产链）修评审后可合并。
 - 各 Agent 继续在不影响候选链的分支推进（C4c、r8 AVD harness 已交付、agp-native 下一闭包）。
 - 发布级 Android 跑次 01:10:42 起（t≈1500s realities=2 autoEt=true）；Web 跑次 web-parity 进行中。
+
+## 01:56 Web 发布级 180 分钟 PASS（Q18 B 完成）
+- web-parity 真实跑次：source_sha=fffd66fb4569068c52dc2f9ac60624c83c6cc1d1，viewport 412x915，fresh_save=true；
+  player.isGameEnd 首次 1931.2s（32.2 分钟），elapsed_seconds=2111.2，确认窗口 180s 未回退；212 采样/45 截图，pageerrors=[]，fps 58-60。
+- 证据 commit 48c81dd0（仅 reports/R104/web/ 4 文件）已以 **merge commit** 合入 Web main（PR #43 → 79dbeb58），已核验 48c81dd0 是 Web main 祖先（满足 check_pinned_evidence）。
+- 里程碑：无限 11.2s → Break 21.2s → 永恒 91.2s → 现实 441.1s → 特蕾莎/A147/全 RU 1161.3s → 佩勒 1891.2s → 通关 1931.2s。
+- 双端一致性矩阵（10 项）：8 EQUIVALENT、1 预期 DIFF（Android AU2~AU7 放宽自动器解锁）、1 UNKNOWN（IU25/EC 除数/V 阈值常量 Android 侧同值待 AVD 复测）。
+- 发布窗口冻结：#126/#129/#130 待发布后合并；#125 待 r8-on 修最后 2 条评审。
