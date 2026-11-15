@@ -31,3 +31,9 @@
 - UNKNOWN 2 项：EC12 限时口径（变速累计 vs 倍率反推）、RU 一次性成本 /1000（Android 未见实现但 base 成本未逐字段取证）。
 - 文档陈旧（非行为差异）：OrekiImCapScale.kt:15 与 build.log:168 仍写 ×300（实际 3000）；build_mod.py:7113-7160/7180-7250 的 V 目标 realities=200 落后 Web 60。
 - consistency-matrix 已更新：§1 第 4 行 UNKNOWN → DIFF（仅 V 阈值）；§2 风险项改为 P1。
+## 02:20 oreki.net Pages 部署与线上验收（PASS）
+- 线上 deployment.json = {web_sha: 79dbeb58…, web_ci_run_id: 43743202373}；git diff fffd66f..79dbeb58 -- src modules public index.html 为空 ⇒ 运行时源码即 fffd66f。
+- 采用官方 deploy-approved-web.yml：run 43745059979 SUCCESS（gate 复核 SHA 在 main + CI run 精确匹配 + Node/Mobile Chromium success + Pixel 7 线上冒烟 + deployment.json 校验）。
+- 线上验收（Chromium 412x915 / Pixel 7）：HTTP 200、UI 可见、新档 realities=0 且反物质持续增长、realEternityAllowed / _bindSaveIdentity 存在（PR #42 已上线）；pageErrors=[]、consoleErrors=[]（仅既有 gtag CSP 1 条）；5 个关键文件 live sha256 与 79dbeb58 全部 MATCH。
+- 关键页面：维度/统计/成就/选项/自动化/挑战/无限 经游戏自身 Tab.show() 渲染正常；永恒/现实/天神/商店按阶段锁定正常。
+- 既有 deploy.yml「一键」链 BLOCKED（真实缺口）：PAGES_DEPLOY_TOKEN 为空（Web 仓 repo/env secret 均空），需所有者一次性设置才能恢复；官方 deploy-approved 链已可用，不阻塞发布。
