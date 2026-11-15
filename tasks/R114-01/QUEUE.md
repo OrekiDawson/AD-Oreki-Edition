@@ -14,3 +14,8 @@
 | Q8 | P1 | versionCode bump + 候选构建 + 8 项 acceptance | Lead | BLOCKED | 需 Q7 + 候选 APK | 新 versionCode + acceptance.json | policy/构建/AVD | AVD + 签名环境 | Q7 | 8 项检查 PASS + pin | reports/R114-01/ACCEPTANCE-RUNBOOK.md |
 | Q9 | P1 | candidate → verify → release-gate → release（四渠道同 SHA） | Lead | BLOCKED | 需 Q8 | 四渠道发布记录 | 发布资源 | 签名/发布 | Q8 | 同 SHA + 门禁全过 | reports/R114-01/ |
 | Q10 | P2 | PR #112（审批脚本修正）合并 | Lead | REVIEW | environment_ids 修正 | merge commit | scripts/ci | 无 | CI | 检查通过 | PR #112 |
+## 23:41 队列更新
+- Q5 wiki 翻译 batch16：**DONE**（报告已读、PR #37 CI PASS 合并 `ab786f48`，coverage 39/68）。
+- 新增 Q11 翻译 batch17：**RUNNING**（wiki-translation 复用第 3 项任务，任务文件 T-wiki-translation-batch17.md）。
+- Q3 candidate 二次跑：ci-r8 RUNNING（bundle 8131dfb2 上传中/待重 dispatch）。
+- Q4 ds1-window 审查、Q6 facts 入库：RUNNING。
