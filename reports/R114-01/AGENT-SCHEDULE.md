@@ -36,3 +36,9 @@
   诊断用例 24/27 → **27/27 PASS**；check_eternity_gate 87/0、check_stage_gate 18/18、check_managed_autobuyer_state 14/0 全 PASS；CI（含 Mobile Chromium smoke）全 PASS。
   Lead 决策：**已合并**（squash 78003079），Web main CI 重新运行中。该 Agent 当前无其它 Web 任务 → 正常释放（不造占位任务）。
 - 记录：Web 侧「换存档失效」缺口 = CLOSED（PR #41）；Android 侧对应能力由 OrekiAutoEternityAdoption.bindSave() 提供。
+
+## 合并记录（21:40）
+- **Android PR #92 已合并**：951fa231（Reality P0 修复 + 3 P1 + 1 P2 Codex 修复；5 项 Required Checks 全绿，评审线程全 resolve）。
+- Android PR #93 8e288779（FACTS 拆分）、#95 5813f314（事实收口 v2）、#96 7ef66727（R114 事实写入）均已合并；#94 已关闭由 #95 取代。
+- KB PR #25 eb460f8（反日志化+部署 PASS）、#26 0efd04c2（原版中文专区第一批）、#27 0d2c74bd（状态页+覆盖率台账）、#29 fe939071（七位天神全部译完）已合并；#28 因 main 前进冲突，editorial 正在重接。
+- 候选 APK 与 release 说明：fix3/fix5 均早于 #92 合并 HEAD；**最终候选必须从合并后 main 重建**，且 versionCode 需 bump 后才能作为新正式发布。
