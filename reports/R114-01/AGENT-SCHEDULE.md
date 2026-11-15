@@ -84,3 +84,7 @@
 - 关键日志：OREKI_PELLE Pelle 毁灭已进入（原版 initializeRun）23:54:08 → 23:59:20 credits 触发。
 - records.fullGameCompletions=0 说明：该字段统计完整重置（再玩一遍）次数，不是通关判定；通关判定为 creditsFinished（原版 endState≥1，由 Pelle totalAntimatter 越阈值置位）。
 - 跑次继续至 180 分钟（01:04:55）采集稳定性与脚本 verdict，不提前终止。
+## 00:12 签名核验方法修正（重要，避免误判）
+- 对 candidate APK 42b8a432 实测：直接 `apksigner verify --verbose` 会因 APK minSdk=32 报 `v2=false / v3=true`；加 `--min-sdk-version 24` 后同一文件报 **`v2=true / v3=true`**（36.0.0 与 37.0.0 两个 build-tools 一致）。
+- 结论：该 APK **确为 v2+v3 双签名**，与此前 CI verify-release.json 的 `schemes.v2=true/v3=true` 一致；此前 combo3/combo4 的 v2=false 测量同样是测量方法问题，需用 `--min-sdk-version 24` 复核。
+- 对后续验收/门禁/事实记录的强制口径：检查 v2 必须传 `--min-sdk-version 24`（或更小），否则会误报缺失并可能误导发布决策。
