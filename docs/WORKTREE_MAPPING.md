@@ -42,6 +42,9 @@
 | （新增） | worktrees/web/r110-docs | r110-01/docs-governance | 见 Web PR #28 | 0 |
 | （新增） | worktrees/web/r112-web | r112-01/web-p1 | c77126f（Web PR #37，R112-01-W） | 0 |
 | （新增） | worktrees/web/r112-web2 | r112-01/web-p1-2 | 4aa14a3（Web PR #38，R112-01-W2） | 0 |
+| （新增） | worktrees/web/r113-web-p1 | r113-01/web-p1 | 6ab8125（Web PR #39，已合并到 Web main 2e024c45） | 0（node_modules 为本地安装，未跟踪） |
+| （新增） | worktrees/android/r113-late-fixture | r113-01/late-fixture | 095ab9bb（PR #85 已合并 main cce940fe） | 0（已清理 worktree） |
+| （新增） | worktrees/android/r113-a-batch-abi | r113-01/a-batch-abi | 59b96927（A 批协程 ABI 修复进行中） | 0（已清理 worktree，改在主检出构建） |
 
 ### Pages 仓库（OrekiDawson.github.io）
 
