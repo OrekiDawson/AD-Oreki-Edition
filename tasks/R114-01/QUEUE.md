@@ -51,3 +51,12 @@
 - Q12 facts（release 事实）：#118 已合并（签名口径/versionCode 单一来源/candidate 30210001 现状）。
 - Q15 四渠道 preflight：DONE（读 PASS；第四渠道 checkout 已修正）。
 - Q16 acceptance：WAITING（等 01:04:55 长跑结束；工具 T-ci-r8-acceptance-json-tool 并行开发中）。
+
+## R114-02 目标调整（2026-11-16 00:43，用户正式指令）
+- 长期最高目标改为：Android/Web 双端玩法一致、操作顺畅、自动化智能、保留手动乐趣，并长期保持真实墙钟 ≤180 分钟合法通关；优先级：双端一致性 > 用户体验 > 正确性稳定性（不可牺牲）> 180 分钟回归门槛 > 合格交付。
+- 已写入 AGENTS.md §1（唯一权威条目）。
+- 三方向并行（复用现有 Agent，未新建）：
+  - Q17 正式交付：ci-r8（T-ci-r8-release-chain-2.md，含 completion 自引用修复 + Web 证据规范）。
+  - Q18 双端一致性 + Web 发布级跑次：web-parity（T-web-parity-consistency-and-web-run.md）。
+  - Q19 用户体验审计：android-ui-hunter（T-android-ui-hunter-ux-audit.md）。
+- 发布链不变：30210001 candidate（a12b5cd6）→ 8 项 AVD acceptance → 同一 APK 发布级 180 分钟 → release-gate → 四渠道。
