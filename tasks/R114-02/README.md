@@ -53,3 +53,12 @@
 - `publish_four_channels.py --check` 结果：**全部通过** —— rclone v1.60.1-DEV；OneDrive remote `onedrive`、Google Drive remote `gdrive` 与目录均可用；GitHub CLI 登录 `OrekiDawson/AD-Oreki-Edition-Android`；SSH 服务 active；本地发布目录 `/home/oreki/Releases/AD-Oreki-Edition` 就绪。
 - 未执行任何写入/上传；正式写入仍只由 release-unified 的受保护 job 在门禁通过后执行。
 - release-unified 输入已核实：`candidate_run_id / confirmation`（PUBLISH-STABLE）等，与 release-gate 共用同一候选输入。
+## 04:45 发布链路真实失败与修复记录（R114-02，未完成）
+- **candidate/verify/AVD/180-min/release-gate 均 PASS**：gate run 43757225993 SUCCESS（acceptance commit fdcb3013，evidence commit 296619ad）。
+- **release run 43757461732 FAIL**（step 4 rclone setup）：`set -o pipefail` 下 `rclone help backend onedrive | grep -q` 因 grep 提前退出触发 SIGPIPE(141)，误报缺 `--onedrive-upload-cutoff`（本机实测 1.76.0 确有该 flag）。修复 PR #136 已合并（先捕获输出再匹配）。
+- **release run 43758227220 FAIL**（step 8 manifest identity）：`delivery_tool_sha=db64a94e` 早于 #116 versionCode bump，其 policy 期望 30210000，与候选 30210001 不符；改用**当前 main 09baf74a**（compare=identical、push ci.yml success，1 次成功 run），并记录原因。
+- **release run 43758650223 FAIL**（step 9 preflight）：
+  - github：`gh api repos/$repo --jq .permissions.push` 对 CI 的 GITHUB_TOKEN 常返回 false（即使 contents:write）⇒ 误判无 push 权限；
+  - gdrive：`rclone copyto` 探针 403 RATE_LIMIT_EXCEEDED（rclone 共享 client_id project 202264815644 的每分钟配额）；**本机同 remote 唯一名探针实测 rc=0 并可清理** ⇒ 属瞬时共享配额，非配置错误。
+  - 已派 ci-r8 P0 修复：GitHub 改真实临时 ref 创建/删除探针；gdrive 探针与上传加有限退避重试。保持 fail-closed。
+- 当前发布状态：**BLOCKED（外部配额/CI 探针缺陷修复中）**，未向任何渠道发布；候选/验收/门禁证据不受影响。
