@@ -51,3 +51,13 @@ Web 客户端本轮可见性由用户确认（能收到消息）；Android 客�
   本报告 `reports/R114-01/HARNESS-LEAD-WAKE-DIAGNOSIS.md`。
 - Commit/PR：root 仓库 commit `19a35f8`（规则）+ 本报告随同提交；无 Harness 核心 PR（npm 包无源码）。
 - 遗留：C 类（Android 客户端显示）NOT RUN；A 类若在未来版本回归，可用本报告第 3 节复现步骤重测。
+
+## 5-A（更新，21:03）C 类：Android 客户端可见性 — 已收到用户真机截图证据
+- 用户提供了 Android 客户端截图（sha256 `a42acf5da146bea47755f00197ea01083f77e17b5d3064402493cd454d11cca4`，21:02）：
+  截图中子 Agent 会话（"你是一个 Harness 唤醒测试子 Age…"）正常显示 `WAKE-TEST-OK 2026-11-15 21:00:38 +08:00`，
+  且「1 回合 · 2 步」、上下文/过程面板正常。
+- 结合 Lead 侧在同一时刻收到该子 Agent 的 `send_message` 与 completion 通知 ⇒
+  **C 类（有正文但 Android 客户端不显示）在本例中未复现**；Android 客户端可正常渲染子 Agent 正文。
+- 仍需注意：C 类若出现在「Lead 主会话」而非子 Agent 会话，需要主会话截图对照；本轮已有 Lead 主会话可见正文（见各回合收尾），
+  故 C 类整体判 **NOT REPRODUCED（NOT RUN 于 Lead 主会话 Android 渲染的逐帧对照）**。
+
