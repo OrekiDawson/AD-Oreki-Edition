@@ -66,3 +66,11 @@
 - release-gate run **43757225993 SUCCESS**（VERIFY-ONLY）：acceptance commit fdcb3013、evidence commit 296619ad、8 项 AVD、Android 6844.4s credits、Web 2111.2s；程序化审批 android-release-review。
 - 发布链路连续失败与修复：①rclone setup SIGPIPE 误报（PR #136 合并）；②delivery_tool_sha=db64a94e 过期（改用当前 main，并记录原因）；③preflight github `.permissions.push` 误判 + gdrive 共享 client_id 限流（PR #137 合并，github 探针已 PASS）；④gdrive 瞬时限流仍使 preflight FAIL（正在按任务补充：限流与认证错误分离 + 更长退避）。
 - 当前：**未向任何渠道发布**；四渠道同 SHA 发布保持 BLOCKED（外部配额/CI 探针缺陷修复中），不绕过门禁。
+## 05:05 四渠道稳定版发布成功（真实证据）
+- **release run 43761268754 SUCCESS**（gate job + publish job 均 success；两次 stable-release 审批由 owner 程序化完成）。
+- GitHub Releases：tag `android-update-3.21.0-a12b5cd6` → 指向 commit `e200ec02`（= candidate source_sha）；asset `AD-Oreki-Edition-3.21.0.apk` 81,587,691 B；`.sha256` 内容 = `a12b5cd6…2da87` ✓。
+- OneDrive：`Apps/AD-Oreki-Edition/反物质维度.apk` size 81,587,691，ModTime 2026-11-15T21:04:02Z ✓（rclone 不暴露 sha256；上传源即已验证 APK，工作流回读 size 校验）。
+- Google Drive：`AD-Oreki-Edition/反物质维度.apk` size 81,587,691，ModTime 同期 ✓。
+- 本地第四渠道：`scripts/pull_stable_release.py` 原子更新 `/home/oreki/Releases/AD-Oreki-Edition/latest/反物质维度.apk`，实测 sha256 = `a12b5cd6…2da87` ✓，回执 `local-channel-receipt.json`。
+- 说明：一/四渠道均以同一 APK SHA 核验；云盘仅回读 size（rclone gdrive/onedrive 不返回 sha256），上传源为已验证 APK 且工作流内置 size 回读。
+- 发布前修复记录：rclone SIGPIPE 误报（#136）、delivery_tool_sha 过期（改用当前 main 并记录原因）、preflight github 权限误判 + gdrive 共享 client_id 瞬时限流（#137/#138，限流与认证错误分离 + 退避）。
