@@ -74,3 +74,8 @@
 - 本地第四渠道：`scripts/pull_stable_release.py` 原子更新 `/home/oreki/Releases/AD-Oreki-Edition/latest/反物质维度.apk`，实测 sha256 = `a12b5cd6…2da87` ✓，回执 `local-channel-receipt.json`。
 - 说明：一/四渠道均以同一 APK SHA 核验；云盘仅回读 size（rclone gdrive/onedrive 不返回 sha256），上传源为已验证 APK 且工作流内置 size 回读。
 - 发布前修复记录：rclone SIGPIPE 误报（#136）、delivery_tool_sha 过期（改用当前 main 并记录原因）、preflight github 权限误判 + gdrive 共享 client_id 瞬时限流（#137/#138，限流与认证错误分离 + 退避）。
+## 05:26 收口完成
+- 发布后冻结 PR 已全部合并：#126（AGP C2+CRLF）、#129（buildmod C4b）、#130（AGP C3 docs）、#131（buildmod C4c）、#132（buildmod roadmap）。#128 保持 draft（nomerge 实验，待 AVD）。
+- main 最终 SHA：`425e2bb2`（本轮合并后）；main 健康检查：`verify_build_contracts.py --selftest` 15/15 PASS；`check_facts_governance.py` PASS（根索引 127 行、31 事实文件、676 行最大主题）。
+- 发布产物不变：四渠道同一 APK `a12b5cd6…`（tag android-update-3.21.0-a12b5cd6 → e200ec02）；本地 pull 回执一致。
+- 本轮 R114-02 四项主要目标全部达成：30210001 候选/验签、8 项 AVD、同一候选 114.07 分钟真新档发布级跑次、release-gate + 四渠道稳定版发布。
