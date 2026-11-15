@@ -90,7 +90,14 @@
 | --- | --- | --- | --- | --- |
 | worktrees/android/facts-split | Android | docs/r114-facts-split | 95dba6ec | R114-01 补充：docs/FACTS.md 模块化拆分（PR #93） |
 | worktrees/experiments/ad-kb-r114 | 知识库 AD-Oreki-Knowledge | docs/r114-anti-changelog | effbe80 | R114-01 补充：Wiki 反日志化与专题治理 |
+| worktrees/web/r114-saveid | Web | fix/r114-web-saveid | 603c524 | R114-01 补充：Web 自动永恒开关归属按存档身份失效（对齐 Android bindSave），PR 见 OrekiDawson/AD-Oreki-Edition-Web |
 
 - 两者均由子 Agent 在独立 worktree 内完成，主工作树（android/AD_Oreki_Edition_Android → r114-01/reality-autoeternity）未被其改动。
 - 主工作树 R114-01 生产分支：r114-01/reality-autoeternity（Reality 后自动永恒复位修复，PR #92）。
 
+
+## R114-01 期间新增 worktree（补充登记，2026-11-15 21:20）
+| worktree 路径 | 仓库 | 分支 | 用途 |
+| --- | --- | --- | --- |
+| worktrees/android/facts-followup | Android | docs/r114-facts-followup | PR #94：旧 FACTS § 引用收口 |
+| worktrees/web/r114-saveid | Web | fix/r114-web-saveid | PR #41：Web 换存档失效最小修复（已合并 78003079） |

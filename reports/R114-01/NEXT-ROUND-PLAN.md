@@ -48,3 +48,18 @@ bash scripts/agp/r109_build_ab.sh --jar /home/oreki/private-staging/r113-leaffix
 python3 /home/oreki/AD-Oreki-Unified/reports/R114-01/r114_run180.py build/<label>/ab/r8off/app-release.apk \
   reports/R114-01/avd-evidence/<label> 180
 ```
+
+## 6. 膨胀（Dilation）缺口 —— 终局硬阻塞（2026-11-15 21:20 分析结论）
+证据：reports/R114-01/agents/dilation-gap.md（只读分析，Android 全仓无任何代码启动膨胀/发 TP/买膨胀升级）。
+- **CONFIRMED**：Android 侧 OrekiDilationStudies.kt 只买 DS1..DS6；player.dilation.active=false、dilatedTime=0、rebuyables 全 0。
+- **CONFIRMED**：启动/退出入口 prestige/c;->p(Z,Continuation)（prestige/c.smali:6220，内联类 Eternity$startDilatedEternity$1，DS1 守卫 :6388，成就136 :6443-6455，setActive(true) :6529）；TP 发放 dilation/a;->k()（rewardTP，由 prestige/c;->j 调用 :3483/:3937）；DT 累积 a.smali:1017-1043（守卫 DS1，速率 eternity/dilation/a;->c()）。
+- **CONFIRMED（关键）**：MOD 已把 V 的 dilatedTime 门槛缩放为「本现实 maxDT ≥ 1e30」（scripts/build_mod.py:7133；Web v.js:96-102,256）。
+  ⇒ 不启动膨胀 ⇒ maxDT=0 ⇒ V 永不解锁 ⇒ Ra 不可达 ⇒ 终局链断。Pelle 解锁=IU25，GameEnd 只看 Pelle totalAM 指数≥1000，故 credits 硬链不直接要膨胀；但 Pelle rift（rifts.js:186-213）会因无 rebuyables 显著减速（INFERRED）。
+- 每轮 Reality 清空膨胀状态（prestige/f.smali:8243-8249）⇒ 每轮必须重建。
+
+### 下一轮最小实现（待实施并 AVD 验证）
+新 OrekiDilation.kt（纯反射，走原版入口/原版 D() 扣费，不写存档字段）：
+S1 tp==0 且非 active → 启动膨胀；S2 等既有永恒自动化发 TP 并退出；S3 tp>0 买 dtGain（id1，节流 ≤25 级/次）；S4 观测 maxDT。
+调用点：永恒层块、tickEternityGated() 之后（不进 runScheduled，避免抢现实节拍）。
+实现前必须先验证（UNKNOWN）：prestige/c.p 传 OrekiEcContinuation 的 suspend 安全性；膨胀升级字段→id 映射（禁硬编码，先只读探针）；dilation/a.c() 是否含 active 因子；Pelle rift 计算点。
+判别实验（已设计未执行）：E0 基线 V progress.dilatedTime=0；E1 晚期夹具 有/无膨胀 对比 V/Ra/Pelle 墙钟；E2 只买 dtGain 不启动；E3 只启动不做第二次永恒；E4 rebuyables 级数对比。
