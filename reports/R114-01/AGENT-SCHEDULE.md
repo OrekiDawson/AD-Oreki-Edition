@@ -88,3 +88,7 @@
 - 对 candidate APK 42b8a432 实测：直接 `apksigner verify --verbose` 会因 APK minSdk=32 报 `v2=false / v3=true`；加 `--min-sdk-version 24` 后同一文件报 **`v2=true / v3=true`**（36.0.0 与 37.0.0 两个 build-tools 一致）。
 - 结论：该 APK **确为 v2+v3 双签名**，与此前 CI verify-release.json 的 `schemes.v2=true/v3=true` 一致；此前 combo3/combo4 的 v2=false 测量同样是测量方法问题，需用 `--min-sdk-version 24` 复核。
 - 对后续验收/门禁/事实记录的强制口径：检查 v2 必须传 `--min-sdk-version 24`（或更小），否则会误报缺失并可能误导发布决策。
+## 00:40 四渠道 preflight 与开发机 checkout 修正
+- ci-r8 只读核查（报告 reports/R114-01/agents/ci-r8-four-channel-preflight.md）：GitHub Releases 读 PASS（Latest=R103/android-update-3.21.0-3d924271）；OneDrive rclone 读 PASS；Google Drive rclone 读 PASS；第四渠道本地 pull 服务 PASS 但**开发机 checkout HEAD=66ba5b38 过旧**（缺 0f547d11 pull 修复、policy 仍 30210000）⇒ 发布后会拒新版。
+- 已修正开发机运行 checkout：从 origin/main 更新 scripts/pull_stable_release.py（EXPECTED_VERSION_CODE 改由 policy 派生）与 scripts/release-gate-policy.json（versionCode=30210001/ready-for-release），实测读取正确。未切换分支、未丢弃任何未提交文件。
+- release 命令序列（ci-r8 §4）：release-gate-unified(candidate=43735315296/verify=43735739171/expected_sha256=a12b5cd6…/acceptance_commit_sha/acceptance_path/delivery_tool_sha=db64a94e/confirm=VERIFY-ONLY) → 审批 android-release-review；通过后 release-unified 同输入 confirm=PUBLISH-STABLE → 审批 stable-release 两次（gate/publish），共用 concurrency 串行。

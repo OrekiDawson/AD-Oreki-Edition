@@ -40,3 +40,8 @@
 - APK SHA-256 = a12b5cd620280465805ec844ea9a8554277e51d87d769dde4120fa5db842da87（81,587,691 B），版本 30210001/3.21.0，v2+v3（--min-sdk-version 24 口径），证书 95960bce…3197。
 - 已下载至 reports/R114-01/candidate-43735315296/ad-oreki-candidate/antimatter-dimensions.apk。
 - 待 01:04:55 长跑结束后执行 reports/R114-01/post_run_acceptance.sh（avd_gate+v2/v3+截图+存档+崩溃）。
+
+## 00:40 队列更新
+- Q15 四渠道 preflight：DONE（读 PASS，写 NOT RUN；第四渠道开发机 checkout 已修正到 policy 30210001）。
+- Q16 acceptance 执行：WAITING（等 01:04:55 长跑结束）。
+- Q12/Q11 翻译/事实并行中（batch18 / release-facts-2）。
