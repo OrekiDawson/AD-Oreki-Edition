@@ -37,3 +37,9 @@
 - 线上验收（Chromium 412x915 / Pixel 7）：HTTP 200、UI 可见、新档 realities=0 且反物质持续增长、realEternityAllowed / _bindSaveIdentity 存在（PR #42 已上线）；pageErrors=[]、consoleErrors=[]（仅既有 gtag CSP 1 条）；5 个关键文件 live sha256 与 79dbeb58 全部 MATCH。
 - 关键页面：维度/统计/成就/选项/自动化/挑战/无限 经游戏自身 Tab.show() 渲染正常；永恒/现实/天神/商店按阶段锁定正常。
 - 既有 deploy.yml「一键」链 BLOCKED（真实缺口）：PAGES_DEPLOY_TOKEN 为空（Web 仓 repo/env secret 均空），需所有者一次性设置才能恢复；官方 deploy-approved 链已可用，不阻塞发布。
+## 02:25 发布门禁脚本预演（PREFLIGHT，非证据）
+- 用真实提交 + 草稿时间戳执行门禁脚本，验证两提交模型端到端：
+  - `verify_completion_evidence.check_completion` → **[]（无问题）**；
+  - `check_pinned_evidence.py --android-commit 2fabcc46 --web-ref fffd66f`（真实 gh API）→ **PASS: pinned Android/Web source ancestry, evidence git blobs, and screenshot files exist**。
+- 草稿中的 Android 时长（10800s）与 Web 时长（3911s）为占位，**不是真实证据**；真实 acceptance.json 将在 04:10 Android 跑次结束后用真实时间戳/证据生成（Web 用 web-parity 真实 run 数据）。
+- 结论：两提交模型的证据路径/blob/祖先/可达性校验链路已验证可用，降低正式 release-gate 的脚本风险。
