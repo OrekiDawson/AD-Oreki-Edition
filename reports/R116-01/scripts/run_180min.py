@@ -90,8 +90,19 @@ def main():
     os.makedirs(os.path.join(out, "screens"), exist_ok=True)
     runlog = os.path.join(out, "run.log")
 
-    log_write(runlog, "[%s] prepare: force-stop + pm clear (专用测试包，真新档)" % datetime.datetime.now().strftime("%F %T"))
+    log_write(runlog, "[%s] prepare: force-stop + install(-r) + pm clear (专用测试包，真新档)" % datetime.datetime.now().strftime("%F %T"))
     sh("am force-stop %s" % PKG)
+    # [R116-02-01 修复] 脚本此前不安装 APK，导致所有验证实际跑的是上一次安装的旧包
+    # （实测 lastUpdateTime 22:59 未变，后续 4 次方案验证全部无效）。
+    # 现在必须显式安装 APK_PATH，并在 run.log 记录安装结果。
+    apk_path = os.environ.get("APK_PATH", "")
+    if apk_path:
+        if not os.path.isfile(apk_path):
+            raise SystemExit("APK_PATH not found: %s" % apk_path)
+        log_write(runlog, "[%s] install -r %s" % (datetime.datetime.now().strftime("%F %T"), apk_path))
+        log_write(runlog, sh("install -r %s" % apk_path, timeout=300))
+        upd = sh("shell dumpsys package %s | grep lastUpdateTime" % PKG).strip()
+        log_write(runlog, "[%s] %s" % (datetime.datetime.now().strftime("%F %T"), upd))
     sh("pm clear %s" % PKG)
     sh("logcat -c")
     log_write(runlog, "[%s] apk_sha256=%s" % (datetime.datetime.now().strftime("%F %T"), APK_SHA))
