@@ -218,3 +218,47 @@
 6. **资源与并行**：独占资源（AVD/真机/长跑存档/正式构建目录/签名环境/保护环境/部署/发行产物）由 Lead 统一管理；不同 Agent 独立 worktree、不并发改同一文件；长跑期间只做不碰 AVD 的并行工作。
 7. **完成后接力**：completion → 读结果 → 核验 → 更新状态 → 查队列 → 判断复用 → 有 READY 立即写新任务文件派发；无任务允许空闲；不得完成后长期闲置或让 Lead 独自包揽。
 8. **通信/阻塞/成本/回归**：消息含任务编号/文件路径/优先级/结果路径/是否立即执行；P0 立即通知；阻塞如实记录不绕门禁；容量不足先复用/释放排队，不改底层机制；按文档第 12 节做真实回归（复用、接力、长跑等待、文件交接、资源冲突、无任务、停工）。
+
+## 21. GitHub 审查线程强制读取（强制，R116-01 轮内追加）
+
+完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第十二节。要点：
+
+1. PR 创建、更新、准备合并、审查完成通知后，必须读取真实 Review Threads / 行内评论 / Review Summary / 未解决线程；CI 通过不能替代读取。
+2. 逐条判定真实问题/误报/已修复/待确认；真实问题必须修复并验证。
+3. 只有修复且有证据才 resolve；误报需给出依据并记录；禁止为合并批量关闭线程。
+4. 存在未解决线程时禁止合并，遵守 Ruleset 的 Require conversation resolution before merging。
+5. 新提交后等自动审查实际完成，重新读取，不沿用旧结论。
+6. 审查结果、线程链接、处理状态、修复提交、验证证据写入任务报告或 `.agent-runtime/reports/T-<id>-review.md`。
+7. GitHub 不可访问时标记 BLOCKED，不得假定无问题。
+8. 只在有意义事件重新读取，禁止无限轮询。
+
+
+
+## 22. 游戏时序合理性（强制，R116-01 轮内追加）
+
+完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第十三节。要点：阶段顺序、前置条件、事件因果、自动化时序、时间语义、界面同步、存档一致性、挑战完整性、双端一致、加速边界。重点检查首次大坍缩后是否提前出现永恒层、自动器是否越阶段、阶段重置后旧调度残留、同帧结算顺序、离线重复结算、双端顺序差异。
+
+## 23. 游戏时间进度合理性（强制，R116-01 轮内追加）
+
+完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第十四节。要点：≤180 分钟真实墙钟目标、阶段耗时与节奏、资源/时间曲线、时间语义区分、玩家体验。涉及生产倍率/自动化/阶段解锁/挑战/时间系统/存档的修改必须做时间进度验证，记录真实墙钟耗时与异常停滞/跳跃，问题按「时序错误/过快/过慢/停滞/时间计算错误」分类，禁止伪造进度。
+
+
+## 24. Kody 审查完成前绝对禁止合并（P0，R116-01 轮内追加）
+
+完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第十五节。要点：
+
+1. 必须等 Kody 对当前 HEAD SHA 完成审查并读取报告后才能合并；排队/执行中/失败/超时/旧提交结果/CI 通过/Mergeable 均不得视为完成。
+2. 每次合并前核对 HEAD SHA 与审查覆盖范围；推送新提交后原许可立即失效。
+3. 逐条读取并处理 Review Threads，真实问题修复验证后再 resolve；禁止批量 resolve 或绕过。
+4. 等待期间 PR 标记 WAITING_KODY 并继续调度互不冲突工作；不高频轮询、不虚构后台监控。
+5. 现状：Ruleset 已有 Require PR + Conversation resolution + Source checks；Kody 尚无稳定可绑定的 Required Check，因此当前是 Agent 流程约束，不是 GitHub 技术强制（不得宣称已技术保障）。
+
+## 25. Kodus Review Cadence = Auto-pause（长期，R116-01 轮内追加）
+
+完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第十六节。要点：
+
+1. 开发期间允许 Kody 因频繁推送自动暂停审查；合并前必须确认最新 HEAD SHA 已完成审查。
+2. Auto-pause 导致最终提交未审查时，用官方 `@kody start-review` 触发；无新提交被跳过则核查强制重审方式。
+3. 等待真实审查完成并读取全部报告与线程；修复推送后重新确认最新提交结果。
+4. 未解决线程继续阻塞合并；不得为省 Token 跳过最终审查，也不得高频重复触发。
+5. 与现有门禁一致：Require PR + Conversation resolution + Source checks 保留；Kody 仍无稳定 Required Check（Agent 流程约束）。
