@@ -100,8 +100,14 @@ def main():
         if not os.path.isfile(apk_path):
             raise SystemExit("APK_PATH not found: %s" % apk_path)
         log_write(runlog, "[%s] install -r %s" % (datetime.datetime.now().strftime("%F %T"), apk_path))
-        log_write(runlog, sh("install -r %s" % apk_path, timeout=300))
-        upd = sh("shell dumpsys package %s | grep lastUpdateTime" % PKG).strip()
+        # adb install 不能走 sh()（sh 会加 "shell" 前缀，adb shell install 不存在）。
+        install_result = subprocess.run(
+            ["adb", "-s", SERIAL, "install", "-r", apk_path],
+            capture_output=True, text=True, timeout=300)
+        log_write(runlog, (install_result.stdout or "").strip() or "install rc=%s" % install_result.returncode)
+        if install_result.returncode != 0:
+            raise SystemExit("adb install failed: %s" % (install_result.stderr or "").strip())
+        upd = (sh("dumpsys package %s | grep lastUpdateTime" % PKG).stdout or "").strip()
         log_write(runlog, "[%s] %s" % (datetime.datetime.now().strftime("%F %T"), upd))
     sh("pm clear %s" % PKG)
     sh("logcat -c")
