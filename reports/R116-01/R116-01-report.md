@@ -72,3 +72,45 @@
 - Kody 无稳定 Required Check：合并门禁为 Agent 流程约束。
 - Web 部署链路需 `PAGES_DEPLOY_TOKEN`（本次以仓库所有者直接触发 Pages 工作流完成）。
 - 网络：artifact 下载需分段并行（单线程约 0.4MB/min）。
+## 8. R114 与本次长跑的关键差异（22:20 补充，运行时证据）
+
+| 项 | R114-01（PASS） | 本次 30210002 |
+| --- | --- | --- |
+| Reality 后 auto.eternity.isActive | 5 秒内 true | 持续 false |
+| Reality 后 autoEternityUnlocked | true | false |
+| Reality 后 gate reason | cannot-eternity（gain 1e1089214 快速增长） | eternity-hold / rate-limit（IP 慢涨） |
+| Reality 后每秒 infinities | 数万级 | 约 100 万（后被限流为每 60s） |
+
+**结论**：R114 在首次 Reality 前已把原版「自动永恒」升级/解锁建立起来，Reality 不会关闭它，因此 canEternity 一出现就自动结算、Eternity 里程碑乘数持续生效；
+本次 candidate 的 `etUnlock=false`，原版自动永恒在 Reality 后不可用，只能靠 MOD gate 驱动，而 gate 需要当前 IP ≥ 1.8e308，形成「每现实约 150 分钟」的慢循环。
+
+**下轮最小修复方向（未实施）**：
+1. 在首次永恒阶段确保购买原版「自动永恒」Eternity Upgrade（真实商店入口），使 reality 后 etUnlock 保持 true。
+2. 或在 reality 后为 bootstrap 窗口提供与 Web 一致的时间尺度加速（需双端对照与 180 分钟回归）。
+3. 不改 canEternity 判据、不写解锁位、不伪造结算。
+
+## 9. 本轮最终状态（22:52 收口）
+
+| 项 | 状态 | 证据 |
+| --- | --- | --- |
+| R115-01 180 分钟 verdict | FAIL | reports/R115-01/avd-evidence/run-180min-fixed/ |
+| Android P0 修复链 | 已合并 | PR #158/#160/#161/#162，main f178a21e |
+| 30210002 candidate | 构建 PASS | run 43874504725，APK SHA 60e0b5ae… |
+| 180 分钟真新档（30210002） | **FAIL_EARLY** | reports/R116-01/avd-evidence/run-180min-30210002/verdict.json |
+| 根因追踪 | OPEN | GitHub Issue #163（含 300s 限流实验证据） |
+| Android 稳定版发布 | BLOCKED | 180 分钟未达标，本轮不发布 |
+| Web PR #47/#49/#50 | 已合并并上线 | oreki.net deployment.json = 8bac6b9c |
+| 长期规则 | 已落地 | AGENTS.md 第 21-27 节 + .agent-runtime/MULTI_AGENT_RULES.md 第 12-18 节 |
+
+### FAIL_EARLY 数据
+
+- 运行 3060s（预期 10800s），首次无限 155.4s、首次永恒 396.1s、首次现实 637.4s。
+- IP：e16(637s) → e73(1200s) → e78(1531s) → e91(3038s)，增速由约 6 数量级/100s 衰减到 0.43 数量级/分钟。
+- 300s 限流实验（a15fc0bb）显示 IP 在 e92 停滞 2 分钟 ⇒ 单次坍缩仅 +1 数量级，瓶颈是 maxAM 增长率。
+
+### 下轮（同一 Goal，不重开）
+
+1. 查 reality 后 dimensionBoosts/galaxies/ipMultUpgrades 增长与自动购买器执行情况。
+2. 对照 R114-01 同阶段 AM 增长快数百倍的原因（可能维度/星系自动购买或倍率差异）。
+3. 修复后用 10 分钟定向窗口验证 IP 增速，再重建 candidate 与 180 分钟长跑。
+4. 长跑 PASS 后才走 acceptance/verify/release gate/四渠道。
