@@ -1,28 +1,26 @@
 # R116-01 动态任务队列（Lead 唯一写入）
 
-更新时间：2026-11-16 21:55（UTC+8）
-状态机：PENDING → READY → RUNNING → VERIFYING → DONE；允许 BLOCKED / FAILED / CANCELLED
+更新时间：2026-11-16 22:46（UTC+8）
 
 | ID | 优先级 | 状态 | 负责人 | 文件归属 | 依赖 | 独占资源 | 最近结果 / 下一步 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| A-P0-R115-VERDICT | P0 | DONE | Lead | reports/R115-01 | — | AVD | FAIL（realities 卡 1 达 170 分钟） |
-| A-P0-FIX-CHAIN | P0 | DONE | Lead | OrekiCrunchPolicy/RealityPacing | verdict | 构建 | PR #158/#160/#161/#162 全部合并，main f178a21e |
-| A-P0-CANDIDATE-30210002 | P0 | DONE | CI | run 43874504725 | — | 签名 | 构建成功；artifact 14228858924；APK SHA 60e0b5ae… |
-| A-P0-RUN-180MIN | P0 | RUNNING | Lead | reports/R116-01/avd-evidence/run-180min-30210002/ | 候选 APK | AVD | 21:53 启动，预计 00:53 结束（180 分钟） |
-| A-P0-ACCEPTANCE | P0 | PENDING | Lead | docs/avd-acceptance/ | 长跑 + AVD 门禁 | AVD | 长跑后生成 acceptance.json |
-| A-P0-RELEASE-GATE | P0 | BLOCKED | Lead | — | 长跑 PASS + acceptance + verify | 发布 | 未 PASS 前不得发布 |
-| F-P2-FACTS-R116 | P2 | DONE | facts-agent | docs/facts/* | — | 无 | PR #161 已合并 f8372bbc |
-| W-P1-PR47 | P1 | DONE | web-ci | .github/scripts/tests | — | — | 已合并 bf912d40 |
-| W-P1-PARITY | P1 | DONE | web-parity | web src/core | — | — | PR #49 合并 10d7ec44 |
-| W-P1-DWELL-FIX | P1 | DONE | web-parity | src/core/oreki-eternity-automation.js | — | — | PR #50 合并 8bac6b9c，0 未解决线程 |
-| W-P1-DEPLOY | P1 | DONE | Lead | Pages workflow | — | 部署 | Pages run success；oreki.net 含 dwell，deployment.json=10d7ec44 |
-| R-RULES | P1 | DONE | Lead | AGENTS.md / .agent-runtime / .kody | — | — | 多 Agent、审查线程、游戏时序、时间进度、Kody 门禁五组规则已写入 |
-| P2-AGP-R8 | P3 | PENDING | 未派发 | worktrees/android/* | 不抢 P0 | 构建 | P0 收口后再评估 |
+| A-P0-R115-VERDICT | P0 | DONE | Lead | reports/R115-01 | — | AVD | FAIL |
+| A-P0-FIX-CHAIN | P0 | DONE | Lead | OrekiCrunchPolicy/RealityPacing | — | 构建 | PR #158/#160/#161/#162 已合并 main f178a21e |
+| A-P0-CANDIDATE | P0 | DONE | CI | run 43874504725 | — | 签名 | APK SHA 60e0b5ae…（30210002） |
+| A-P0-RUN-180MIN | P0 | **FAIL_EARLY** | Lead | reports/R116-01/avd-evidence/run-180min-30210002/ | — | AVD | 运行 3060s 后按证据终止；verdict.json=FAIL_EARLY |
+| A-P0-ISSUE-163 | P0 | OPEN | Lead | GitHub Issue #163 | — | — | 记录「不受控高频坍缩 + 自动永恒未解锁」根因与证据 |
+| A-P0-NEXT-FIX | P0 | READY（下轮） | 待派发 | OrekiCrunchPolicy / OrekiStageAuto | Issue #163 | 构建/AVD | 定位 resume 一帧内 autobuyer 追补；自动永恒升级购买 |
+| A-P0-RELEASE | P0 | BLOCKED | Lead | — | 180 分钟 PASS | 发布 | 本轮不发布 |
+| W-P1-ALL | P1 | DONE | web-ci/web-parity | web 仓 | — | — | PR #47/#49/#50 已合并；oreki.net 已部署 8bac6b9c 并核对 |
+| R-RULES | P1 | DONE | Lead | AGENTS.md / .agent-runtime | — | — | 第 21-27 节 + MULTI_AGENT_RULES 第十二至十八节 |
+| F-P2-FACTS | P2 | DONE | facts-agent | docs/facts | — | — | PR #161 |
 
 ## 阻塞
-- Android 发布依赖 180 分钟长跑 PASS（进行中）。
-- Kody 无稳定 Required Check：合并门禁目前是 Agent 流程约束（已在规则中如实记录）。
+- Android 180 分钟未达标（Issue #163），发布 BLOCKED。
+- Kody 无稳定 Required Check（Agent 流程约束）。
 
-## 资源
-- AVD：Lead 独占（长跑）。
-- 余额：21:00 前最后核对 CNY 91.08；需在长跑期间自然检查点复核。
+## 下一步（下轮）
+1. 定位 resume 帧内 autobuyer 追补导致的高频坍缩（Issue #163）。
+2. 首次永恒阶段购买自动永恒升级 / reality 后托管恢复。
+3. 定向验证 IP 增速（10 分钟窗口）→ 通过后重建 candidate → 180 分钟长跑。
+4. 长跑 PASS 后走 acceptance/verify/release gate/四渠道。
