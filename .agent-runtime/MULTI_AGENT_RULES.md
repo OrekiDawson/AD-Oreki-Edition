@@ -255,3 +255,46 @@ Android 用 Kotlin（禁止新增 Java/Smali 业务），Web 用现有机制；�
 
 ### 验证要求
 至少验证：1 秒/5 秒 Tick 节奏；手动关闭后下一 Tick 恢复；修改模式/数量/阈值后恢复；GUI 显示恢复结果；阶段重置不恢复旧配置；关闭全局自动化后停止；双端关键行为一致。区分「配置已恢复」与「合法购买已执行」，不为此反复跑 180 分钟长跑。
+
+## 二十、必须读取 PR 全部评论（R116-02 轮内追加，长期强制）
+
+Kodus/Kody 等审查机器人可能把意见写在 **PR 普通评论（conversation comments）**，而不是 Review Threads。只看 reviewThreads 会漏掉 critical 意见。
+
+### 强制读取范围
+准备合并、审查完成通知、推送新提交、Subagent 报告完成时，必须同时读取：
+1. `gh pr view <n> --json comments`（普通评论；Kody 的总结与 critical 意见常在此）。
+2. `gh pr view <n> --json reviews`（Review Summary 正文）。
+3. GraphQL `reviewThreads`（行内线程与 isResolved 状态）。
+4. `gh pr checks <n>`（CI/Check 状态，含 Kody Code Review 的 pass/fail/skipping）。
+
+### 处理规则
+- 逐条读取正文，不得只看数量或只看是否 resolved。
+- critical / P0 / P1 必须真实修复或给出有证据的反驳，并回复评论说明。
+- 评论区意见不产生 reviewThread，**无法通过 resolve 消除**；必须在同一条评论串下回复处理结果。
+- 合并前确认：评论区 critical 意见已处理、reviews 无未处理结论、threads 全 resolved、checks 绑定最新 HEAD。
+- Kody 显示 `skipping` 表示未审查当前 HEAD，必须用 `@kody start-review` 触发并等待真实完成，不得当作通过。
+
+### 记录
+审查结果、评论链接、处理状态、修复提交写入任务报告；漏读评论属于流程缺陷，必须复盘。
+
+## 二十一、长跑异步执行与 Lead 前台非阻塞（R116-02 轮内追加，长期强制）
+
+Lead 禁止用长时间同步等待（sleep 540、接近 600 秒的同步调用、反复空轮询）等待长跑、CI/CD、Kody 审查等耗时任务。
+
+### 长跑独立运行
+1. 优先复用现有长跑管理机制（后台 job / run_180min.py / Runner）。
+2. 记录 PID、启动时间、任务编号、构建 SHA、日志与结果路径。
+3. 明确执行状态、退出码、超时与停止方式；避免 Shell 生命周期结束误杀。
+4. 不允许启动多个争抢 AVD 的长跑。
+5. 用户暂停/高峰停工时按现行规则安全停止。
+
+### Lead 事件驱动
+- 启动独立长跑后立即返回动态队列，派发其他无冲突任务。
+- 用短超时调用检查状态；收到真实完成/错误/解除阻塞信号时处理。
+- 无可执行工作时正常结束回合，不制造轮询或占位任务。
+- 若 Harness 无可靠异步通知，使用其真实支持的任务管理与恢复机制，不假设后台任务会唤醒 Lead。
+
+### 禁止
+- 连续短 sleep 变相忙轮询。
+- 用 long blocking 占用主调度回合。
+- 无事件时反复唤醒 Agent。

@@ -294,3 +294,23 @@
 4. 阶段与进度合理：按真实阶段切换策略，不提前解锁、不伪造、不破坏时序。
 5. 双端一致：Tick 语义、托管策略、恢复时机、优先级、阶段切换、GUI、存档恢复行为等价。
 6. 验证：1s/5s 节奏、手动关闭/修改后恢复、GUI 同步、阶段重置、关闭总开关、双端一致；区分「配置恢复」与「购买执行」。
+
+## 29. 必须读取 PR 全部评论（强制，R116-02 轮内追加）
+
+完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第二十节。要点：
+
+1. Kody/Kodus 可能把 critical 意见写在 **PR 普通评论**，不是 Review Threads；只读线程会漏读。
+2. 合并前必须同时读取：`--json comments`（普通评论）、`--json reviews`（Review Summary）、`reviewThreads`（行内线程）、`gh pr checks`（含 Kody 状态）。
+3. 逐条读正文；critical/P0/P1 必须真实修复或给出证据反驳，并在评论串下回复。
+4. 评论区意见无 reviewThread、无法 resolve，必须回复处理结果；`skipping` 视为未审查。
+5. 漏读评论属于流程缺陷，必须复盘并记录。
+
+## 30. 长跑异步执行与 Lead 前台非阻塞（强制，R116-02 轮内追加）
+
+完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第二十一节。要点：
+
+1. 禁止用长时间 sleep、接近 600 秒同步调用、反复空轮询等待长跑/CI/Kody。
+2. 长跑用独立进程/后台 job 运行，记录 PID、SHA、日志、结果路径、状态与停止方式；不并发争抢 AVD。
+3. Lead 启动后立即返回队列，派发无冲突任务；短超时检查状态；无工作时正常结束回合。
+4. 不假设后台任务会自动唤醒 Lead；使用 Harness 真实支持的任务管理与恢复机制。
+5. 禁止用连续短 sleep 变相忙轮询。
