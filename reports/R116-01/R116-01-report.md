@@ -114,3 +114,20 @@
 2. 对照 R114-01 同阶段 AM 增长快数百倍的原因（可能维度/星系自动购买或倍率差异）。
 3. 修复后用 10 分钟定向窗口验证 IP 增速，再重建 candidate 与 180 分钟长跑。
 4. 长跑 PASS 后才走 acceptance/verify/release gate/四渠道。
+
+## 10. Round 2 追加（2026-11-16 23:13）
+
+### 逆向定位（JADX 源码 work/output_code_321_r88）
+
+- `prestige/e` = 原版 `Infinity` 类：`e.d()`=gainedInfinityPoints；`e.i()`→`e.h()`(infinity)→`e.g()`(giveInfinityRewards)→`e.k()`(resetPlayer)。
+- `prestige/c.g()` 用硬编码 `308.0` 计算：`10^((log10(IP + e.d()) / (308.0 - mh3.d.h(0))) - 0.7) * mult`。
+- 运行诊断：`gainLog=5.3876866E7`（div30 已生效），但 IP 仅 3.29e94→7.30e94/16s，crunch 时无跳变。
+- 结论：投影与实际结算不同源；需在 `e.g()` / `Player.infinityPoints` 写入点确认，或将注入改到 `c.g()` 的 308 表达式。证据见 Issue #163 评论。
+
+### 规则新增
+
+- AGENTS.md 第 28 节：自动购买器由 MOD 调度器全权托管（Tick 同步、手动修改下一 Tick 恢复、双端一致、验证要求）。
+
+### Android 发布状态
+
+- 仍未发布；阻塞于 Issue #163（IP 结算路径）。公开最新仍为 30210001。
