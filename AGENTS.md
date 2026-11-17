@@ -258,7 +258,7 @@
 完整原文见 [.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md) 第十六节。要点：
 
 1. 开发期间允许 Kody 因频繁推送自动暂停审查；合并前必须确认最新 HEAD SHA 已完成审查。
-2. Auto-pause 导致最终提交未审查时，用官方 `@kody start-review` 触发；无新提交被跳过则核查强制重审方式。
+2. Auto-pause 导致最终提交未审查时，按 [第二十节](.agent-runtime/MULTI_AGENT_RULES.md) 权威原文处理：先核对既有 Kody 审查是否覆盖当前 HEAD，已覆盖则不重复触发；未覆盖且确有真实新提交才按官方方式复审一次；无法证明时保持 `BLOCKED`。
 3. 等待真实审查完成并读取全部报告与线程；修复推送后重新确认最新提交结果。
 4. 未解决线程继续阻塞合并；不得为省 Token 跳过最终审查，也不得高频重复触发。
 5. 与现有门禁一致：Require PR + Conversation resolution + Source checks 保留；Kody 仍无稳定 Required Check（Agent 流程约束）。
@@ -302,7 +302,7 @@
 1. Kody/Kodus 可能把 critical 意见写在 **PR 普通评论**，不是 Review Threads；只读线程会漏读。
 2. 合并前必须同时读取：`--json comments`（普通评论）、`--json reviews`（Review Summary）、`reviewThreads`（行内线程）、`gh pr checks`（含 Kody 状态）。
 3. 逐条读正文；critical/P0/P1 必须真实修复或给出证据反驳，并在评论串下回复。
-4. 评论区意见无 reviewThread、无法 resolve，必须回复处理结果；`skipping` 视为未审查。
+4. 评论区意见无 reviewThread、无法 resolve，必须回复处理结果；`skipping`/`Skipped` 按第二十节权威原文处理（先核对是否覆盖当前 HEAD，未覆盖且有真实新提交才复审一次，无法证明则记 `BLOCKED`），不得仅凭 `Skipped` 记 PASS 或反复空触发。
 5. 漏读评论属于流程缺陷，必须复盘并记录。
 
 ## 30. 长跑异步执行与 Lead 前台非阻塞（强制，R116-02 轮内追加）
@@ -345,7 +345,7 @@
 1. **主动巡检，不等用户催办**：在已授权 Goal 的低谷启动、关键提交或 CI/Kody 结果到达、Subagent 交接及正常收口时，Lead 应主动检查管理范围内开放的 GitHub Issues、PR、审查评论、Checks、阻塞和合并条件。维护动态待办队列并优先处理真实 P0/P1；不得只处理用户点名的一条后对其他可执行事项长期放任。不把本规则理解为在无运行会话时自动常驻后台，也不做高频空轮询。
 2. **Issue 闭环**：主动去重、核对最新代码与证据、复现并分级、确定负责人及下一步；能够在当前授权范围内修复的直接分派/修复，关联 Commit、PR、最小必要验收结果并回复 Issue。确有外部依赖则写明阻塞、解除条件和恢复点；已真实解决且核实交付时才关闭，禁止未经核实批量关闭、误报 PASS 或以创建 Issue 代替修复。
 3. **PR 闭环**：主动检查新建、待审、需修改、CI 失败、冲突与长期停滞的 PR；读取完整 Diff、普通评论、Reviews、Review Threads、Kody 意见及 Checks，逐条给出采纳修复、证据反驳、非阻塞延期或 BLOCKED 结论。可执行的修复直接提交、最小验证、回复并解决已处理线程；不能以 PR 评论替代真实修改。
-4. **及时合并合格 PR**：对当前授权范围内、最新 HEAD 已获适用的完整 Kody 审查、真实阻塞问题已清零、全部 Review Threads 已处理、Required Checks/Ruleset/审批及必要测试均满足的 PR，Lead 应主动按既有策略合并，不为日常已授权合并反复要求用户许可；高风险、签名、部署和特殊审批仍严格受控。GitHub `mergeable=true`、CI 绿灯、只回复意见均不能单独作为合并许可。
+4. **及时合并合格 PR**：对当前授权范围内、最新 HEAD 已获适用的完整 Kody 审查、真实阻塞问题已清零、全部 Review Threads 已解决（未解决线程数为 0）、Required Checks/Ruleset/审批及必要测试均满足的 PR，Lead 应主动按既有策略合并，不为日常已授权合并反复要求用户许可；高风险、签名、部署和特殊审批仍严格受控。GitHub `mergeable=true`、CI 绿灯、只回复意见均不能单独作为合并许可。
 5. **审查触发与 Skipped**：初审按仓库已配置的自动流程；提交真实修复后按现行规则触发必要复审。Kody 显示 `Skipped`、未变化或无新 Commit 时，不反复发送同一审查请求、不造空提交或无意义改文件；先核对审查覆盖的实际 HEAD、原意见与后台状态。若无法证明最终 HEAD 已满足强制 Kody 门禁，保持 `BLOCKED` 并记录原因，不把 `Skipped` 直接记 PASS，也不机械要求重复空审查。全部仓库统一 `Balanced`，禁止 `Heavy`。
 6. **失败和陈旧项处理**：对 CI 故障、冲突、阻塞审查、失效链接或已被新提交取代的 PR，主动定位真实原因，优先最小修复、合法重跑或更新描述；只有证据充分、不会遗失有效工作时才注明原因后关闭/替换陈旧 PR，禁止强推、覆盖他人提交、绕过检查或因等待外部审核让整个有价值任务队列停摆。
 7. **Lead 分派与交接**：Issue/PR 整理、定向修复、复核可委派给不冲突的 Subagent；Lead 用文件下发唯一编号、责任仓库/文件和验收标准，Subagent 用文件回报 Commit、测试和阻塞，Lead 验证后作出合并/复派/继续/收口决定。AVD、正式构建、签名、部署等独占资源不可争抢。

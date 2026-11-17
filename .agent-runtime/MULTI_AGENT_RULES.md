@@ -272,7 +272,7 @@ Kodus/Kody 等审查机器人可能把意见写在 **PR 普通评论（conversat
 - critical / P0 / P1 必须真实修复或给出有证据的反驳，并回复评论说明。
 - 评论区意见不产生 reviewThread，**无法通过 resolve 消除**；必须在同一条评论串下回复处理结果。
 - 合并前确认：评论区 critical 意见已处理、reviews 无未处理结论、threads 全 resolved、checks 绑定最新 HEAD。
-- Kody 显示 `skipping`/`Skipped` 不等于审查 PASS；若同一 Commit 无新 Diff 而跳过，先核对此前真实完成的审查是否已覆盖最终 HEAD。禁止反复发送相同 `@kody start-review`、制造空提交或仅凭 `Skipped` 宣称通过；无法证明最新 HEAD 已获得有效完整审查时保持 `BLOCKED`，有实际新改动后按官方支持的方式复审。
+- Kody 显示 `skipping`/`Skipped` 不等于审查 PASS。处理顺序为：① 先核对既有 Kody 审查是否覆盖**当前 HEAD**；② 已覆盖则不重复触发，按已完成审查处理；③ 未覆盖且确有真实新提交时，才按官方支持方式触发复审**一次**；④ 仍无有效完整结论时保持 `BLOCKED` 并记录原因。禁止反复发送相同 `@kody start-review`、制造空提交、无意义改文件，或仅凭 `Skipped` 宣称通过。
 
 ### 记录
 审查结果、评论链接、处理状态、修复提交写入任务报告；漏读评论属于流程缺陷，必须复盘。
