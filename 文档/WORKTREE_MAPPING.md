@@ -6,7 +6,7 @@
 
 | 旧路径（历史） | 现路径（现行） |
 | --- | --- |
-| /home/oreki/AD-Oreki-Unified/android/AD_Oreki_Edition_Android | /home/oreki/AD-Oreki-Edition/历史资料 |
+| /home/oreki/AD-Oreki-Unified/android/AD_Oreki_Edition_Android | /home/oreki/AD-Oreki-Edition/Android |
 | /home/oreki/AD-Oreki-Unified/web/AD-Oreki-Edition | /home/oreki/AD-Oreki-Edition/Web |
 | /home/oreki/AD-Oreki-Unified/worktrees/ | /home/oreki/AD-Oreki-Edition/工作树/ |
 | /home/oreki/AD-Oreki-Unified/docs/ | /home/oreki/AD-Oreki-Edition/文档/ |

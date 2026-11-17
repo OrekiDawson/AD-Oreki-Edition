@@ -98,7 +98,7 @@
 
 ## 12. 项目目录与 Worktree 治理（强制，R110-01 起）
 
-- 唯一顶层工作目录：/home/oreki/AD-Oreki-Edition/。所有项目工作树、Agent 工作数据、实验与构建资料必须位于该目录内；禁止在 /home/oreki/ 下再建 AD MOD 平级工作目录（如 AD-Oreki-Worktrees、AD-Oreki-Artifacts）。2026-11-17 本地路径迁移后的旧 → 现映射：`android/AD_Oreki_Edition_Android/`→`历史资料/`、`web/AD-Oreki-Edition/`→`Web/`、`worktrees/`→`工作树/`、`docs/`→`文档/`；历史报告与交接中的旧路径属于当时事实，不改写。
+- 唯一顶层工作目录：/home/oreki/AD-Oreki-Edition/。所有项目工作树、Agent 工作数据、实验与构建资料必须位于该目录内；禁止在 /home/oreki/ 下再建 AD MOD 平级工作目录（如 AD-Oreki-Worktrees、AD-Oreki-Artifacts）。2026-11-17 本地路径迁移后的旧 → 现映射：`android/AD_Oreki_Edition_Android/`→`Android/`（迁移中曾短暂使用 `历史资料/`，2026-11-17 按用户要求改为 `Android/`）、`web/AD-Oreki-Edition/`→`Web/`、`worktrees/`→`工作树/`、`docs/`→`文档/`；历史报告与交接中的旧路径属于当时事实，不改写。
 - Git Worktree 统一放 worktrees/ 下并按仓库分类：worktrees/android/、worktrees/web/、worktrees/pages/、worktrees/experiments/。新建 worktree 必须使用 git worktree add 到该目录，并向 docs/WORKTREE_MAPPING.md 登记；禁止在仓库根再生成 _wt_* 目录。
 - 正式工程保持独立 Git 仓库：android/AD_Oreki_Edition_Android、web/AD-Oreki-Edition、frame-observer、worktrees/pages/repo；不转为 Git Submodule，不合并 Git 历史。
 - 根目录仅保留：正式工程目录、worktrees/、规则/事实/任务/报告/交接、docs/、scripts/、shared/、archive/、必要配置与既有 build/、test-results/。可再生的构建/测试产物优先复用现有 build/、test-results/，不强制新建 artifacts/。
