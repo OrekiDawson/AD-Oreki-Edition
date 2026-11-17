@@ -98,7 +98,7 @@
 
 ## 12. 项目目录与 Worktree 治理（强制，R110-01 起）
 
-- 唯一顶层工作目录：/home/oreki/AD-Oreki-Unified/。所有项目工作树、Agent 工作数据、实验与构建资料必须位于该目录内；禁止在 /home/oreki/ 下再建 AD MOD 平级工作目录（如 AD-Oreki-Worktrees、AD-Oreki-Artifacts）。
+- 唯一顶层工作目录：/home/oreki/AD-Oreki-Edition/。所有项目工作树、Agent 工作数据、实验与构建资料必须位于该目录内；禁止在 /home/oreki/ 下再建 AD MOD 平级工作目录（如 AD-Oreki-Worktrees、AD-Oreki-Artifacts）。2026-11-17 本地路径迁移后的旧 → 现映射：`android/AD_Oreki_Edition_Android/`→`历史资料/`、`web/AD-Oreki-Edition/`→`Web/`、`worktrees/`→`工作树/`、`docs/`→`文档/`；历史报告与交接中的旧路径属于当时事实，不改写。
 - Git Worktree 统一放 worktrees/ 下并按仓库分类：worktrees/android/、worktrees/web/、worktrees/pages/、worktrees/experiments/。新建 worktree 必须使用 git worktree add 到该目录，并向 docs/WORKTREE_MAPPING.md 登记；禁止在仓库根再生成 _wt_* 目录。
 - 正式工程保持独立 Git 仓库：android/AD_Oreki_Edition_Android、web/AD-Oreki-Edition、frame-observer、worktrees/pages/repo；不转为 Git Submodule，不合并 Git 历史。
 - 根目录仅保留：正式工程目录、worktrees/、规则/事实/任务/报告/交接、docs/、scripts/、shared/、archive/、必要配置与既有 build/、test-results/。可再生的构建/测试产物优先复用现有 build/、test-results/，不强制新建 artifacts/。
@@ -198,7 +198,7 @@
 
 1. **派发前先落盘任务文件**：`tasks/R114-01/T-<agent>-<slug>.md`（沿用 `tasks/` 既有编号目录，不新建平行目录）。至少包含：Goal/编号、Subagent 与职责、目标与优先级、已确认事实、必读资料（引用而非复制）、允许修改范围、禁止修改与独占资源、其他 Agent 边界、实施要求、最小验证、交付物、完成标准、结果报告路径。
 2. **send_message 只发路径**：任务编号 + 任务文件路径 + ≤3 行说明；不再复制整份长 Prompt。文件修改后通知接收方重读。
-3. **可访问性**：任务文件写入根管理仓库 `tasks/`；不同 worktree 的 Agent 用绝对路径 `/home/oreki/AD-Oreki-Unified/tasks/...` 读取（已在 git 中提交的文件对所有工作树可见）。不得为传文件覆盖他人工作树。
+3. **可访问性**：任务文件写入根管理仓库 `tasks/`；不同 worktree 的 Agent 用绝对路径 `/home/oreki/AD-Oreki-Edition/tasks/...` 读取（已在 git 中提交的文件对所有工作树可见）。不得为传文件覆盖他人工作树。
 4. **Subagent 必须先读任务文件**再执行，确认文件边界与冲突后动手；不得只凭聊天摘要猜测要求。
 5. **结果必须落盘**：`reports/R114-01/agents/<agent>-<slug>.md`，含完成工作、修改文件、发现的问题、验证命令与真实结果、PASS/FAIL/BLOCKED/NOT RUN、Commit/PR、未完成项、后续建议、工作树/资源是否释放。消息只报路径+简短状态。
 6. **Lead 必须打开结果文件验收**（不只读消息摘要），核对代码/证据/提交，更新任务状态，处理 PR/CI，再决定复用同一 Agent 派发下一项任务；不得因收到 completion 通知即判 PASS，也不得读完报告后静默结束回合。
