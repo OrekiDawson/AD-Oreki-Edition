@@ -272,7 +272,7 @@ Kodus/Kody 等审查机器人可能把意见写在 **PR 普通评论（conversat
 - critical / P0 / P1 必须真实修复或给出有证据的反驳，并回复评论说明。
 - 评论区意见不产生 reviewThread，**无法通过 resolve 消除**；必须在同一条评论串下回复处理结果。
 - 合并前确认：评论区 critical 意见已处理、reviews 无未处理结论、threads 全 resolved、checks 绑定最新 HEAD。
-- Kody 显示 `skipping` 表示未审查当前 HEAD，必须用 `@kody start-review` 触发并等待真实完成，不得当作通过。
+- Kody 显示 `skipping`/`Skipped` 不等于审查 PASS。处理顺序为：① 先核对既有 Kody 审查是否覆盖**当前 HEAD**；② 已覆盖则不重复触发，按已完成审查处理；③ 未覆盖且确有真实新提交时，才按官方支持方式触发复审**一次**；④ 仍无有效完整结论时保持 `BLOCKED` 并记录原因。禁止反复发送相同 `@kody start-review`、制造空提交、无意义改文件，或仅凭 `Skipped` 宣称通过。
 
 ### 记录
 审查结果、评论链接、处理状态、修复提交写入任务报告；漏读评论属于流程缺陷，必须复盘。
@@ -298,3 +298,15 @@ Lead 禁止用长时间同步等待（sleep 540、接近 600 秒的同步调用�
 - 连续短 sleep 变相忙轮询。
 - 用 long blocking 占用主调度回合。
 - 无事件时反复唤醒 Agent。
+
+## 二十二、Lead 主动处理 GitHub Issues 与 PRs（2026-11-17 起长期强制）
+
+本条为跨 Android、Web、Knowledge、Pages、frame-observer 和工作区管理仓的执行职责；各仓 `AGENTS.md` 应保持对应规则，任何审查、CI/CD、用户授权、高峰、余额、独占资源和发布门禁仍优先。
+
+1. **主动发现与排序**：已授权 Goal 的开始、正常检查点、完成一次真实修复、CI/Kody 结果变化、Subagent 交接时主动巡检当前可执行的 Issue/PR 队列，区分 P0/P1、可立即完成、需依赖、陈旧和重复项。不得只等用户贴链接，不得无意义空轮询。
+2. **主动修复 Issue**：核实最新源码、日志、运行证据及相同 Issue，尽可能独立复现、确定根因并分派修复；在 Issue 记录关联 PR/Commit、验证等级与下一步。真实完成且已验证可关闭；未修复不得以提交说明或 Issue 收口代替实际交付。
+3. **主动推进 PR**：读取完整 Diff、普通评论、Reviews、Review Threads、Checks 和 Kody 全部意见，优先修复真 Critical/P0/P1 与阻塞性 Medium，合理回复/追踪非阻塞 Medium/Low。完成修复、最小验证、推送后，按有效配置及时申请必要复审，不能把旧提交的评价当新 HEAD PASS。
+4. **及时合并已合格 PR**：在已授权范围内，证据证明最终 HEAD 的 Kody 审查符合现行门禁、未解决线程归零、适用 CI/Required Checks 与人工/环境批准全部满足后，主动合法合并；不因需要日常协作而无意义等待用户再次发令，也不因 GitHub 显示 `mergeable=true` 就忽略门禁。
+5. **处理 `Skipped` 和陈旧项**：没有新 Diff 时的重复触发可能被 Kody 跳过；不制造空提交、不反复付费触发。先查有效审查和未处理意见，能以已完成证据闭环则完成，未达到门禁仍记录 `BLOCKED`。对过时 PR 先核实保留成果与依赖，再有据更新/关闭，禁止任意丢弃他人工作。
+6. **Lead/Subagent 与事件驱动**：Lead 用文件交办 Issue/PR 分析、修复及验证，Subagent 用文件回报状态与证据；Lead 接收后必须决策继续、修复、重新分派、合并或安全收口。处理可执行独立任务时不让 Agent 长期闲置，无任务正常空闲，不进行占位派工、无意义轮询或重复副作用。
+7. **报告与安全边界**：每次有效回合报告 Issue/PR、SHA、Kody/CI、真实 PASS/FAIL/BLOCKED/NOT RUN 和剩余工作；停工时段、DeepSeek 余额低于 ¥10、用户暂停、仓库权限与发布保护均不可绕过。本规则不授权在无活动会话时自行创建常驻后台任务。
