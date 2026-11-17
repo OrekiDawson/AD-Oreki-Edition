@@ -76,6 +76,20 @@ def sample():
         auto = (d.get("auto") or {}).get("eternity") or {}
         row["autoEt"] = bool(auto.get("isActive", False))
         row["autobuyersOn"] = bool((d.get("options") or {}).get("autobuyersOn", False))
+        # [R116-03-02] 经济闭环证据：thisReality.maxEP 与 RM 状态。
+        # RM 收益公式已从 smali 解出：RM 由 log10(thisReality.maxEP) 决定（见 Issue #163）。
+        try:
+            rec = d.get("records") or {}
+            tr = rec.get("thisReality") or {}
+            row["maxEP"] = num(tr.get("maxEP"))
+            row["maxIP"] = num(tr.get("maxIP"))
+            rl = d.get("reality") or {}
+            row["rm"] = num(rl.get("realityMachines"))
+            row["maxRM"] = num(rl.get("maxRM"))
+            row["imUpBits"] = rl.get("imaginaryUpgradeBits")
+            row["imMachines"] = num(rl.get("imaginaryMachines"))
+        except Exception:
+            pass
         row["saveOk"] = True
     except Exception as exc:
         row["saveOk"] = False
