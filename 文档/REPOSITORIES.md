@@ -1,4 +1,4 @@
-# 各子仓库索引（AD-Oreki-Unified 总管理仓库）
+# 各子仓库索引（AD-Oreki-Edition-Workspace 总管理仓库，原 AD-Oreki-Unified）
 
 > 本文件是**项目状态索引**，不是 Git Submodule、不锁定子仓库版本。实际源码、历史与发布以各独立仓库为准；下表 SHA 会随开发更新。
 
@@ -15,7 +15,7 @@
 - 根目录总管理仓库（本仓库）只维护项目级规则、事实、文档索引、任务/交接索引与跨端共享规范，不包含任何子仓库源码。
 - 本工作区确实存在、但**不是**当前生产架构的旧仓库：已删除的私有构建仓库（历史报告中有记录）——不得作为现行发布链引用。
 - 本地主检出（2026-11-17 路径迁移后）：`历史资料/`（Android）、`Web/`（Web）、`site/`（Pages）、`frame-observer/`；工作树统一位于 `工作树/{android,web,pages}/`（原 `worktrees/`），映射见 [文档/WORKTREE_MAPPING.md](WORKTREE_MAPPING.md)。
-- 本次迁移只改变本地目录名：GitHub 仓库名、Pages 站点与页面路径（oreki.net）均**未变**。上表 HEAD 为 2026-11-17 核对的 origin/main。
+- 本次迁移只改变本地目录名：四个子仓库的 GitHub 仓库名、Pages 站点与页面路径（oreki.net）未变；总管理仓本身上级 URL 于 2026-11-17 由 `AD-Oreki-Unified` 改名为 `AD-Oreki-Edition-Workspace`（旧 URL 自动重定向，页面未变）。上表 HEAD 为 2026-11-17 核对的 origin/main。
 
 ## 更新方式
 
