@@ -1,9 +1,13 @@
 # 规则索引
 
-当前规则只有两个入口：
+当前规则入口：
 
 - 工作区规则：[AGENTS.md](AGENTS.md)
-- 跨项目通用行为规范：[全局文件与目录治理规范](/home/oreki/.dsh/文件与目录治理规范.md)
+- 跨项目通用规则入口：[AGENTS.md §5](AGENTS.md)
+- 全局目录治理：[文件与目录治理规范](/home/oreki/.dsh/文件与目录治理规范.md)
+- 全局 PR 治理：[PR 原子化与 AI 审查友好规则](/home/oreki/.dsh/PR原子化与AI审查友好规则.md)
+- 全局磁盘治理：[开发环境磁盘空间与缓存治理](/home/oreki/.dsh/开发环境磁盘空间与缓存治理.md)
+- 全局任务编号：[任务编号单层化规则](/home/oreki/.dsh/任务编号单层化规则.md)
 
 工程事实：[FACTS.md](FACTS.md)
 
