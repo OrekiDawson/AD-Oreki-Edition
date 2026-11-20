@@ -16,20 +16,29 @@
 !/package.json
 !/skills-lock.json
 
-# 项目级管理文档（不含历史开发记录）
-!/docs/
-!/docs/WORKTREE_MAPPING.md
-!/docs/REPOSITORIES.md
+# 中文项目管理入口与首批治理记录
+!/项目导航.md
+!/项目管理/
+!/项目管理/Agent调度规范.md
+!/项目管理/仓库索引.md
+!/项目管理/工作树映射.md
+!/项目管理/目录治理/
+!/项目管理/目录治理/*.md
+!/项目管理/交接记录/
+!/项目管理/交接记录/INDEX.md
+!/项目管理/交接记录/R107-01-交接-2026-11-14-终版.md
+!/项目管理/交接记录/R109-01-交接-2026-11-14.md
+!/项目管理/交接记录/R110-01-交接-2026-11-14.md
+!/项目管理/交接记录/R111-01-交接.md
+!/项目管理/交接记录/R112-01-交接.md
+!/项目管理/交接记录/R113-01-交接.md
+!/文档资料/项目管理/历史规则/历史全局规则-2026-11-17.md
+!/脚本/
+!/脚本/oreki_time.py
 
 # 任务索引
 !/tasks/
 !/tasks/INDEX.md
-
-# 交接索引与最近两次关键交接
-!/handoff/
-!/handoff/INDEX.md
-!/handoff/R109-01-交接-2026-11-14.md
-!/handoff/R107-01-交接-2026-11-14-终版.md
 
 # 当前轮次开发报告
 !/reports/
@@ -42,17 +51,10 @@
 !/shared/
 !/shared/spec/
 !/shared/spec/*.json
-!/handoff/R110-01-交接-2026-11-14.md
 !/reports/R111-01/
 !/reports/R111-01/*.md
-!/research/
-!/research/ios-ipa/
-!/research/
-!/research/ios-ipa/*.md
-!/handoff/R111-01-交接.md
 !/reports/R113-01/
 !/reports/R113-01/*.md
-!/handoff/R113-01-交接.md
 
 # R114-01 轮次报告、任务与事实索引
 !/reports/R114-01/

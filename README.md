@@ -1,4 +1,4 @@
-# AD-Oreki-Unified
+# AD-Oreki-Edition 总项目
 
 《反物质维度》Oreki Edition 的统一工作区，集中管理 Android、Web、真实屏幕观测工具和跨端资料。当前仅在用户最近明确授权的 R121-01 范围内继续；历史开发轮次与测试记录保留供追溯。
 
@@ -19,12 +19,15 @@
 
 | 目录 | 用途 |
 |---|---|
-| `android/AD_Oreki_Edition_Android/` | Android MOD 源码、Gradle 构建、官方基线与 APK 验证 |
-| `web/AD-Oreki-Edition/` | Web MOD 源码、浏览器运行入口与 Web 测试 |
+| `Android/` | Android MOD 源码、Gradle 构建、官方基线与 APK 验证 |
+| `Web/` | Web MOD 源码、浏览器运行入口与 Web 测试 |
+| `Wiki/` | Wiki 源码、内容与文档发布配置 |
+| `site/` | GitHub Pages 部署仓库 |
 | `frame-observer/` | Android 截图、帧统计、控件树和日志观测 |
 | `shared/` | 跨端共享规范和资料 |
-| `docs/` | 事实台账、历史验证记录与旧规则归档 |
-| `web/_deploy/` | Web 部署内容；不作为功能源码入口 |
+| `项目管理/` | 仓库索引、工作树映射、交接记录和目录治理 |
+| `文档资料/` | 设计、研究、环境说明与历史技术资料 |
+| `工作树/` | Android、Web、Pages 的独立 Git 工作树 |
 
 各源码仓库独立维护。功能修改写入对应源码仓库，部署副本通过同步流程更新。
 
@@ -37,18 +40,18 @@
 | frame-observer | OrekiDawson/frame-observer | Android 真实屏幕观测工具 |
 | GitHub Pages | OrekiDawson/OrekiDawson.github.io | oreki.net 部署仓库（部署副本，非源码入口） |
 
-各仓库相互独立、独立 CI/CD 与发布门禁；完整说明与当前 HEAD 见 [docs/REPOSITORIES.md](docs/REPOSITORIES.md)。
+各仓库相互独立、独立 CI/CD 与发布门禁；完整说明见 [项目管理/仓库索引.md](项目管理/仓库索引.md)。
 
-本地 Git 工作树统一位于 `worktrees/{android,web,pages}/`，旧路径映射见 [docs/WORKTREE_MAPPING.md](docs/WORKTREE_MAPPING.md)。
+本地 Git 工作树统一位于 `工作树/{android,web,pages}/`，路径映射见 [项目管理/工作树映射.md](项目管理/工作树映射.md)。
 
 ## 2. 规则与事实
 
 - 总规则：[AGENTS.md](AGENTS.md)
 - 规则索引：[RULES_INDEX.md](RULES_INDEX.md)
 - 当前事实：[FACTS.md](FACTS.md)
-- 旧规则归档：[archive/rules-pre-reset-2026-11-11/](archive/rules-pre-reset-2026-11-11/)（只供追溯）
-- Android：[Android README](android/AD_Oreki_Edition_Android/README.md)
-- Web：[Web README](web/AD-Oreki-Edition/README.md)
+- 目录治理：[项目管理/目录治理/规则生效与迁移记录-2026-11-21.md](项目管理/目录治理/规则生效与迁移记录-2026-11-21.md)
+- Android：[Android README](Android/README.md)
+- Web：[Web README](Web/README.md)
 - 屏幕观测：[frame-observer README](frame-observer/README.md)
 
 规则、事实和测试证据分别以对应入口为准；本文件不复制专项规则或一次性运行结果。
@@ -58,7 +61,7 @@
 ### 3.1 Web
 
 ```bash
-cd web/AD-Oreki-Edition
+cd Web
 node serve.mjs 8080
 ```
 
@@ -67,11 +70,11 @@ node serve.mjs 8080
 ### 3.2 Android
 
 ```bash
-cd android/AD_Oreki_Edition_Android
+cd Android
 ./gradlew assembleRelease --offline --no-daemon --console=plain
 ```
 
-构建、签名、AVD 验证和发布按 [Android AGENTS.md](android/AD_Oreki_Edition_Android/AGENTS.md) 执行。构建成功不等于稳定版。
+构建、签名、AVD 验证和发布按 [Android AGENTS.md](Android/AGENTS.md) 执行。构建成功不等于稳定版。
 
 ### 3.3 frame-observer
 
@@ -88,10 +91,10 @@ cd frame-observer
 
 ## 5. 进一步阅读
 
-- Android 规则：[android/AD_Oreki_Edition_Android/AGENTS.md](android/AD_Oreki_Edition_Android/AGENTS.md)
-- Web 规则：[web/AD-Oreki-Edition/AGENTS.md](web/AD-Oreki-Edition/AGENTS.md)
-- 旧规则归档：[archive/rules-pre-reset-2026-11-11/](archive/rules-pre-reset-2026-11-11/)
-- 共享玩法标准：[Android](android/AD_Oreki_Edition_Android/docs/SHARED_GAMEPLAY_STANDARD.md) · [Web](web/AD-Oreki-Edition/docs/SHARED_GAMEPLAY_STANDARD.md)
+- 中文导航：[项目导航.md](项目导航.md)
+- Android 规则：[Android/AGENTS.md](Android/AGENTS.md)
+- Web 规则：[Web/AGENTS.md](Web/AGENTS.md)
+- 共享玩法标准：[Android](Android/docs/SHARED_GAMEPLAY_STANDARD.md) · [Web](Web/docs/SHARED_GAMEPLAY_STANDARD.md)
 - 跨端差异：[WEB_ANDROID_DIFFERENCES.md](WEB_ANDROID_DIFFERENCES.md)
 
 ## 6. 许可证与反馈
