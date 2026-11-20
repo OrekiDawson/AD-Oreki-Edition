@@ -7,10 +7,12 @@
 - Lead 亲自执行的边界：最终集成、跨 Agent 决策/冲突协调、独占资源操作（AVD/真机/长跑存档/正式构建目录/签名环境/正式部署/发行产物）、无法委派的短小任务、Subagent 不可用且紧迫、安全/权限必须由 Lead 处理。
 - 禁止：存在合适空闲 Subagent 时，Lead 长时间独自承担可独立委派的大量工作。
 
-## 2. 任务队列（tasks/R114-01/QUEUE.md）
+## 2. 任务队列（tasks/<ChatGPT 已分配主编号>/QUEUE.md）
 字段：任务标识、Goal、优先级、类型、责任 Agent、状态、输入证据、预期产物、文件范围、资源需求、前置依赖、验收标准、结果路径。
 状态：READY（可执行）/ ASSIGNED（已分配）/ RUNNING（执行中）/ WAITING（等外部结果）/ BLOCKED（明确阻塞）/ REVIEW（待 Lead 验收）/ DONE（验收完成）/ FAILED / CANCELLED。
 纪律：ASSIGNED≠RUNNING；Subagent completion≠DONE；PR 创建≠验收通过。
+
+ChatGPT 是所有任务编号的唯一分配者。Lead 只能使用 ChatGPT 已明确分配的 `R整数`，不得推算或递增；Subagent 继承当前编号；调度器不得生成编号。用户说继续时沿用当前编号，中途新增需求默认纳入当前任务。
 
 ## 3. 调度循环（每次事件后重跑）
 触发：任务结束、Subagent 完成/失败、新 Bug 确认、PR 合并、CI 结果、长跑检查点、阻塞解除、Agent 变空闲、用户补充任务、主线进入等待。
@@ -23,9 +25,9 @@
 禁止：同类 Agent 复制（如 crash-hunter-2）；为占名额造任务；反复执行注定失败的新建调用；改底层数据库/伪造状态绕过容量。
 
 ## 5. 文件交接（强制）
-- Lead 先写 `tasks/R114-01/T-<agent>-<slug>.md`（目标/事实/规则引用/输入/修改范围/冲突边界/步骤/验证/完成标准/结果路径），再 send_message 只发路径+优先级+结果路径+是否立即执行。
+- Lead 先写 `tasks/<主编号>/<描述性任务名>.md`（目标/事实/规则引用/输入/修改范围/冲突边界/步骤/验证/完成标准/结果路径），再 send_message 只发路径+优先级+结果路径+是否立即执行。
 - 任务文件在根仓库 `tasks/`，各 worktree 用绝对路径读取；未提交文件不得假定可见。
-- Subagent 结束前写 `reports/R114-01/agents/<agent>-<slug>.md`：改动、验证输出、Commit/PR、未完成、阻塞、证据、建议、PASS/FAIL/BLOCKED/NOT RUN、是否可接新任务。
+- Subagent 结束前写 `reports/<主编号>/agents/<描述性结果名>.md`：改动、验证输出、Commit/PR、未完成、阻塞、证据、建议、PASS/FAIL/BLOCKED/NOT RUN、是否可接新任务。
 - Lead 必须打开结果文件并核对源码/测试/GitHub 状态，不能只凭消息判 DONE；未通过进 FAILED/BLOCKED/重派。
 
 ## 6. 有效并行
