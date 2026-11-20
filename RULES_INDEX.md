@@ -1,12 +1,11 @@
-# 规则索引
+# 跨仓规则与目录索引
 
-当前规则只有两个入口：
+- **当前约束**：[AGENTS.md](AGENTS.md)（遵循用户最新授权及平台实际配置）
+- **目录说明**：[docs/目录与中文命名约定.md](docs/目录与中文命名约定.md)
+- **工程事实**：[FACTS.md](FACTS.md)（轻量导航） · [docs/事实/README.md](docs/事实/README.md)（分册） · [docs/历史事实完整汇编.md](docs/历史事实完整汇编.md)（历史全文）
+- **跨端差异**：[WEB_ANDROID_DIFFERENCES.md](WEB_ANDROID_DIFFERENCES.md)
+- **各仓库规则**：Android、Web、Wiki、Pages、frame-observer 各自根目录 `AGENTS.md`
+- **历史暂停事件**：[archive/项目暂停记录.md](archive/项目暂停记录.md)（历史事实，不代表当前执行状态）
+- **旧规范归档**：[docs/agent-policy/LEGACY_2026-11-17.md](docs/agent-policy/LEGACY_2026-11-17.md)
 
-- 工作区规则：[AGENTS.md](AGENTS.md)
-- 跨项目通用行为规范：由运行环境加载的全局规则
-
-工程事实：[FACTS.md](FACTS.md)
-
-项目规则：各仓库根目录的 `AGENTS.md`。
-
-旧规则：[archive/rules-pre-reset-2026-11-11/](archive/rules-pre-reset-2026-11-11/)（只供追溯，不生效）。
+临时工作记录放 `tasks/`、`reports/`，不是长期规则。跨项目通用行为规范由现行运行环境提供，不复制历史快照充当当前授权。
