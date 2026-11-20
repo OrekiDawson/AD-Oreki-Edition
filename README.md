@@ -74,7 +74,7 @@ cd Android
 ./gradlew assembleRelease --offline --no-daemon --console=plain
 ```
 
-构建、签名、AVD 验证和发布按 [Android AGENTS.md](android/AD_Oreki_Edition_Android/AGENTS.md) 执行。构建成功不等于稳定版。
+构建、签名、AVD 验证和发布按 [Android AGENTS.md](Android/AGENTS.md) 执行。构建成功不等于稳定版。
 
 ### 3.3 frame-observer
 
