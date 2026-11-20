@@ -1,6 +1,6 @@
 # 跨仓管理与 Agent 调度 · Agent 工作规则
 
-> **当前唯一执行状态：`PROJECT_PAUSED`（自 2026-11-17）。** 本文件适用于本仓 Agent；除非用户明确解除休眠，不得因旧任务、旧状态或定时计划恢复开发。2026-11-17 的六仓规则精简/合并是一次性文档授权，不意味着整体复工。
+> **当前唯一执行状态：`R121-01` 进行中（用户于 2026-11-20 明确继续）。** 本文件适用于本仓 Agent；仅推进用户最近明确授权的开发、审查与仓库治理任务，不恢复其他历史任务或定时计划。
 >
 > 本文优先于旧轮次说明、旧版 AGENTS 快照和交接文件中的冲突措辞。详细事实按需查阅源码与专题文档；[优化前规则原文](docs/agent-policy/LEGACY_2026-11-17.md) 仅供历史追溯，**不会自动继承为当前指令**。
 
@@ -15,11 +15,12 @@
 
 - 先读相关源码/配置/事实，按风险做**最小必要修改与验证**。构建成功、CI 绿色、截图、模型自评都不能代替真实游戏/功能验收；未运行写 `NOT RUN`，失败写 `FAIL`，受阻写 `BLOCKED`，仅有证据才写 `PASS`。文档单改不机械做游戏长跑。
 - 使用受保护分支、PR、Required Checks、签名/发布审批。不得强推、关闭 Ruleset、跳过 CI/人工审批或伪造验证。真实 Critical/P0/P1、阻塞性 Medium 必须修复或证据充分地判定误报；非阻塞意见记录合理处置。
-- **审查信息读取**：合并前同时检查 PR 普通评论、Reviews、Review Threads、最新 HEAD SHA、Checks；所有需解决的线程归零。Kody 无可用 Provider 出现 `Skipped` / `BYOK Configuration Required` 表示 **KODY NOT RUN**，不是 PASS；不因缺密钥自行重接 Provider，也不制造空 Commit 或重复触发收费审查。
-- **Kody 付费审查暂停（用户决定，2026-11-19，R118-01）**：暂停 Kody 付费初审与复审，不恢复付费 Provider、不主动触发收费审查、不使用 Heavy。已有真实审查意见仍须逐条处理；`KODY NOT RUN` / `Skipped` 如实记录为 NOT RUN，不得冒充 PASS。
+- **按风险分级审查**：依据实际 Diff 与影响范围判定。A 类为文档/非行为变更，快速检查事实、链接、版权、规范和敏感信息，不跑无关构建或游戏长跑；B 类为 CI、Actions、审查触发器、配额、构建与发布工具，定向检查并发、幂等、权限、状态一致性、边界、失败恢复和回滚，不得因未改游戏代码而视为低风险；C 类为 Kotlin/JS 业务、存档、结算、挑战、阶段门禁和自动购买器，执行完整风险审查及最小必要真实运行验证。混合 PR 采用最高等级，但按文件分配审查重点。
+- **审查读取与收口**：合并前检查最新 HEAD、完整 Diff、普通评论、Reviews、Review Threads、审查配置版本与 Required Checks。相同 HEAD 且同一适用审查范围已有有效结果时不重复主动请求；集中修复并完成定向测试后统一复审。Review Thread 只能因真实修复或充分反证解决。Critical/P0/P1、阻塞性 Medium 和需解决线程归零，适用检查与定向验证通过，且权限和分支保护允许时才推进合并。Kody 无可用 Provider 出现 `Skipped` / `BYOK Configuration Required` 表示 **KODY NOT RUN**，不是 PASS；不因缺密钥自行重接 Provider，也不制造空 Commit 或重复触发收费审查。
+- **Kody 审查（用户已于 2026-11-20 恢复）**：保留已授权的 Actions 触发与 Codex 自动审查，所有 Kody 审查只允许 Balanced，严禁 Heavy。Android/Web 共用 UTC+8 自然日 100 次全局计数池，80 次预警、100 次拒绝新增，不设单仓 50 次或仓库保留额度；仅有效原始 `@kody start-review` 评论按唯一 ID 计数。`KODY NOT RUN` / `Skipped` 如实记录为 NOT RUN，不得冒充 PASS。
 - **替代合并门禁**：业务 PR 的合并依据改为 ① GitHub Required Checks、Ruleset、审批与分支保护全部通过；② 全部需解决 Review Threads 归零，普通评论逐条给出结论；③ 变更范围对应的真实运行验证（Android AVD/真机或 Web Playwright；未运行记 `NOT RUN`）；④ 高风险改动（游戏资源/进度真实性、阶段与页面门禁、挑战结算、存档、自动购买器、Kotlin/ABI、构建/发布链）完成独立定向复核并记录结论。替代门禁不放宽真实 P0/P1、不可破坏约束和既有平台保护。
 - **过渡与修订**：本替代门禁通过正常 PR 流程生效。规则 PR 合并前，原要求 Kody 覆盖最终 HEAD 的业务 PR 保持 `BLOCKED`；合并后按替代门禁执行，Kody 的 `KODY NOT RUN` 不作为硬阻塞但必须如实记录。用户明确逐次授权的纯文档维护按该次批准范围处理审查缺失，不得推广为业务/生产 PR 的常规豁免。
-- 只有授权开发会话内才主动处理 Issues/PR；不轮询空任务、不启用未经批准的持续监控或夜间 Agent。若用户日后重新启用 Kody，仅限已批准预算下的 Balanced/最少必要审查，不使用 Heavy。
+- 只有授权开发会话内才主动处理 Issues/PR；不轮询空任务、不启用未经批准的持续监控或夜间 Agent。
 
 ## 3. 项目技术边界
 
