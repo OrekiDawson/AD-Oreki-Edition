@@ -19,7 +19,7 @@
 - **审查读取与收口**：合并前检查最新 HEAD、完整 Diff、普通评论、Reviews、Review Threads、审查配置版本与 Required Checks。相同 HEAD 且同一适用审查范围已有有效结果时不重复主动请求；集中修复并完成定向测试后统一复审。Review Thread 只能因真实修复或充分反证解决。Critical/P0/P1、阻塞性 Medium 和需解决线程归零，适用检查与定向验证通过，且权限和分支保护允许时才推进合并。Kody 无可用 Provider 出现 `Skipped` / `BYOK Configuration Required` 表示 **KODY NOT RUN**，不是 PASS；不因缺密钥自行重接 Provider，也不制造空 Commit 或重复触发收费审查。
 - **PR 原子化**：一个 PR 只处理一个独立且可审查的目标；约 400 行有效改动为软建议，超过约 800 行须评估拆分，不机械拆开必要的原子改动。禁止巨型混合 PR、强推、覆盖他人修改、绕过 CI/Ruleset 或重复付费审查。
 - **证据与命名**：连续测试存档、长日志、截图和大量构建输出独立归档，保留可追溯索引及必要 SHA-256，源码 PR 仅保留摘要、关键复现样本，禁止删除唯一证据。所有项目人工维护文件、目录优先准确简体中文；技术必需的源代码、`AGENTS.md`、`.github/`、构建配置、协议及工具名保持兼容，迁移后验证引用与 CI。
-- **Kody 与额度**：Kody 仅限 Balanced，严禁 Heavy；按实时授权、Provider、云端配置及费用状态执行。Android/Web 在 UTC+8 自然日共享最多 100 次主动审查请求（80 次预警，无单仓 50 次硬上限）；按原始 `@kody start-review` 评论唯一 ID 去重，避免同 Head SHA/配置重复审查。**Wiki Kody 独立统计，不消耗 Android/Web 这 100 次**，但不意味着无限、免费或自动授权。`Skipped` / `KODY NOT RUN` 不是 PASS；通用审查标准归 Kodus Global Rules，仓库执行规则归 `AGENTS.md`。
+- **Kody 与额度**：Kody 仅限 Balanced，严禁 Heavy；授权、Provider 或云端审查配置暂停、未知或不确定时，禁止主动触发付费审查或重新连接付费 Provider；按实时授权、Provider、云端配置及费用状态执行。Android/Web 在 UTC+8 自然日共享最多 100 次主动审查请求（80 次预警，无单仓 50 次硬上限）；按原始 `@kody start-review` 评论唯一 ID 去重，避免同 Head SHA/配置重复审查。**Wiki Kody 独立统计，不消耗 Android/Web 这 100 次**，但不意味着无限、免费或自动授权。`Skipped` / `KODY NOT RUN` 不是 PASS；通用审查标准归 Kodus Global Rules，仓库执行规则归 `AGENTS.md`。
 - **Kody 跳过一律不计额度**：所有 Kody 已确认 `skipped` 的审查均不计入项目主动审查额度。触发前跳过不占位；已预占或已发 `@kody start-review` 而 Kody 官方 Check Run 最终确认为 `skipped` 的，按仓库、PR、HEAD 与 Kody Check Run 证据幂等退额；Android/Web 共享 100 次池与 Wiki 独立统计均遵守。未完成审查可临时预占防并发超额；真正完成的审查（即使无问题）仍计数。只有 GitHub Actions 的 `skipped`、缺失回执或不明状态不足以认定 Kody 已跳过，不得擅自退额或把 `SKIPPED` 写为审查 PASS。Kody 平台实际收费另行遵循其规则。
 - **替代合并门禁**：业务 PR 的合并依据改为 ① GitHub Required Checks、Ruleset、审批与分支保护全部通过；② 全部需解决 Review Threads 归零，普通评论逐条给出结论；③ 变更范围对应的真实运行验证（Android AVD/真机或 Web Playwright；未运行记 `NOT RUN`）；④ 高风险改动（游戏资源/进度真实性、阶段与页面门禁、挑战结算、存档、自动购买器、Kotlin/ABI、构建/发布链）完成独立定向复核并记录结论。替代门禁不放宽真实 P0/P1、不可破坏约束和既有平台保护。
 - **生效门禁**：依照各仓实际生效的 GitHub Ruleset、Required Checks、审批和替代审查门禁执行；未合并的规则提议不能提前生效。Kody 未运行如实记录，既不得绕过实际硬门禁，也不得将过期过渡期描述当永久禁令。
@@ -52,7 +52,7 @@
 - ChatGPT 是所有项目任务编号的唯一分配者。
 - Lead 只能使用 ChatGPT 已明确分配的编号；Subagent 继承当前编号；Codex、DeepSeek、其他开发 Agent、调度器和 GitHub Actions 不得自行创建、推算、递增或生成编号。
 - 新任务只用单层 `R整数`；禁止 `R122-01`、`R122.1`、`R122-A` 等子编号。用户说继续时沿用当前编号，中途新增需求默认纳入当前任务。
-- **Goal 入口**：仅用户正式开启新轮时，以 `/goal 基于原版https://github.com/IvarK/AntimatterDimensionsSourceCode和/home/oreki/Antimatter+Dimensions_3.21.0_APKPure.xapk制作反物质维度MOD。` 原样开头；中途续做、补充和暂停恢复不得重新 `/goal`、改编号或重置计时。超长输入使用已验证的官方 Goal 文件引用机制或自定义实现，不截断目标、不假定 Codex 已解除 4000 字符限制。
+- **Goal 入口**：新一轮开发的首条 Prompt 必须严格使用 ChatGPT 按用户最新要求提供的完整 `/goal` 字面前缀，原文不得缩写、变更或自行推断；包含个人本地安装包路径的具体模板仅随当轮授权输入或受控本地任务记录提供，不在公开长期规则中重复写死。中途续做、补充、纠错和暂停恢复不得重新 `/goal`、改编号或重置计时。超长目标应使用经验证的官方 Goal 文件引用机制或自定义实现，不静默截断，也不假定本机已解除 4000 字符限制。
 - 历史 `R121-01` 及相关提交、路径、证据保持原样，仅用于兼容与追溯；不表示该轮仍进行中。当前执行编号和状态由 ChatGPT 最新分配、用户明确授权、实际 Goal 与任务台账确定。
 - 所有历史编号保持原样。下一轮编号由 ChatGPT 明确指定，Agent 不得按历史最大值推算。
 - 编号工具只能读取注册表并校验 ChatGPT 的分配记录或文本格式，不得提供自动递增、`next`、`reserve` 等分配入口。Kody 只审查规范。
