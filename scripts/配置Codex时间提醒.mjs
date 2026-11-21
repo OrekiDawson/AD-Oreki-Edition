@@ -17,24 +17,38 @@ const BLOCK = [
 ].join("\n");
 
 export function configure(text) {
-  const original = String(text).replace(/\r\n/g, "\n");
-  if (/^\s*current_time_reminder\s*=/mu.test(original) &&
-      !original.includes(KEY)) {
-    throw new Error("检测到旧式 current_time_reminder 配置，拒绝混用两种声明形式");
+  const source = String(text).replace(/\r\n/g, "\n");
+  // 对已有配置只更新本表的五个标量键，绝不解析/重写相邻 Provider、Skill 或其他 TOML 表。
+  if (/^[ \t]*current_time_reminder[ \t]*=/mu.test(source)) {
+    throw new Error("检测到旧式 current_time_reminder 布尔配置，请先手动迁移");
   }
-  const heading = /^\[features\.current_time_reminder\][ \t]*$/gmu;
-  const found = [...original.matchAll(heading)];
-  if (found.length > 1) throw new Error("检测到重复的 Codex 时间提醒配置段");
-  if (!found.length) return (original.trim() ? original.replace(/\s*$/u, "\n") + "\n" : "") + BLOCK + "\n";
-  const start = found[0].index;
-  const after = start + found[0][0].length;
-  const remainder = original.slice(after);
-  const nextHeader = /^[ \t]*\[[^\]\r\n]+\][ \t]*$/mu.exec(remainder);
-  const end = nextHeader ? after + nextHeader.index : original.length;
-  const prefix = original.slice(0, start);
-  const beforeBlock = prefix.trim() ? prefix.replace(/\s*$/u, "\n") + "\n" : "";
-  const suffix = original.slice(end).replace(/^\s*/u, "");
-  return beforeBlock + BLOCK + "\n" + (suffix ? "\n" + suffix : "");
+  const lines = source.split("\n");
+  const header = /^[ \t]*\[features\.current_time_reminder\][ \t]*(?:#.*)?$/u;
+  const starts = lines.flatMap((line, index) => header.test(line) ? [index] : []);
+  if (starts.length > 1) throw new Error("检测到重复的 Codex 时间提醒配置段");
+  if (!starts.length) {
+    const prefix = source.replace(/\s*$/u, "");
+    return (prefix ? prefix + "\n\n" : "") + BLOCK + "\n";
+  }
+  const begin = starts[0];
+  let end = lines.length;
+  // 任何以 [ 开头的表头（含 [[数组表]] 和带 # 注释的表头）都是边界。
+  for (let i = begin + 1; i < lines.length; i += 1) {
+    if (/^[ \t]*\[/.test(lines[i])) { end = i; break; }
+  }
+  const required = new Map(BLOCK.split("\n").slice(1).map(line =>
+    [line.split(" = ")[0], line]));
+  const seen = new Set();
+  for (let i = begin + 1; i < end; i += 1) {
+    const match = /^[ \t]*([A-Za-z_][A-Za-z_\d]*)[ \t]*=/.exec(lines[i]);
+    if (!match || !required.has(match[1])) continue;
+    if (seen.has(match[1])) throw new Error("重复的时间提醒字段 " + match[1]);
+    seen.add(match[1]);
+    lines[i] = required.get(match[1]);
+  }
+  const missing = [...required].filter(([key]) => !seen.has(key)).map(([, value]) => value);
+  lines.splice(end, 0, ...missing);
+  return lines.join("\n");
 }
 
 export function main() {
