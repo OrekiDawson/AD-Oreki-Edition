@@ -5,17 +5,39 @@ on:
     # UTC 每小时第 17、47 分钟；GitHub 可能延迟。
     - cron: "17,47 * * * *"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/跨仓IssuePR巡检.yml"
+      - "scripts/巡检议题与合并请求.mjs"
+      - "scripts/tests/巡检议题与合并请求.test.mjs"
+      - ".codex/config.toml"
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: oreki-cross-repo-issue-pr-watch
   cancel-in-progress: false
 
 jobs:
+  test:
+    name: PR 定向测试（无需写权限）
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Node 定向测试
+        run: node --test scripts/tests/巡检议题与合并请求.test.mjs
+      - name: 验证 Codex TOML 语法
+        run: python3 -c 'import tomllib; tomllib.load(open(".codex/config.toml","rb"))'
   check:
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      issues: write
     name: 只读检查 Android Web Wiki 并更新工作区队列
     runs-on: ubuntu-latest
     timeout-minutes: 10
