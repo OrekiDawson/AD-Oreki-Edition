@@ -25,13 +25,16 @@ export function configure(text) {
   const heading = /^\[features\.current_time_reminder\][ \t]*$/gmu;
   const found = [...original.matchAll(heading)];
   if (found.length > 1) throw new Error("检测到重复的 Codex 时间提醒配置段");
-  if (!found.length) return original.replace(/\s*$/u, "\n") + "\n" + BLOCK + "\n";
+  if (!found.length) return (original.trim() ? original.replace(/\s*$/u, "\n") + "\n" : "") + BLOCK + "\n";
   const start = found[0].index;
   const after = start + found[0][0].length;
   const remainder = original.slice(after);
   const nextHeader = /^[ \t]*\[[^\]\r\n]+\][ \t]*$/mu.exec(remainder);
   const end = nextHeader ? after + nextHeader.index : original.length;
-  return original.slice(0, start).replace(/\s*$/u, "\n") + BLOCK + "\n\n" + original.slice(end);
+  const prefix = original.slice(0, start);
+  const beforeBlock = prefix.trim() ? prefix.replace(/\s*$/u, "\n") + "\n" : "";
+  const suffix = original.slice(end).replace(/^\s*/u, "");
+  return beforeBlock + BLOCK + "\n" + (suffix ? "\n" + suffix : "");
 }
 
 export function main() {
