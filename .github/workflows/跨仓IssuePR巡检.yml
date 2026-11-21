@@ -1,0 +1,35 @@
+name: 跨仓 Issue 与 PR 定时巡检
+
+on:
+  schedule:
+    # UTC 每小时第 17、47 分钟；GitHub 可能延迟。
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: oreki-cross-repo-issue-pr-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: 只读检查 Android Web Wiki 并更新工作区队列
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 检出可信 main 上的巡检脚本
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          persist-credentials: false
+      - name: 检查 Node 版本
+        run: node --version
+      - name: 定向测试
+        run: node --test scripts/tests/巡检议题与合并请求.test.mjs
+      - name: 巡检并更新同一条 Issue 评论
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/巡检议题与合并请求.mjs
