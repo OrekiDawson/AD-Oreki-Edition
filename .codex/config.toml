@@ -1,0 +1,8 @@
+# 仅对受信任的项目生效；不修改个人模型、密钥、Provider 或全局 Codex 配置。
+# 只在 Codex 的继续推理边界注入时间，不会独立定时唤醒已停止的 Agent。
+[features.current_time_reminder]
+enabled = true
+reminder_interval_seconds = 300
+clock_source = "system"
+delivery_mode = "after_user_or_tool_output"
+sleep_tool = false
