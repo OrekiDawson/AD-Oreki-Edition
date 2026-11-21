@@ -5,6 +5,12 @@ on:
     # UTC 每小时第 17、47 分钟；GitHub 可能延迟。
     - cron: "17,47 * * * *"
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/跨仓IssuePR巡检.yml"
+      - "scripts/巡检议题与合并请求.mjs"
+      - "scripts/配置Codex时间提醒.mjs"
   pull_request:
     paths:
       - ".github/workflows/跨仓IssuePR巡检.yml"
