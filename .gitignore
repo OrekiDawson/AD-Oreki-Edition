@@ -62,3 +62,9 @@
 !/reports/R114-01/*.md
 !/reports/R114-01/agents/*.md
 !/tasks/R114-01.md
+
+# R121-01 Android PR #204：离线运行证据归档
+!/测试与验收/
+!/测试与验收/R121-01/
+!/测试与验收/R121-01/Android-PR204证据/
+!/测试与验收/R121-01/Android-PR204证据/*
