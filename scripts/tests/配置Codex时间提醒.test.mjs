@@ -41,3 +41,43 @@ test("拒绝冲突的旧式布尔配置及重复段", () => {
     "[features.current_time_reminder]\nenabled=true\n[features.current_time_reminder]\nenabled=false\n",
   ), /重复/u);
 });
+
+test("保护带注释的 Provider 表头与 TOML 数组表，不丢失任何后续配置", () => {
+  const source = [
+    "[features.current_time_reminder] # 旧提醒",
+    "enabled = false",
+    "",
+    "[model_providers.deepseek] # 自定义 Provider",
+    'base_url = "https://example.test"',
+    "",
+    "[[skills.config]]",
+    'path = "skills/chinese"',
+    'enabled = true',
+    "",
+  ].join("\n");
+  const result = configure(source);
+  assert.match(result, /\[model_providers.deepseek\] # 自定义 Provider/u);
+  assert.match(result, /base_url = "https:\/\/example.test"/u);
+  assert.match(result, /\[\[skills.config\]\]/u);
+  assert.match(result, /path = "skills\/chinese"/u);
+  assert.equal(configure(result), result);
+});
+test("已有时间段的未知字段和注释仍予保留，重复目标键拒绝修改", () => {
+  const source = [
+    "[features.current_time_reminder]",
+    "# 只解释时间提醒",
+    "enabled = false",
+    'local_note = "keep"',
+    "",
+    "[model_providers.deepseek] # comment",
+    'base_url = "https://example.test"',
+    "",
+  ].join("\n");
+  const result = configure(source);
+  assert.match(result, /# 只解释时间提醒/u);
+  assert.match(result, /local_note = "keep"/u);
+  assert.match(result, /\[model_providers.deepseek\] # comment/u);
+  assert.throws(() => configure(
+    "[features.current_time_reminder]\nenabled=false\nenabled=true\n",
+  ), /重复/u);
+});
