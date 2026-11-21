@@ -10,6 +10,8 @@ on:
       - ".github/workflows/跨仓IssuePR巡检.yml"
       - "scripts/巡检议题与合并请求.mjs"
       - "scripts/tests/巡检议题与合并请求.test.mjs"
+      - "scripts/配置Codex时间提醒.mjs"
+      - "scripts/tests/配置Codex时间提醒.test.mjs"
       - ".codex/config.toml"
 
 permissions:
@@ -30,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Node 定向测试
-        run: node --test scripts/tests/巡检议题与合并请求.test.mjs
+        run: node --test scripts/tests/巡检议题与合并请求.test.mjs scripts/tests/配置Codex时间提醒.test.mjs
       - name: 验证 Codex TOML 语法
         run: python3 -c 'import tomllib; tomllib.load(open(".codex/config.toml","rb"))'
   check:
@@ -50,7 +52,7 @@ jobs:
       - name: 检查 Node 版本
         run: node --version
       - name: 定向测试
-        run: node --test scripts/tests/巡检议题与合并请求.test.mjs
+        run: node --test scripts/tests/巡检议题与合并请求.test.mjs scripts/tests/配置Codex时间提醒.test.mjs
       - name: 巡检并更新同一条 Issue 评论
         env:
           GITHUB_TOKEN: ${{ github.token }}
