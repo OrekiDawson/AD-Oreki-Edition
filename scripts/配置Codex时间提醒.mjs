@@ -29,7 +29,7 @@ export function configure(text) {
   const start = found[0].index;
   const after = start + found[0][0].length;
   const remainder = original.slice(after);
-  const nextHeader = /^\s*\[(?!features\.current_time_reminder\])[^]\n]+\]/mu.exec(remainder);
+  const nextHeader = /^[ \t]*\[[^\]\r\n]+\][ \t]*$/mu.exec(remainder);
   const end = nextHeader ? after + nextHeader.index : original.length;
   return original.slice(0, start).replace(/\s*$/u, "\n") + BLOCK + "\n\n" + original.slice(end);
 }
