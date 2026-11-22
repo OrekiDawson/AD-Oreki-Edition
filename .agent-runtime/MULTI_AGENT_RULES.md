@@ -47,7 +47,7 @@
 - CURRENT_GOAL.md   —— 当前 Goal 状态、已完成、未解决阻碍
 - MULTI_AGENT_RULES.md —— 本文件（唯一可信规则）
 - QUEUE.md          —— 动态任务队列（Lead 唯一写入）
-- tasks/TASK-ID.md  —— 每项任务（Lead 写入，含完整规则原文）
+- 任务/TASK-ID.md  —— 每项任务（Lead 写入，含完整规则原文）
 - reports/TASK-ID-report.md —— 每项结果（Subagent 写入）
 - state/TASK-ID.json —— 机器可读状态（Lead 写入）
 

@@ -7,8 +7,8 @@
 - [Android 工程事实](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/blob/main/docs/FACTS.md)
 - [Web 工程事实](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/blob/main/docs/FACTS.md)
 - [双端差异](WEB_ANDROID_DIFFERENCES.md)：保留跨仓兼容文件名，以避免影响正在使用的引用与本地硬链接。
-- [当前项目 PR](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pulls) · [Web PR](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/pulls) · [任务索引](tasks/INDEX.md)
+- [当前项目 PR](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pulls) · [Web PR](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/pulls) · [任务索引](任务/INDEX.md)
 
 ## 记录原则
 
-新增信息首先查现有专题，**更新正确位置，不追加巨型流水账**；每条事实包含适用平台、版本/提交、证据和 `PASS` / `FAIL` / `BLOCKED` / `NOT RUN`。短期执行状态在 `tasks/`，运行日志与 KVM 证据在 `reports/`，已过期的日志在历史归档，不能写进本文件冒充长期结论。
+新增信息首先查现有专题，**更新正确位置，不追加巨型流水账**；每条事实包含适用平台、版本/提交、证据和 `PASS` / `FAIL` / `BLOCKED` / `NOT RUN`。短期执行状态在 `任务/`，运行日志与 KVM 证据在 `reports/`，已过期的日志在历史归档，不能写进本文件冒充长期结论。
