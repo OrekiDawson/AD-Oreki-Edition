@@ -23,20 +23,20 @@
 
 ## 3. AGENTS 完整加载核验
 
-本阶段初次验证时，全局规则文件 `~/.codex/AGENTS.md` 与 `~/.codex-deepseek/AGENTS.md` 均为 `540 B`，SHA-256 均为：
+本阶段初次验证时，全局规则文件 `~/.codex/AGENTS.md` 与 `~/.codex-deepseek/AGENTS.md` 均为 `540 B`；完成 Workspace 显式读取要求后，二者当前均为 `847 B`，SHA-256 均为：
 
-`8cbd6a67335bcf78f8cdcd64840f713f8683fe34d5781a27481bc718f9dfe203`
+`4d4d7b4f2ed5b0622d0f7b2d1167828b6c8c2db8e4baa43e845564e6ad03aa20`
 
-后续六仓规则同步时，两份全局 AGENTS 已各自增加一段 Workspace 显式读取要求并变为 `847 B`；最新验证见 [R125-AGENTS跨仓同步核验](R125-AGENTS跨仓同步核验-20261122.md)。
+最新验证见 [R125-AGENTS跨仓同步核验](R125-AGENTS跨仓同步核验-20261122.md)。
 
 | 加载路径 | 项目文件字节 | 含全局规则 | 项目全文完整 | `</INSTRUCTIONS>` 完整 | 截断 |
 |---|---:|---|---|---|---|
-| `/home/oreki/AD-Oreki-Edition/AGENTS.md` | 32,236 | PASS | PASS | PASS | NO |
+| `/home/oreki/AD-Oreki-Edition/AGENTS.md` | 39,236 | PASS | PASS | PASS | NO |
 | `/home/oreki/AD-Oreki-Edition/安卓端/AGENTS.md` | 30,616 | PASS | PASS | PASS | NO |
 | `/home/oreki/AD-Oreki-Edition/网页端/AGENTS.md` | 15,709 | PASS | PASS | PASS | NO |
-| `/home/oreki/AD-Oreki-Edition/中文维基/AGENTS.md` | 6,862 | PASS | PASS | PASS | NO |
-| `/home/oreki/AD-Oreki-Edition/网站部署/AGENTS.md` | 3,392 | PASS | PASS | PASS | NO |
-| `/home/oreki/AD-Oreki-Edition/屏幕观测/AGENTS.md` | 3,635 | PASS | PASS | PASS | NO |
+| `/home/oreki/AD-Oreki-Edition/中文维基/AGENTS.md` | 18,044 | PASS | PASS | PASS | NO |
+| `/home/oreki/AD-Oreki-Edition/网站部署/AGENTS.md` | 8,549 | PASS | PASS | PASS | NO |
+| `/home/oreki/AD-Oreki-Edition/屏幕观测/AGENTS.md` | 8,509 | PASS | PASS | PASS | NO |
 | `/home/oreki/AD-Oreki-Edition/工作树/android/r125-layout-paths/AGENTS.md` | 35,774 | PASS | PASS | PASS | NO |
 | `/home/oreki/AD-Oreki-Edition/工作树/web/r125-web-run-continuity-fix/AGENTS.md` | 30,534 | PASS | PASS | PASS | NO |
 
