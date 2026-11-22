@@ -1,6 +1,6 @@
 # 多 Agent 强制调度协议（唯一可信完整版本）
 
-- 适用范围：AD-Oreki-Unified 全部仓库与工作树的 Lead / Subagent 调度。
+- 适用范围：`/home/oreki/AD-Oreki-Edition/` 全部独立仓库与工作树的 Lead / Subagent 调度。
 - 生效时间：2026-11-16（R116-01 轮内补充指令，不新开 Goal、不改任务编号、不重置计时）。
 - 优先级：用户暂停、DeepSeek 高峰停工、余额保护、既有 CI/CD 门禁 ＞ 本协议 ＞ 一般效率目标。
 - 本文件是完整原文；其它文档、任务文件、消息中的引用都必须复制本文件第二节全文，不得只给路径。
@@ -41,13 +41,13 @@
 ## 四、文件化任务协调
 
 共享目录（所有工作树可访问的同一绝对路径）：
-/home/oreki/AD-Oreki-Unified/.agent-runtime/
+/home/oreki/AD-Oreki-Edition/.agent-runtime/
 
 结构：
 - CURRENT_GOAL.md   —— 当前 Goal 状态、已完成、未解决阻碍
 - MULTI_AGENT_RULES.md —— 本文件（唯一可信规则）
 - QUEUE.md          —— 动态任务队列（Lead 唯一写入）
-- tasks/TASK-ID.md  —— 每项任务（Lead 写入，含完整规则原文）
+- 任务/TASK-ID.md  —— 每项任务（Lead 写入，含完整规则原文）
 - reports/TASK-ID-report.md —— 每项结果（Subagent 写入）
 - state/TASK-ID.json —— 机器可读状态（Lead 写入）
 

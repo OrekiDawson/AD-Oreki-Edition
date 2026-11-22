@@ -8,7 +8,7 @@
 - [Web 事实索引](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/blob/main/docs/FACTS.md)
 - [跨端差异](../../WEB_ANDROID_DIFFERENCES.md)
 - [工作区原始事实完整历史](../历史事实完整汇编.md)
-- [任务索引](../../tasks/INDEX.md)、[验收报告](../../reports/)、[交接记录](../../handoff/)
+- [任务索引](../../任务/INDEX.md)、[验收报告](../../reports/)、[交接记录](../交接记录/INDEX.md)
 
 **记录新事实时**：以平台与机制为单位，更新对应源码仓库事实分册并附可核实证据；跨仓层只维护引用、差异和状态，不重复粘贴整套日志。
 
