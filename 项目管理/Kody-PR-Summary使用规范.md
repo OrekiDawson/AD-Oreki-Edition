@@ -1,0 +1,112 @@
+# Kody PR Summary 使用规范
+
+日期：2026-11-22
+状态：全局已启用；实跑效果验证以最新 PR 证据为准。
+
+## 1. 适用范围
+
+当前 Kodus 团队已接入五个仓库：
+
+- `OrekiDawson/AD-Oreki-Edition-Android`
+- `OrekiDawson/AD-Oreki-Edition-Web`
+- `OrekiDawson/AD-Oreki-Wiki`
+- `OrekiDawson/AD-Oreki-Edition-Workspace`
+- `OrekiDawson/frame-observer`
+
+配置使用团队 `global` 层，五个仓库当前均没有 PR Summary 的仓库级覆盖。各仓不再分别维护重复配置。`OrekiDawson/OrekiDawson.github.io` 暂不加入自动审查；“Review every repository” 保持关闭，不自动纳入未来新仓库。
+
+## 2. 当前配置
+
+Kodus 官方 CLI 0.4.22 暴露的原生配置：
+
+| 配置 | 值 | 说明 |
+|---|---|---|
+| `summary.generatePRSummary` | `true` | 生效值为开启 |
+| `summary.behaviourForExistingDescription` | `concatenate` | 保留原有 PR 描述，摘要追加 |
+| `summary.behaviourForNewCommits` | `none` | 新提交不反复改写摘要 |
+| `summary.customInstructions` | 简体中文五项指令 | 见下 |
+| `suggestionControl.severityLevelFilter` | `medium` | 过滤纯风格与低价值噪声 |
+| `suggestionControl.groupingMode` | `minimal` | 减少碎片评论 |
+| 模型 | 未启用 Heavy | 继续遵守现有 Balanced、预算、余额和并发限制 |
+
+官方原生只提供 `none / replace / concatenate` 的新提交策略，不提供“只在有效 Diff 变化时更新、忽略评论或重复触发”的精细去重。因此当前选择 `none`，优先避免每次推送重复消耗 Token；代价是同一 PR 后续有效提交不会自动刷新摘要。
+
+## 3. 摘要内容
+
+全局指令要求摘要基于实际 Diff 和已有证据，包含：
+
+1. 主要变更；
+2. 影响模块；
+3. 兼容性与风险；
+4. 实际测试证据及 `PASS / FAIL / BLOCKED / NOT RUN`；
+5. 尚未解决的问题。
+
+摘要必须使用简体中文。`CI PASS` 不等于 `GAMEPLAY PASS`；不得捏造测试、构建、Review、运行、游戏进度或发布结果。
+
+## 4. 内容保护
+
+- 只允许追加，不覆盖或删除任务说明、R 编号、Goal、验收标准、证据、人工 Checklist 或上下文。
+- 不改变 PR 标题、标签、Review 结论或合并状态。
+- 摘要只是变更说明，不是代码审查，不自动解决、关闭或隐藏 Review Threads。
+- 如果原生功能实际覆盖原描述，立即停止继续使用并恢复原文；不得把部分损坏当成功。
+
+## 5. 全局代码审查规范
+
+全局审查指令要求：
+
+- 只依据实际 PR Diff 和可访问证据，不审查未修改历史代码；
+- 优先 Critical、High 和有真实影响的 Medium，不产生命名、格式或个人风格噪声；
+- 重点检查正确性、安全、数据兼容、并发、资源释放、错误处理、构建和部署可靠性；
+- 中文文件名/目录名必须同步修复实际引用，并保护构建系统、工具链、协议、API、标准路径和第三方兼容性；
+- 避免根目录堆积临时文件；
+- 仅在可准确安全修复时提供 suggestion，并优先使用原生行内 Review Threads；
+- 不重复审查同一 HEAD/配置，不自动合并、不关闭 Review Threads、不绕过 Required Checks。
+
+平台细节不复制进全局文本，由各仓 `AGENTS.md`、FACTS 和任务书提供。当前唯一实际仓库级差异是 Wiki 的 `automatedReviewActive=true`；Android、Web、Workspace、frame-observer 继承全局 OFF。
+
+## 6. 触发与费用
+
+- 摘要由 Kody 原生审查流程生成，不额外触发 Heavy 审查。
+- 不为了验证摘要而重复请求同一 PR HEAD 的付费审查。
+- 不在评论变化、标签变化或无关提交上重复触发。
+- Kody 原生配置没有单独暴露“只生成 Summary”的命令；如果 Summary 与代码审查共用一次模型调用，按该次审查的真实用量计费。
+- 需要核对费用时使用 `kodus usage tokens --by pr/review/model --json`，不得凭推测填写金额。
+
+## 7. 验证记录
+
+初始核验：
+
+- 五个仓库的 `summary.generatePRSummary` 生效值为 `true`；
+- `behaviourForExistingDescription=concatenate` 来源为 `global`；
+- `behaviourForNewCommits=none` 为原生默认生效值；
+- 自定义简体中文指令来源为 `global`。
+
+实跑验证选择本来就需要审查的低风险 PR，不创建仅为摘要的额外 PR：
+
+- Android PR #257：生成前后证据保存在 `测试与验收/R125/Kody-PR-Summary-20261122/`；
+- 原描述是当前摘要的精确前缀，`ORIGINAL_BODY_PREFIX=PASS`；
+- `kody-pr-summary:start/end` 各 1 个，30 秒复核未重复生成；
+- 标题、标签和 Milestone 均未改变；
+- 摘要包含主要变更、影响模块、双端影响、风险、真实测试与未解决问题；
+- Kody 用量按任务分开统计：本 PR `prSummary` 为 23,592 tokens；按该次 DeepSeek Flash 同模型单价折算约 `$0.00893038`，不是代码审查 PASS 或独立官方账单行；
+- 本次实际运行在全局指令从六项更新为五项前开始，因此正文包含六节；后续审查使用新的五节全局指令。
+- 若摘要尚未生成或功能未兑现，状态如实记 `NOT RUN / BLOCKED`，不虚构。
+
+## 8. 变更与回滚
+
+修改全局配置使用：
+
+```bash
+kodus config remote set global summary.generatePRSummary true --json
+kodus config remote set global summary.behaviourForExistingDescription concatenate --json
+kodus config remote set global summary.behaviourForNewCommits none --json
+kodus config remote set global summary.customInstructions "<指令>" --json
+```
+
+需要关闭时设置：
+
+```bash
+kodus config remote set global summary.generatePRSummary false --json
+```
+
+具体命令和允许值以当前 `kodus config remote keys --json` 为准；不自行开发替代摘要系统。
