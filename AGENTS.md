@@ -45,6 +45,8 @@
 ## 3. 项目技术边界
 
 - 该仓只维护跨项目规范、任务交接、事实索引及工作树映射；Android/Web 各自独立仓库，Pages 是部署副本，frame-observer 是设备观测工具，不改成 Submodule。
+- **本机工具链**：遵循 [工具链统一规范](项目管理/工具链统一规范.md)；共享 CLI/SDK 优先使用 APT 或受管 `/opt`，项目锁定的 Gradle Wrapper、Node 版本和 AVD 用户状态保留，不在每个工作树复制整套工具链。
+- **Git 工作树生命周期**：遵循 [Git 工作树生命周期规范](项目管理/Git工作树生命周期规范.md)；新工作树登记任务与 Owner，任务结束先保全后清理，优先复用，不新增复杂定时审计器。
 - **本机五仓直属布局（用户 2026-11-22 明确要求，长期强制）**：本总管理仓库的本地主目录为 `/home/oreki/AD-Oreki-Edition/`（GitHub 仓库 `OrekiDawson/AD-Oreki-Edition-Workspace`），另五个现行项目仓库必须作为它的**直属一级中文目录**独立检出，固定映射为 `安卓端/` → `OrekiDawson/AD-Oreki-Edition-Android`、`网页端/` → `OrekiDawson/AD-Oreki-Edition-Web`、`中文维基/` → `OrekiDawson/AD-Oreki-Wiki`、`网站部署/` → `OrekiDawson/OrekiDawson.github.io`、`屏幕观测/` → `OrekiDawson/frame-observer`；不得放在总项目目录外、额外套 `repos/`/`projects/` 等二级包装、在根目录铺散多个副本，也不得将五仓转成 Submodule 或把其源码提交到总仓 Git。已有独立 Git worktree 继续留在根 `工作树/` 内，不冒充主项目仓。移动或补齐目录前必须在本机核实真实路径、仓库远端、工作树登记、未提交内容、占用进程和绝对路径引用；现有位置正确则不重复搬迁，迁移后逐仓运行 `git -C <目录> rev-parse --show-toplevel`、`git -C <目录> remote -v`、`git -C <目录> worktree list` 并验证必要构建、引用及部署路径。涉及工作树指针时先检查并使用适用的 `git worktree repair`，**不得**盲用 `reset --hard`、`clean` 或 `git worktree prune`。远端 Workspace 文档更新不代表本机各仓已实际移动或验证；本机不具备执行权限时明确交给本机 Lead 完成并附证据。
 - **仓库范围**：Android/Web 游戏开发优先；Wiki 双专区、跨仓规则与配额隔离、Pages 发布和本轮明确授权的工具任务按各自范围开展。工作区仅管理规范、事实、交接和工作树映射，各源码仓独立，Pages 保持部署副本，不自动扩展到其他仓库。
 - **核心目标**：Android/Web 可见行为一致，游戏真实、合法、可玩，真实新档 ≤180 分钟通关并保留手动趣味；减少无意义等待和切页。不得伪造资源、购买、进度、成就、解锁、存档、挑战/终局结算、测试或发布证据。
