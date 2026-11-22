@@ -1,7 +1,7 @@
 # Kody PR Summary 使用规范
 
-日期：2026-11-22
-状态：全局已启用；实跑效果验证以最新 PR 证据为准。
+日期：2026-11-23
+状态：全局已启用；五个已接入仓库生效，实跑验证见第 7 节。
 
 ## 1. 适用范围
 
@@ -13,7 +13,7 @@
 - `OrekiDawson/AD-Oreki-Edition-Workspace`
 - `OrekiDawson/frame-observer`
 
-配置使用团队 `global` 层，五个仓库当前均没有 PR Summary 的仓库级覆盖。各仓不再分别维护重复配置。`OrekiDawson/OrekiDawson.github.io` 暂不加入自动审查；“Review every repository” 保持关闭，不自动纳入未来新仓库。
+配置优先使用团队 `global` 层，各仓不再分别维护重复配置。`OrekiDawson/OrekiDawson.github.io` 暂不加入自动审查；“Review every repository” 保持关闭，不自动纳入未来新仓库。
 
 ## 2. 当前配置
 
@@ -21,6 +21,11 @@ Kodus 官方 CLI 0.4.22 暴露的原生配置：
 
 | 配置 | 值 | 说明 |
 |---|---|---|
+| `automatedReviewActive` | `true` | 五个已接入仓库启用全局审查；未来仓仍需单独接入 |
+| `reviewCadence.type` | `auto_pause` | 全局低重复节奏；Wiki 保留 `automatic` 仓库例外 |
+| `reviewCadence.timeWindow` | `15` | `auto_pause` 的推送统计窗口（分钟） |
+| `reviewCadence.pushesToTrigger` | `3` | 窗口内达到 3 次推送时暂停自动审查 |
+| `runOnDraft` | `false` | Draft 不自动审查 |
 | `summary.generatePRSummary` | `true` | 生效值为开启 |
 | `summary.behaviourForExistingDescription` | `concatenate` | 保留原有 PR 描述，摘要追加 |
 | `summary.behaviourForNewCommits` | `none` | 新提交不反复改写摘要 |
@@ -30,6 +35,8 @@ Kodus 官方 CLI 0.4.22 暴露的原生配置：
 | 模型 | 未启用 Heavy | 继续遵守现有 Balanced、预算、余额和并发限制 |
 
 官方原生只提供 `none / replace / concatenate` 的新提交策略，不提供“只在有效 Diff 变化时更新、忽略评论或重复触发”的精细去重。因此当前选择 `none`，优先避免每次推送重复消耗 Token；代价是同一 PR 后续有效提交不会自动刷新摘要。
+
+Kodus 对“显式值等于系统默认值”的项可能在回读时归一显示为 `default` 层级；判断是否生效应同时核对 `set` 回执、五个仓库的最终有效值和实际 PR Summary。
 
 ## 3. 摘要内容
 
@@ -62,7 +69,7 @@ Kodus 官方 CLI 0.4.22 暴露的原生配置：
 - 仅在可准确安全修复时提供 suggestion，并优先使用原生行内 Review Threads；
 - 不重复审查同一 HEAD/配置，不自动合并、不关闭 Review Threads、不绕过 Required Checks。
 
-平台细节不复制进全局文本，由各仓 `AGENTS.md`、FACTS 和任务书提供。当前唯一实际仓库级差异是 Wiki 的 `automatedReviewActive=true`；Android、Web、Workspace、frame-observer 继承全局 OFF。
+平台细节不复制进全局文本，由各仓 `AGENTS.md`、FACTS 和任务书提供。当前唯一实际仓库级差异是 Wiki 的 `automatedReviewActive=true` 与 `reviewCadence.type=automatic`；Android、Web、Workspace、frame-observer 有效继承全局审查开启与 `auto_pause`。
 
 ## 6. 触发与费用
 
@@ -92,18 +99,33 @@ Kodus 官方 CLI 0.4.22 暴露的原生配置：
 - 本次实际运行在全局指令从六项更新为五项前开始，因此正文包含六节；后续审查使用新的五节全局指令。
 - 若摘要尚未生成或功能未兑现，状态如实记 `NOT RUN / BLOCKED`，不虚构。
 
+2026-11-23 复核：
+
+- 已通过 Kodus CLI 重新写入并回读五个仓库的自动审查、Draft 关闭、摘要开启、`concatenate`、新提交 `none` 与 `medium` 过滤；全局层 `reviewCadence.type` 写入 `auto_pause`，Wiki 仓库级回读仍为 `automatic`；
+- Android PR #257 再次核对：原 `## 单一目标` 1 个，摘要 start/end 标记各 1 个；
+- 当日 `prSummary` 独立用量为 135,496 tokens；Kodus 未给该任务区域单列美元金额，账单总额仍以 Token Usage 总表为准。
+
 ## 8. 变更与回滚
 
 修改全局配置使用：
 
 ```bash
+kodus config remote set global automatedReviewActive true --json
+kodus config remote set global reviewCadence.type auto_pause --json
 kodus config remote set global summary.generatePRSummary true --json
 kodus config remote set global summary.behaviourForExistingDescription concatenate --json
 kodus config remote set global summary.behaviourForNewCommits none --json
 kodus config remote set global summary.customInstructions "<指令>" --json
 ```
 
-需要关闭时设置：
+需要停止自动审查时设置：
+
+```bash
+kodus config remote set global automatedReviewActive false --json
+kodus config remote set global reviewCadence.type manual --json
+```
+
+需要只关闭摘要时设置：
 
 ```bash
 kodus config remote set global summary.generatePRSummary false --json
