@@ -10,9 +10,24 @@
 
 **项目总根目录：`/home/oreki/AD-Oreki-Edition/`**
 
-本消息是用户明确授权的**全新开发轮次**，R124 保留历史成果及证据，不重新计为 R125 成果。
+本文件存档了用户已经授权并启动的 **R125**。R124 保留历史成果及证据，不重新计为 R125 成果。本次是续做规则更新，绝非新轮次。
 
-立即开始 R125。不得再创建新的 `/goal`、擅自变更轮次编号或重置本轮计时。
+继续现有 R125。不得再创建新的 `/goal`、擅自变更轮次编号或重置本轮计时。
+
+
+## R125 更新版执行索引（2026-11-22 用户追加授权）
+
+**这是已启动的 R125 的完整续做任务书，不是新一轮 Goal。** 文件开头历史 §/goal§ 原文保留，不得作为新的指令再次送入 Twinny/Codex。用户最新指定**将来的新轮**首句格式为：§/goal 基于原版https://github.com/IvarK/AntimatterDimensionsSourceCode和/home/oreki/Antimatter+Dimensions_3.21.0_APKPure.xapk制作反物质维度MOD。§；这里只记录规范，**R125 不重发**。沿用同一轮次、计时、有效任务编号与 Owner，不另派生 R 编号。最新用户授权与已生效的 §AGENTS.md§ 优先于旧版静态任务清单；新内容覆盖下方旧状态表述，不抹除已发生的历史。
+
+**本轮已取得的阶段性成果，禁止重新当作待办：** 据 [R125 故障恢复及中文迁移报告](../../reports/R125/R125-故障恢复与全仓集中迁移报告.md)，Git 工作现场已做受控快照与 Git bundle，37 个历史任务文件已按相同 Blob 迁入 §任务/§，五个正式源码/网站/观测仓已完成中文集中迁移，所有既有工作树经过修复和核对，AVD systemd 自动重启被禁用，Web 连续性修复和 Android 工程路径修复已有定向测试证据。上述仅是报告当时的事实，关键动作前复读最新主线/工作树状态。用户已在 R125 期间主动删除 §GitHub连接器/§，**不得自行恢复为第六个正式子仓**。早期文件里把迁移、37 文件恢复等写成未来任务的语句，现解释为“保留现状与必要回归检查”，不要求重复搬迁。
+
+**仍需实质处理：** R125 报告仍将 Web 真新档记为 §PACING FAIL / PROGRESSION BLOCKED§：第一次 Infinity 10.7s、Break 40.7s、Eternity 752.8s；首次可永恒约 482.8s，合法驻留 180s 外仍有约 101s 的调度等待。修复后必须跑**新档**验证。完整五阶段、真实 180 分钟通关、Reality/Pelle/Credits 仍为 §NOT RUN§，不能用旧 PASS 宣称发布合格；Android AVD/真机相关关键运行也需重新验证。
+
+**新增两大必做任务：**
+1. **高强度安全清理：** 本机工作树约 137GB（Android 119GB、Web 12GB、experiments 约 5GB），共约 212 个登记工作树和 341 个本地分支；七个 GitHub 历史仓合计约 390 个远端分支。用户将目标提高为**争取实际净回收 100～120GB**，不准为了凑数字删除独有成果。即使未达 100GB，只要已无安全可回收对象就合理收口。
+2. **系统级工具链去重：** 盘点全机所有 JDK/Android SDK/Gradle/AGP/Kotlin/D8/R8/Node/Playwright/Python/.NET/Git/Rust/JADX 等重复安装，合适的 CLI 优先由受管 APT/官方包或 §/opt§ 共享；需要版本隔离的依赖保留 Gradle Wrapper、项目锁、SDK 单一共享实例和用户数据。**安装和删除必须由本机 Lead 真实执行**，不能把提交本文件当成完成。
+
+**调度优先级：** 用户暂停、余额与数据完整性/OOM/NVMe 安全硬限制 > **首先用安全可控的 AVD/Playwright 主动查真实 Bug** > 游戏 P0/P1、五阶段 PACING、真实终局/存档 > 合格交付与可收口 PR > 本轮用户明确授权的大规模磁盘清理/工具链去重 > 非阻断规则/文档优化。允许互不争资源的清理与游戏修复并行，不准让管理工作长期吞噬开发主线。
 
 ## 一、核心目标
 
@@ -403,7 +418,6 @@ journalctl -k -b --no-pager |
 ├── 中文维基/
 ├── 网站部署/
 ├── 屏幕观测/
-├── GitHub连接器/
 │
 ├── 工作树/
 ├── 项目管理/
@@ -421,9 +435,8 @@ journalctl -k -b --no-pager |
 | `中文维基/` | `OrekiDawson/AD-Oreki-Wiki` |
 | `网站部署/` | `OrekiDawson/OrekiDawson.github.io` |
 | `屏幕观测/` | `OrekiDawson/frame-observer` |
-| `GitHub连接器/` | `OrekiDawson/dsh-github-connector`，须核实本机归属 |
 
-如发现其他明确属于 AD 项目、仍在使用的独立仓库，也应纳入同一规则并登记。
+R125 报告确认用户已主动删除 GitHub 连接器的本地主检出，当前正式范围只有五个子仓；不得擅自恢复。其他仓库仅在用户新的明确授权和真实归属核实后才可纳入。
 
 不因扫描到其他 Git 仓库就擅自迁移不相关的个人项目。
 
@@ -669,7 +682,7 @@ Wiki 构建与正式上线状态必须分开记录。
 
 ### 工具仓
 
-包括 `frame-observer` 和已确认参与当前项目的 GitHub 连接器。
+包括 `frame-observer`；GitHub 连接器远端仍可保留历史，但本地主检出已由用户主动删除，不得擅自重建。
 
 保持现有功能及独立 CI。
 
@@ -965,8 +978,90 @@ Android 发布需要四渠道同一 APK 和 SHA-256：
 
 **R125 是实际执行任务，不是规则整理任务。**
 
-**首个动作：保全当前 Git 现场，确认本机故障后的工作树安全；随后立即推进仓库集中迁移及中文重命名，同时让无资源冲突的 Android/Web 游戏修复恢复运行。**
+**本版首要动作：核对已完成迁移/历史文件恢复没有回归，确保内存与 NVMe 安全，优先使用 AVD/Playwright 推进游戏 P0/P1；并行安全批量撤收冗余工作树、统一系统级工具链。不要重复搬迁五仓。**
 
 不要等待额外确认，不要重复创建 `/goal`，不要把调查报告当作最终成果。
 
 立即执行 R125。
+---
+
+## 十四、R125 大规模 Git 工作树与分支清理（当前明确执行授权）
+
+**目标：实际净回收尽可能多的 100～120GB SSD 空间。** 这不是可破坏数据的硬 KPI，优先保护现有任务、Git 历史、未提交内容和唯一证据。用户此前统计的本地六仓（总仓+五个子仓）共 341 个本地分支、212 个登记 worktree，`工作树/` 占用约 137GB，其中安卓端 119GB、网页端 12GB、`experiments/` 约 5GB；远端七仓统计 390 个分支，**均须在执行时重新测量**。GitHub 连接器仅算远端历史对象，**不恢复已由用户删除的本机检出**。
+
+**必须立即批量实际执行，不停留在清单：**
+1. 逐仓核验 `git worktree list --porcelain`、`git branch -vv`、实际路径和 `origin`；对每个工作树记录大小、HEAD、当前分支、`git status --porcelain`、未跟踪内容、活跃 Agent Owner/进程、开放 PR、独有提交和唯一构建/测试证据。
+2. 分类 `KEEP / REMOVE / BLOCKED`；主检出、R125 活跃任务、开放 PR 所需工作树、未保全改动、无法确认 Owner/数据、唯一测试存档/签名/构建证据一律保留。独有提交可以**单独保留可靠分支/完整引用而移除整棵工作树**，但先证实数据可恢复。
+3. 安全候选按空间收益优先核实：`android/r115-p0-gate` 约 6GB、`r122-c9-break-settlement` 3.8GB、`r124-dilation-auto` 3.5GB、`r121-01` 3.3GB、`r109-build` 2.2GB 等。**旧名称和大体积不能直接证明允许删除。** 查清每个目录是否存在独有未提交代码和被 Agent 占用。
+4. 已验证干净且可移除时调用所属主仓的 `git worktree remove <绝对路径>`（**不加 `--force`**）；每批检查其他工作树的 HEAD/status 和磁盘 `du`、`df`，记录实际释放空间，然后继续下一批。
+5. 对剩余工作树仅删除真正可重建且无人占用的 `build/`、`node_modules/`、`dist/`、D8/R8 临时产物，保留必要的历史运行证据、共享依赖缓存和软/硬链接目标。
+6. 最后再按实际合并/替代状态清理本地和远端过期分支。优先 `git branch -d`；squash/rebase merge 要核验补丁与 `main`，不能因祖先关系不明而 `-D`。远端分支保护默认分支、开放 PR、活跃 Agent、独有提交和部署引用；删除远端引用基本**不产生本地 SSD 节省**。
+7. 建立极简 `CREATE → USE → VERIFY → HANDOFF → CLEANUP` 生命周期：每个新工作树登记任务/Owner，完成后及时评估删除，不造新的审计守护进程。尽量把留存工作树收缩至活跃必需量，不把 Android 5～10、Web 3～6、总仓/Wiki 2～4 的建议规模当硬限。
+
+**严格禁止：** `git reset --hard`、`git clean -fdx`、`git worktree prune`、`git worktree remove --force`、`git branch -D`、`git push --force`、`rm -rf 工作树/` 和 `git gc --prune=now`。除非逐项核实，不以任何删除脚本取代必要的数据保护。若 NVMe I/O 新报错先停高负载写入、保全证据。本轮只有在 Owner、云端共享写入窗口、预算均允许时才改 GitHub 远端分支。
+
+逐批报告“原目录/HEAD、删除理由、清理前后工作树数量、`du` 占用、`df -h` 可用空间的实际变化、保留与阻断原因”。不准把目录表观缩减直接冒充磁盘净回收。只要有可安全清理的对象就持续处理，清无可清时真实收口。
+
+## 十五、R125 系统级工具链统一与重复安装清理
+
+详细操作要求已保存于 [R125 工具链统一专项](../../tasks/R125-系统级工具链统一与重复安装清理.md)，本节与其合并作为**本轮必须实际执行的授权**；补充指令不可冲突于安全、权限和游戏验收门禁。
+
+1. 先盘点 Kubuntu APT/用户目录/全部项目 worktree 中重复的 JDK、Android SDK/ADB/platform-tools/build-tools、AGP、Gradle、Kotlin、D8/R8、Node/npm/pnpm、Python、.NET、Git、GitHub CLI、Rust、rg、REA/JADX、Playwright 浏览器。记录所有位置、版本、`type -a`/`readlink -f`、`dpkg -S`、包管理器归属、磁盘大小、锁定版本和真实使用者。
+2. **适合系统级共享的工具**优先采用 Kubuntu 官方 APT、可信官方包或受管 `/opt` 安装。系统级不是强行将全部内容搬入 `/usr/bin`。如 `~/Android/Sdk` 已是唯一可共享的 SDK，允许保留，不因 `/opt` 名称而重复复制 12GB。
+3. **必须保留项目锁定项**：`gradlew`/Gradle Wrapper、AGP/Kotlin/D8/R8 兼容依赖、`package-lock`/`pnpm-lock`/`packageManager`、项目 venv、.NET `global.json`、Playwright 包与兼容浏览器版本。共享 `GRADLE_USER_HOME`、pnpm store 和受管浏览器缓存；不全局替换固定版 Wrapper，不直接删除实际需要的 NDK/build-tools。
+4. Python 遵守 PEP 668，系统 Python 由 APT 维护，CLI 可用 pipx 等受管方案；不做 `sudo pip install` 或 `--break-system-packages`。JDK 21 或实际需要的 JDK 应验证 ABI/AGP 兼容，不盲改 `/usr/bin/java`；Node 多项目版本需求时优先安全管理多版本而非强推单一最新版本。
+5. 执行 `INVENTORY → DEPENDENCY CHECK → SNAPSHOT → INSTALL → SWITCH → VERIFY → REMOVE DUPLICATE → MEASURE`。APT 安装前检查可信来源、包版本、依赖模拟和签名。对 `JAVA_HOME`、`ANDROID_HOME`、`ANDROID_SDK_ROOT`、PATH、`~/.zshrc`、非交互 shell、systemd --user、Gradle、Playwright 和项目脚本逐个核对真正生效，先最小验证再删除原路径。
+6. 最小验证使用真实 `java/javac`、`adb`、`sdkmanager`（若可用）、`node/npm/pnpm`、`python` 版本及实际的 Android Kotlin/AGP/D8 构建入口与 Web/Wiki 定向测试；**版本号正确 ≠ 真实功能 PASS**。保持 Android Kotlin-only 与签名/安装兼容，不为节省空间做额外重型 Release。
+7. 保护 Android AVD 用户镜像/状态、真实存档、Edge 配置、现存签名、唯一构建文件和历史反编译结果。JADX 使用 `jadx --deobf -d out_folder input.apk`，同一官方基线完整导出一次即可，后续按需增量复用，基线变更或真实证据不足再全量处理。
+8. 只通过包管理器卸载其拥有的文件；`apt -s autoremove` 不确定时不执行。确认旧副本零引用后再清理，记录版本、原/新目录、受控回滚办法、`du`/`df` 实际收益。系统级写入仅在当前明确授权下用于必要软件，不进行无关全盘升级或其他系统改造。
+
+**系统安全硬门禁：** 曾有三次 OOM 和 NVMe FLUSH timeout，AVD 服务保持 `inactive / disabled / Restart=no`，不同时运行大量 Gradle/AVD/Playwright/Edge 标签。事故 Core Dump 与受控快照仍有取证价值，不因清理空间盲删。
+
+## 十六、用户新增的完整开发与行为约束（R125 常驻执行条件）
+
+**职责、模型与目标。** ChatGPT 决策、唯一分配编号及 Prompt；Agent 负责源代码、GitHub/CI/CD、Pages 和四渠道交付。始终优先实际玩家体验、双端可见行为等价、真实 180 分钟最佳体验、合法挑战/结算、减少空等与切页，保留手动趣味。全程简体中文（回复、人工注释、分析摘要、文档），文本 LF。规则和实时项目状态在启动或恢复时从现行 `AGENTS.md`、`FACTS.md`、`任务/`、`reports/` 与最新源码/GitHub 查证，不能依赖旧聊天上下文。下次**用户主动开启新轮**才按用户最新指定的无空格完整 `/goal` 前缀提交；R125 中途不得再发 `/goal`。
+
+**P0/P1 调试与定位。** 第一次实质游戏动作应在满足 OOM/AVD 独占条件后使用真实 APK + AVD/必要真机及 Playwright/Chromium 手机视口复现 Bug。P0：崩溃、无法启动、阶段提前解锁、存档损坏、核心失效；P1：180 分钟瓶颈、自动化失效、GUI 延迟、双端差异；P2：体验、工具迁移、非阻断债。Android 结合 logcat、DEX/ABI、Gradle、截图；Web 结合 console、DOM、Playwright、存档、浏览器行为；区分症状、根因、修复与定向回归，不得 GUI 遮挡或隐藏错误。原版阶段、GUI 或结算行为变更，按改动范围核对官方原版。
+
+**Android 3.21.0 与工程。** Web 仍采用独立冻结上游，版本可异但 MOD 行为一致。Android 新增/修改业务一律 Kotlin，不新增 Java/Smali 业务、空壳或伪迁移；`67 语义化命名，混淆名称仅在必要 ABI 适配。渐进迁入标准 AGP，启用 R8，并以包名、资源、DEX、ABI、签名、安装及运行验证替换 apktool 旧环节；保持 `Kotlin → D8 → DEX → APK` 可验证，未达稳定前不损坏现有链。JDK/SDK/Gradle 离线优先，依赖真实缺失再联网；JADX 基线复用，Python 继续承担合理的编排/处理/测试职责，不额外无效依赖。
+
+**手机远程 Agent。** 优先 `Codex CLI + DeepSeek + Twinny`；先独立实测 Steer、工具调用、Owner/会话隔离及恢复，再迁主力。保留 Codex CLI 与 OpenAI/DeepSeek 独立配置，不破坏现有任务。不得把纯 larksuite/cli 当作已具备 Twinny Goal/会话桥接能力而擅自替换。
+
+**五阶段体验。**
+| 真实墙钟时间 | 玩家体验 |
+| --- | --- |
+| 0～30 分钟 | 快速成长，建立玩法理解 |
+| 30～75 分钟 | 无限与永恒体系逐步展开 |
+| 75～130 分钟 | 现实系统与主要天神内容 |
+| 130～165 分钟 | 后期挑战、Pelle 终局 |
+| 165～180 分钟 | 最终突破、原版真实结算与收尾 |
+
+不得按时钟强行发资源、解锁、改存档或写挑战完成位；所有挑战通过原版真实结算入口完成。既有阶段审查容差不是运行时解锁机制。自动购买器由调度器**独占管理**，开关关闭立即停止，间隔 1～60 秒、默认 10 秒，购买与调度同 tick；手动选择下一 tick 恢复调度器权威配置，不抢手动、不跨阶段、不伪造购买记录。Android/Web 均按现行授权移除商店和商店加成，保持原版存档双向兼容。
+
+**GUI/教程。** UI 对资源、阶段、自动化、配置实时响应（Android 省电模式按原既定例外）。Android 原创页深色、教程按钮 `#0078D7`、顶栏“当前页面”、默认科学记数法；Web 关闭新闻，优先 Android Chrome 默认手机视口，不做无关桌面专项验收。双端教程完整简体中文、玩家视角、忠实保留原版信息，MOD 独有内容仅附录 F；不为玩法强迫无意义切页。
+
+**测试真实性。** 修改范围内做最小必要验证，重要判断覆盖正反极性、边界及失败路径；挑战、存档、自动化、阶段门禁、大型工程迁移扩大对应验证，不进行无关全量。双端各维护 `savestates/`，样本写明版本/来源/用途/预期，不含敏感数据。`静态 PASS ≠ 构建 PASS ≠ 真正功能 PASS ≠ 可发布`。测试需调用真实生产行为，不写只复制常量的假测试。统一 `PASS / FAIL / BLOCKED / NOT RUN`，无运行证据时必须 `NOT RUN`。
+
+**Kody、配额与 PR。** 优先核实项目现行 Oreki-Audit[Bot] 或有效配额脚本的**真实存在、权限与当前状态**，不能仅凭历史名字就认为已部署或擅自重新激活已退役 Bot。按有效机制判断 Kody Balanced 请求和用量；不使用 Heavy。Android/Web 自然日共享有效主动审查上限 100 次（80 次预警），Wiki 独立统计，全项目同时最多 3 个合法在途付费审查。Kody skipped 不等于 PASS；同 HEAD/配置不重复收费。Review Threads、Required Checks、正式 Ruleset 及定向真实验证均按有效规则收口，不能 CI 绿就硬合。不同任务 PR 单目标、中文 Commit，已授权合格成果应 Push；高风险走 PR，保护其他 Agent 分支，不强推。Wiki 注重准确内容/中文条目，不堆 Changelog。
+
+**费用与运行窗口。** 周期预算达 80% 预警，100% 停止新增收费；DeepSeek 可用余额 < ¥10 全员暂停并释放 Subagent；未知余额/Provider/授权不得假定可付费。不重建 Key、不擅自充值。按现行规则处理本地 UTC+8 峰谷及云端 Issue/PR 07:00–08:50、12:00–13:50、18:00–19:50 Owner 交接，期间对共享写目标默认只读，除非完成明确无冲突交接。不要新增后台巡检/自动化来绕过峰谷限制。
+
+**Lead 多 Agent。** 文件派发/文件汇报、独立 worktree 和 Owner；AVD、签名、最终 Release 与部署独占。Lead 接收到 Subagent 完成、失败或取消后即时核实 Commit/PR/测试、更新任务并动态重派有价值的独立任务。等待 AVD 长跑时继续推进不依赖设备的 Android/Web 修复；Android Engineering 已完成 #243 后可承接无冲突 AGP/R8/Kotlin/ABI；Web Game 继续 PACING/自动永恒/EC；Rule Governance 遇 WAITING 可记录并释放，不重复刷审查。Lead 保留跨端决策、高风险合并与正式发布；无安全任务正常释放，不造占位、不无限空唤醒。Agent 处理真实 Subagent 消息后不得静默结束，**每次正常可见回合必须给出有实质信息的中文正文**，列各 Agent 成果、阻断、下一任务与 Lead 独占资源。Subagent 完成、Lead 回合结束、Goal 完成不得混同。
+
+**稳定版发布与实证。** 每两小时至少一次合格稳定版为硬性节奏目标，但门禁不合格就明确超期 `BLOCKED`，绝不能冒充稳定。用户已授权 Agent 自行组织正常发行节奏；Android 仅合格后同一 APK 和 SHA-256 发布 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP，复用单次构建产物、本地 `cp + sha256sum`、远端最小必要回读，保留旧稳定签名和回滚。Web 验收后由 Agent 负责 `oreki.net` Pages 部署并核验线上 SHA、资源与关键行为。无合格新候选不准误发旧包。每轮无论成败均在合法 Owner/CI 门禁下提交真实成果与证据，完成当前 R125 后安全收口，不自启 R126。
+
+## 十七、更新版任务队列、验证与交付
+
+**已完成且仅需防回归：** Workspace 现场恢复、37 文件 Blob 验证/中文归档、五正式子仓中文集中迁移、worktree 链接修复、AVD 自动重启关闭、部分 Android 路径/单测和 Web 连续性测试。不得重复移动五仓或强制恢复连接器。
+
+**继续实质执行的队列：**
+- **游戏 P0/P1**：Web 首次 Eternity 排队与 PACING FAIL 新档复测、Android 错误解锁/Reality 后死锁/自动化与存档/挑战、双端同阶段对照，按需 AVD/Playwright 单实例验证；
+- **磁盘空间**：全部历史 worktrees 完整盘点后按可安全删除批量回收，争取 `100～120GB`，验证其他分支/证据仍完整；远端废弃分支合规治理；
+- **工具链**：使用本机系统包和共享 SDK 真正统一安装，修复 PATH/ABI/构建引用，验证后删除重复版本；
+- **AGP/R8**：在不破坏 3.21 稳定 APK/签名/存档条件下推进渐进官方工程迁移；
+- **CI/PR/发布**：处理已授权 Issues 和 PR，符合审查、CI、运行门禁才合并或稳定发布；
+- **故障防复发**：持续限制 AVD/Gradle/浏览器资源并观察 OOM、NVMe 真实错误。
+
+**按批次反馈**：每个 Agent 的 Owner、确切文件/提交、测试 `PASS/FAIL/BLOCKED/NOT RUN`、未解决问题、下一个任务与受限资源；清理报告加真实空间净回收、删除前后工作树数量和仍保留理由。原始证据、签名、重要存档、唯一 APK、备份不被清理任务误删。完整通关必须真实 Credits/五阶段/新候选墙钟证据；没跑就是 `NOT RUN`。源码 Push ≠ 稳定版；文档上 GitHub ≠ 本机实际安装、清理和游戏修复。
+
+**立即继续现有 R125，优先真实游戏 Bug 和安全清理、系统级工具去重，边执行边验证边交付；不要再发送新的 `/goal`。**
