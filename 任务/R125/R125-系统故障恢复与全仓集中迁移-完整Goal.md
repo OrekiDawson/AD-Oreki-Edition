@@ -912,7 +912,7 @@ Android/Web 按实际修改进行最小必要验证。
 
 ### 5. 发布纪律
 
-延续既有每两小时至少发布一次合格稳定版的目标，但稳定版必须满足全部适用门禁。
+按最新长期规则，目标改为每四小时至少一次合规新版本交付，Stable Release 或 Pre-release 均计入同一份额；核实峰时可跳过且不补发，正式稳定版仍必须通过全部适用门禁。
 
 条件不满足时不得为了赶节奏冒充稳定版。
 
@@ -1048,7 +1048,7 @@ Android 发布需要四渠道同一 APK 和 SHA-256：
 
 **Lead 多 Agent。** 文件派发/文件汇报、独立 worktree 和 Owner；AVD、签名、最终 Release 与部署独占。Lead 接收到 Subagent 完成、失败或取消后即时核实 Commit/PR/测试、更新任务并动态重派有价值的独立任务。等待 AVD 长跑时继续推进不依赖设备的 Android/Web 修复；Android Engineering 已完成 #243 后可承接无冲突 AGP/R8/Kotlin/ABI；Web Game 继续 PACING/自动永恒/EC；Rule Governance 遇 WAITING 可记录并释放，不重复刷审查。Lead 保留跨端决策、高风险合并与正式发布；无安全任务正常释放，不造占位、不无限空唤醒。Agent 处理真实 Subagent 消息后不得静默结束，**每次正常可见回合必须给出有实质信息的中文正文**，列各 Agent 成果、阻断、下一任务与 Lead 独占资源。Subagent 完成、Lead 回合结束、Goal 完成不得混同。
 
-**稳定版发布与实证。** 每两小时至少一次合格稳定版为硬性节奏目标，但门禁不合格就明确超期 `BLOCKED`，绝不能冒充稳定。用户已授权 Agent 自行组织正常发行节奏；Android 仅合格后同一 APK 和 SHA-256 发布 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP，复用单次构建产物、本地 `cp + sha256sum`、远端最小必要回读，保留旧稳定签名和回滚。Web 验收后由 Agent 负责 `oreki.net` Pages 部署并核验线上 SHA、资源与关键行为。无合格新候选不准误发旧包。每轮无论成败均在合法 Owner/CI 门禁下提交真实成果与证据，完成当前 R125 后安全收口，不自启 R126。
+**四小时双轨交付与实证。** 用户已将节奏改为合法开发窗口内每四小时争取一份真实新版本，合格稳定版与明确标记的 Pre-release 同等计入；峰时可跳过、不累计欠账或事后强制补发；无安全合规候选时明确 `BLOCKED`，不能冒充稳定版或为了凑数重复上传。用户已授权 Agent 自行组织正常发行节奏；Android 仅合格后同一 APK 和 SHA-256 发布 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP，复用单次构建产物、本地 `cp + sha256sum`、远端最小必要回读，保留旧稳定签名和回滚。Web 验收后由 Agent 负责 `oreki.net` Pages 部署并核验线上 SHA、资源与关键行为。无合格新候选不准误发旧包。每轮无论成败均在合法 Owner/CI 门禁下提交真实成果与证据，完成当前 R125 后安全收口，不自启 R126。
 
 ## 十七、更新版任务队列、验证与交付
 
@@ -1069,9 +1069,11 @@ Android 发布需要四渠道同一 APK 和 SHA-256：
 
 ---
 
+> **2026-11-22 最新节奏覆盖旧条款**：本轮所有仍提到“两小时只算稳定版”的旧描述，统一以 Workspace `AGENTS.md` 最新四小时双轨交付规则为准：Stable Release 与 Pre-release 共同累计真实新版本发布次数；已核实峰时可跳过，不追补缺失时段，未达到各自最低发布门禁不强行凑数。
+
 ## 十八、R125 用户明确授权：立即构建 Android Release APK 并以 Pre-release 四渠道发布（2026-11-22）
 
-**授权说明**：用户要求 Codex **构建一份 Android Release APK，以 GitHub `Pre-release`（预发布测试版）形式提供手机下载测试，同时同步 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP 四个发布渠道**。该用户实测候选**不等于合格稳定版**；本次新增授权仅放宽“必须先完成完整 180 分钟 / 五阶段全绿才可给用户测试包”的要求，**不放宽签名、安全、真实构建、文件一致性、必要启动/存档保护、权限和 CI/CD 平台硬门禁**。它不得被登记成每两小时一次的“合格稳定版”，不得以用户测试 Pre-release 替代 Android/Web 正式 PACING/ENDGAME 验收。
+**授权说明**：用户要求 Codex **构建一份 Android Release APK，以 GitHub `Pre-release`（预发布测试版）形式提供手机下载测试，同时同步 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP 四个发布渠道**。该用户实测候选**不等于合格稳定版**；本次新增授权仅放宽“必须先完成完整 180 分钟 / 五阶段全绿才可给用户测试包”的要求，**不放宽签名、安全、真实构建、文件一致性、必要启动/存档保护、权限和 CI/CD 平台硬门禁**。它可以计入每四小时一次的**统一发布数量**，但绝不能计作合格稳定版或 Android/Web 正式 PACING/ENDGAME 验收 PASS；四渠道同一 APK 只计一份。
 
 **立刻执行，优先级高于普通工具链迁移、历史分支治理、文档管理；** 在不损害未提交任务、独占构建/签名环境和当前 P0/P1 证据的前提下，先获取可供用户安装的真实测试包。Lead 独占候选选择、签名和最终 Release 构建，其他 Agent 继续无资源冲突的独立游戏修复，不为生成测试包强行合并不合格 PR。
 
