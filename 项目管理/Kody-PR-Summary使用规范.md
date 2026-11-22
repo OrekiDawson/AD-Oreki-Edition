@@ -101,7 +101,7 @@ Kodus 对“显式值等于系统默认值”的项可能在回读时归一显�
 
 2026-11-23 复核：
 
-- 已通过 Kodus CLI 重新写入并回读五个仓库的自动审查、`auto_pause`、Draft 关闭、摘要开启、`concatenate`、新提交 `none` 与 `medium` 过滤；
+- 已通过 Kodus CLI 重新写入并回读五个仓库的自动审查、Draft 关闭、摘要开启、`concatenate`、新提交 `none` 与 `medium` 过滤；全局层 `reviewCadence.type` 写入 `auto_pause`，Wiki 仓库级回读仍为 `automatic`；
 - Android PR #257 再次核对：原 `## 单一目标` 1 个，摘要 start/end 标记各 1 个；
 - 当日 `prSummary` 独立用量为 135,496 tokens；Kodus 未给该任务区域单列美元金额，账单总额仍以 Token Usage 总表为准。
 
@@ -118,7 +118,14 @@ kodus config remote set global summary.behaviourForNewCommits none --json
 kodus config remote set global summary.customInstructions "<指令>" --json
 ```
 
-需要关闭摘要时设置：
+需要停止自动审查时设置：
+
+```bash
+kodus config remote set global automatedReviewActive false --json
+kodus config remote set global reviewCadence.type manual --json
+```
+
+需要只关闭摘要时设置：
 
 ```bash
 kodus config remote set global summary.generatePRSummary false --json
