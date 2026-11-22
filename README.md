@@ -1,29 +1,29 @@
 # AD-Oreki-Edition 总项目
 
-《反物质维度》Oreki Edition 的统一工作区，集中管理 Android、Web、真实屏幕观测工具和跨端资料。当前仅在用户最近明确授权的 R121-01 范围内继续；历史开发轮次与测试记录保留供追溯。
+《反物质维度》Oreki Edition 的统一工作区，集中管理 Android、Web、真实屏幕观测工具和跨端资料。当前按用户明确授权执行 R125；历史开发轮次与测试记录保留供追溯，R124 成果不重记为 R125。
 
 本仓库是**根目录总管理仓库**：只维护项目级规则、事实、文档索引、任务/交接索引与跨端共享规范；各源码仓库保持独立，不转 Submodule、不合并历史。
 
-## 项目状态与开发成本（2026-11-20）
+## 项目状态与开发成本（2026-11-22）
 
-**当前状态：`R121-01` 进行中。** 仅在用户最近明确授权的范围内推进 Android/Web 游戏开发、Wiki 维护、Kody 共享配额与 GitHub 生命周期治理；不恢复其他历史任务或定时计划。已有源码、PR、Issues、Release、测试证据和部署记录保持可追溯，历史候选版本未经真实运行验收仍不得称为稳定版。
+**当前状态：`R125` 进行中。** 正在完成严重卡死事故后的 Git 与工作树恢复、全项目仓库集中迁移、中文目录重命名、路径修复及 Android/Web 双端真实开发恢复。已有源码、PR、Issues、Release、测试证据和部署记录保持可追溯，历史候选版本未经真实运行验收仍不得称为稳定版。
 
 - **费用门禁**：恢复开发前须明确批准人民币预算、周期、Provider 和任务范围；预算消耗达到 80% 时预警，达到 100% 时停止新增付费调用；DeepSeek 可用余额低于 ¥10 时维持已有全员暂停规则。禁止通过换 Key、模型或账号规避预算。
 - **Kody / Kodus**：用户已于 2026-11-20 明确恢复 Kody 审查；保留现有 Actions 触发和 Codex 自动审查，所有 Kody 审查仅允许 Balanced，严禁 Heavy。Android/Web 共用 UTC+8 自然日 100 次全局计数池，80 次预警、100 次拒绝新增，不设单仓额度。`Skipped` / `KODY NOT RUN` 仍是审查未完成，不是 PASS，也不得绕过 Required Checks、Review Threads 和发布门禁。
 - **自动化边界**：不新增定时 AI 写作、审批式空 PR 或重复付费调用；不在中间提交后反复触发同一审查，集中修复并用最小必要验证后统一复审。已公开网站与已有仓库保留，订阅、Provider 和平台侧费用门禁需在相应平台独立管理。
 
-**工作区特别说明**：默认只在 Android/Web 两仓开发；其他仓库仅按用户明确要求或必要的交付、安全故障最小改动。本次六仓 README 更新为用户明确指定的例外。
+**工作区特别说明**：独立仓库已集中到本根目录直属一级中文目录；默认只在安卓端/网页端两仓开发，其他仓库仅按用户明确要求或必要的交付、安全故障最小改动。
 
 
 ## 1. 项目组成
 
 | 目录 | 用途 |
 |---|---|
-| `Android/` | Android MOD 源码、Gradle 构建、官方基线与 APK 验证 |
-| `Web/` | Web MOD 源码、浏览器运行入口与 Web 测试 |
-| `Wiki/` | Wiki 源码、内容与文档发布配置 |
-| `site/` | GitHub Pages 部署仓库 |
-| `frame-observer/` | Android 截图、帧统计、控件树和日志观测 |
+| `安卓端/` | Android MOD 源码、Gradle 构建、官方基线与 APK 验证 |
+| `网页端/` | Web MOD 源码、浏览器运行入口与 Web 测试 |
+| `中文维基/` | Wiki 源码、内容与文档发布配置 |
+| `网站部署/` | GitHub Pages 部署仓库 |
+| `屏幕观测/` | Android 截图、帧统计、控件树和日志观测 |
 | `shared/` | 跨端共享规范和资料 |
 | `项目管理/` | 仓库索引、工作树映射、交接记录和目录治理 |
 | `文档资料/` | 设计、研究、环境说明与历史技术资料 |
@@ -37,12 +37,14 @@
 | --- | --- | --- |
 | Android MOD | OrekiDawson/AD-Oreki-Edition-Android | Android 3.21 基线 MOD 源码、Gradle/AGP、签名与 AVD 验收 |
 | Web MOD | OrekiDawson/AD-Oreki-Edition-Web | Web MOD 源码、Node 工具与 Playwright 验收 |
-| frame-observer | OrekiDawson/frame-observer | Android 真实屏幕观测工具 |
+| 中文 Wiki | OrekiDawson/AD-Oreki-Wiki | 中文 Wiki 内容、双专区与 Quartz 构建 |
+| 屏幕观测 | OrekiDawson/frame-observer | Android 真实屏幕观测工具 |
 | GitHub Pages | OrekiDawson/OrekiDawson.github.io | oreki.net 部署仓库（部署副本，非源码入口） |
+| GitHub 连接器 | OrekiDawson/dsh-github-connector | 从 `kaziii/dsh-github-connector` 分叉的独立工具仓库 |
 
 各仓库相互独立、独立 CI/CD 与发布门禁；完整说明见 [项目管理/仓库索引.md](项目管理/仓库索引.md)。
 
-本地 Git 工作树统一位于 `工作树/{android,web,pages}/`，路径映射见 [项目管理/工作树映射.md](项目管理/工作树映射.md)。
+本地 Git 工作树统一位于 `工作树/{android,web,pages,root}/`，路径映射见 [项目管理/工作树映射.md](项目管理/工作树映射.md)。
 
 ## 2. 规则与事实
 
@@ -50,9 +52,10 @@
 - 规则索引：[RULES_INDEX.md](RULES_INDEX.md)
 - 当前事实：[FACTS.md](FACTS.md)
 - 目录治理：[项目管理/目录治理/规则生效与迁移记录-2026-11-21.md](项目管理/目录治理/规则生效与迁移记录-2026-11-21.md)
-- Android：[Android README](Android/README.md)
-- Web：[Web README](Web/README.md)
-- 屏幕观测：[frame-observer README](frame-observer/README.md)
+- Android：[安卓端 README](安卓端/README.md)
+- Web：[网页端 README](网页端/README.md)
+- 中文 Wiki：[中文维基 README](中文维基/README.md)
+- 屏幕观测：[屏幕观测 README](屏幕观测/README.md)
 
 规则、事实和测试证据分别以对应入口为准；本文件不复制专项规则或一次性运行结果。
 
@@ -61,7 +64,7 @@
 ### 3.1 Web
 
 ```bash
-cd Web
+cd 网页端
 node serve.mjs 8080
 ```
 
@@ -70,16 +73,16 @@ node serve.mjs 8080
 ### 3.2 Android
 
 ```bash
-cd Android
+cd 安卓端
 ./gradlew assembleRelease --offline --no-daemon --console=plain
 ```
 
-构建、签名、AVD 验证和发布按 [Android AGENTS.md](Android/AGENTS.md) 执行。构建成功不等于稳定版。
+构建、签名、AVD 验证和发布按 [安卓端 AGENTS.md](安卓端/AGENTS.md) 执行。构建成功不等于稳定版。
 
-### 3.3 frame-observer
+### 3.3 屏幕观测
 
 ```bash
-cd frame-observer
+cd 屏幕观测
 ./gradlew assembleDebug --offline --no-daemon --console=plain
 ```
 
@@ -92,9 +95,9 @@ cd frame-observer
 ## 5. 进一步阅读
 
 - 中文导航：[项目导航.md](项目导航.md)
-- Android 规则：[Android/AGENTS.md](Android/AGENTS.md)
-- Web 规则：[Web/AGENTS.md](Web/AGENTS.md)
-- 共享玩法标准：[Android](Android/docs/SHARED_GAMEPLAY_STANDARD.md) · [Web](Web/docs/SHARED_GAMEPLAY_STANDARD.md)
+- Android 规则：[安卓端/AGENTS.md](安卓端/AGENTS.md)
+- Web 规则：[网页端/AGENTS.md](网页端/AGENTS.md)
+- 共享玩法标准：[安卓端](安卓端/docs/SHARED_GAMEPLAY_STANDARD.md) · [网页端](网页端/docs/SHARED_GAMEPLAY_STANDARD.md)
 - 跨端差异：[WEB_ANDROID_DIFFERENCES.md](WEB_ANDROID_DIFFERENCES.md)
 
 ## 6. 许可证与反馈
