@@ -37,9 +37,9 @@
 !/脚本/
 !/脚本/oreki_time.py
 
-# 任务索引
-!/tasks/
-!/tasks/INDEX.md
+# 中文任务与轮次证据
+!/任务/
+!/任务/**
 
 # 当前轮次开发报告
 !/reports/
@@ -87,3 +87,7 @@
 # R124 集中执行报告
 !/reports/R124/
 !/reports/R124/*.md
+
+# R125 系统恢复、仓库迁移与双端开发证据
+!/reports/R125/
+!/reports/R125/**
