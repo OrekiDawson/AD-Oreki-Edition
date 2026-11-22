@@ -62,3 +62,7 @@
 !/reports/R114-01/*.md
 !/reports/R114-01/agents/*.md
 !/tasks/R114-01.md
+
+# R124 集中执行报告
+!/reports/R124/
+!/reports/R124/*.md
