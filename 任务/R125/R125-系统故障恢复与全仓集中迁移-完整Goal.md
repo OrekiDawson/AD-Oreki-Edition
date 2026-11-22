@@ -912,7 +912,7 @@ Android/Web 按实际修改进行最小必要验证。
 
 ### 5. 发布纪律
 
-按最新长期规则，目标改为每四小时至少一次合规新版本交付，Stable Release 或 Pre-release 均计入同一份额；核实峰时可跳过且不补发，正式稳定版仍必须通过全部适用门禁。
+按最新长期规则，非峰时每四小时至少一次合规新版本交付是硬性频率要求，Stable Release 或 Pre-release 均计入同一份额；核实峰时可跳过且不补发，正式稳定版仍必须通过全部适用门禁。
 
 条件不满足时不得为了赶节奏冒充稳定版。
 
@@ -1048,7 +1048,7 @@ Android 发布需要四渠道同一 APK 和 SHA-256：
 
 **Lead 多 Agent。** 文件派发/文件汇报、独立 worktree 和 Owner；AVD、签名、最终 Release 与部署独占。Lead 接收到 Subagent 完成、失败或取消后即时核实 Commit/PR/测试、更新任务并动态重派有价值的独立任务。等待 AVD 长跑时继续推进不依赖设备的 Android/Web 修复；Android Engineering 已完成 #243 后可承接无冲突 AGP/R8/Kotlin/ABI；Web Game 继续 PACING/自动永恒/EC；Rule Governance 遇 WAITING 可记录并释放，不重复刷审查。Lead 保留跨端决策、高风险合并与正式发布；无安全任务正常释放，不造占位、不无限空唤醒。Agent 处理真实 Subagent 消息后不得静默结束，**每次正常可见回合必须给出有实质信息的中文正文**，列各 Agent 成果、阻断、下一任务与 Lead 独占资源。Subagent 完成、Lead 回合结束、Goal 完成不得混同。
 
-**四小时双轨交付与实证。** 用户已将节奏改为合法开发窗口内每四小时争取一份真实新版本，合格稳定版与明确标记的 Pre-release 同等计入；峰时可跳过、不累计欠账或事后强制补发；无安全合规候选时明确 `BLOCKED`，不能冒充稳定版或为了凑数重复上传。用户已授权 Agent 自行组织正常发行节奏；Android 仅合格后同一 APK 和 SHA-256 发布 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP，复用单次构建产物、本地 `cp + sha256sum`、远端最小必要回读，保留旧稳定签名和回滚。Web 验收后由 Agent 负责 `oreki.net` Pages 部署并核验线上 SHA、资源与关键行为。无合格新候选不准误发旧包。每轮无论成败均在合法 Owner/CI 门禁下提交真实成果与证据，完成当前 R125 后安全收口，不自启 R126。
+**四小时双轨交付与实证。** 用户已将节奏改为合法非峰时发布窗口内每四小时**至少交付一份**真实新版本（硬性最低频率），合格稳定版与明确标记的 Pre-release 同等计入；峰时可跳过、不累计欠账或事后强制补发；非峰时到期仍无安全合规候选时明确 `BLOCKED`、记录频率未达标，不能冒充稳定版或为了凑数重复上传。用户已授权 Agent 自行组织正常发行节奏；Android 仅合格后同一 APK 和 SHA-256 发布 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP，复用单次构建产物、本地 `cp + sha256sum`、远端最小必要回读，保留旧稳定签名和回滚。Web 验收后由 Agent 负责 `oreki.net` Pages 部署并核验线上 SHA、资源与关键行为。无合格新候选不准误发旧包。每轮无论成败均在合法 Owner/CI 门禁下提交真实成果与证据，完成当前 R125 后安全收口，不自启 R126。
 
 ## 十七、更新版任务队列、验证与交付
 
