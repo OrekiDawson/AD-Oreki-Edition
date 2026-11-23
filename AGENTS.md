@@ -1,5 +1,12 @@
 # 跨仓管理与 Agent 调度 · Agent 工作规则
 
+## P0 Android 应用身份迁移：net.oreki.antimatterdimensions（2026-11-23，跨仓强制）
+
+- 用户明确以自有域名 `oreki.net` 作为 Android 反向域名：正式 `applicationId = "net.oreki.antimatterdimensions"`、Debug `net.oreki.antimatterdimensions.debug`。**P0**，由 Android R126 #52/#61/#25/#17、PR #276 实施，Workspace #20 统筹 Owner/PR/证据。旧版 `com.oreki.antimatterdimensions` 为迁移兼容标识；原版 `kajfosz.antimatterdimensions` 与必要的 `namespace`/ABI 不得机械替换。
+- **跨仓影响最小闭环**：Android 负责 AGP Variant、Manifest/Provider/stable IDs/shortcut/签名/安装/存档的真实改动；Web/Wiki/Pages 只对确实引用 Android APK 包名、App Links、下载/安装说明、发布元数据或共享自动化的地方做定点修复，不擅自更改 Web 游戏存档身份或独立部署。默认无须新增各仓业务改造。
+- **迁移可用性**：包名改变不能覆盖安装旧 Android 版本，旧版私有数据不会自动转移；必须验证旧版存档导出→新版导入与双应用共存，禁止代用户卸载旧版/清理数据。四渠道同一 APK/SHA-256、原版合法结算、Android/Web 存档互通及 CI/Kody/签名门禁保持，真实玩家 P0/P1、安全、预算优先。合并规则后立即安全同步各本机工作树，记录 Merge Commit 和 `LOCAL_SYNC_VERIFIED` 或 `LOCAL_SYNC_BLOCKED`，不以合并替代本机验证。沿用 R126，不新 `/goal`。
+
+
 ## Android 标准 AGP 构建职责等价（2026-11-23，跨仓强制）
 
 - Android P0 #52/#61 的最终目标不是让 `build.gradle.kts` 仅在目录/行数上像普通 Android 项目，而是**正式 APK 全链采用 Google 官方 AGP 的任务与责任分工**：Gradle Kotlin DSL 声明式配置 + 唯一 `:app` 模块，AGP 处理 Kotlin/过渡旧 Java 编译、Manifest、AAPT2、D8/R8、APK 打包/签名。
