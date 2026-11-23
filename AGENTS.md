@@ -1,5 +1,13 @@
 # 跨仓管理与 Agent 调度 · Agent 工作规则
 
+## R126 跨仓最高架构主线：Android P0 目录治理与迁移即清理（2026-11-23）
+
+- 用户明确将 [Android #61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61) 的根目录和工程目录治理定为 **P0 架构任务**，与 [Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52) `build_mod.py` 彻底退役和 [Android #25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25) 根级原生 AGP 主线并行推进；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20) 统一登记 Owner、PR 和依赖。架构 P0 不挤占用户暂停、预算硬限制、真实游戏致命 P0/P1、安全与存档故障。
+- **迁移即清理**：每替代一段实际可达的旧构建链，必须同批删除失效的 `build_mod.py` 逻辑/调用、旧 Groovy task、冗余目录、已无消费者的独占工具及无效路径；共享工具只有在所有消费者归零后删除。新 Kotlin/AGP 包装旧 Python 不算退役；避免长期新旧两套并存。由不同 Agent 在独立工作树并行推进可拆的代码、目录与 CI 闭包，不抢占唯一 AVD/签名/正式构建。
+- **交付定义**：每批提交实际代码/目录变更和 Commit/PR、删除项、仍需保留的消费者、最小必要真实验证与磁盘收益；最终根级 AGP 唯一入口、`build_mod.py` 与旧 Groovy/Smali 文本生产链退出，签名、存档、游戏完整性与 CI 发布门禁真实 PASS。其他仓库仅在对应引用、内链、发布协同时配合，不因跨仓规则获得 Android 本机 sudo 或部署权限。
+- 规则 PR 合并后需立即传递 Merge Commit 给本机 Lead，安全同步并回读本机文件；无法连接记录 `LOCAL_SYNC_BLOCKED`。沿用当前 R126，不新增 `/goal`、任务编号或重复构建。
+
+
 > 本文件为跨仓常驻规则，不记录某轮正在执行的固定状态。当前 Goal、暂停/恢复、PR、预算与发布以用户最新授权、任务台账和实际平台证据为准；历史交接不是复工授权。
 >
 > 本文优先于旧轮次说明、旧版 AGENTS 快照和交接文件中的冲突措辞。详细事实按需查阅源码与专题文档；[优化前规则原文](文档资料/项目管理/历史规则/历史全局规则-2026-11-17.md) 仅供历史追溯，**不会自动继承为当前指令**。
