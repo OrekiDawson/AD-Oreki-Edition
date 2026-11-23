@@ -37,7 +37,8 @@
 | 目录迁移守卫 | PASS | `phase=root; active sources registered` |
 | 旧构建入口退役守卫 | PASS | `build_mod.py` 与旧根 Groovy 入口不存在 |
 | 调度器契约 | PASS | Kotlin 版 188/188 |
-| 构建契约 | PASS | 源代码级 6 项执行 / 11 项登记；树级 5 项因未传 `--mod-tree` / `--decoded-tree` 记录 `SKIP` |
+| 构建契约（源码级） | PASS | 6 项执行 / 11 项登记 |
+| 构建契约（树级） | PASS 10/11，payload `FAIL` | 使用 `work/mod` 与 `base_decoded_321`；eternity/pelle/descriptor/字段类型等 10 项 PASS。`payload` 因校验器硬编码旧 Web 路径 `工作树/web/AD-Oreki-Edition/src/core/oreki-smart-strategy.json` 缺失而失败，不把该项写成 PASS |
 | 构建契约变异自测 | PASS | 18/18 被拦截 |
 | AGP DEX 业务类覆盖 | PASS | 期望 29 类、APK 602 类，缺失 0 |
 | FullGame Debug 构建 | PASS | AGP 标准任务链；输入校验完成任务 |
