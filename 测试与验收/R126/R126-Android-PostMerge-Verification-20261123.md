@@ -25,6 +25,10 @@
 - Split 解码树：`安卓端/work/mdpi_decoded_321`
   - public.xml SHA-256：`21d70290f19b4c09b59da3e9d9c0f38b47a341a506c63b9c29371057ee820f7e`
   - 50 文件，全树 SHA-256：`2b674c30ffc4ed7eb1c85e8df7b0d447716eb9b03bbd59c5ced086004a54aaa5`
+- 历史探索输入：`安卓端/work/mod`
+  - 19,080 文件，实测全树 SHA-256：`38b618db87590e89ee0864b14fa3be0fdf3c03a76d0e45a9ef223d7cad0ee308`
+  - 生成来源与对应源码 Commit：`NOT RECORDED`
+  - 这是旧 build_mod 产物，不是当前候选 HEAD 的受控构建输入；只用于诊断，不得作为候选门禁 PASS 归属。
 
 ## 门禁结果
 
@@ -38,7 +42,7 @@
 | 旧构建入口退役守卫 | PASS | `build_mod.py` 与旧根 Groovy 入口不存在 |
 | 调度器契约 | PASS | Kotlin 版 188/188 |
 | 构建契约（源码级） | PASS | 6 项执行 / 11 项登记 |
-| 构建契约（树级） | PASS 10/11，payload `FAIL` | 使用 `work/mod` 与 `base_decoded_321`；eternity/pelle/descriptor/字段类型等 10 项 PASS。`payload` 因校验器硬编码旧 Web 路径 `工作树/web/AD-Oreki-Edition/src/core/oreki-smart-strategy.json` 缺失而失败，不把该项写成 PASS |
+| 构建契约（树级历史输入探索） | `NOT RUN`（验收）/ 诊断 10/11 PASS | 使用上述哈希记录的 `work/mod` 与受控 `base_decoded_321`；eternity/pelle/descriptor/字段类型等 10 项诊断 PASS，`payload` 因校验器硬编码旧 Web 路径缺失而 FAIL。因 `work/mod` 来源未固定到候选 HEAD，本项不作为门禁 PASS |
 | 构建契约变异自测 | PASS | 18/18 被拦截 |
 | AGP DEX 业务类覆盖 | PASS | 期望 29 类、APK 602 类，缺失 0 |
 | FullGame Debug 构建 | PASS | AGP 标准任务链；输入校验完成任务 |
