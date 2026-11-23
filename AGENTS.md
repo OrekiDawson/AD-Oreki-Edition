@@ -1,5 +1,12 @@
 # 跨仓管理与 Agent 调度 · Agent 工作规则
 
+## Android 标准 AGP 构建职责等价（2026-11-23，跨仓强制）
+
+- Android P0 #52/#61 的最终目标不是让 `build.gradle.kts` 仅在目录/行数上像普通 Android 项目，而是**正式 APK 全链采用 Google 官方 AGP 的任务与责任分工**：Gradle Kotlin DSL 声明式配置 + 唯一 `:app` 模块，AGP 处理 Kotlin/过渡旧 Java 编译、Manifest、AAPT2、D8/R8、APK 打包/签名。
+- 项目自定义 `build-logic/` 只将冻结上游 APK 的合法特殊输入转成 AGP 可消费的标准源码/资源，不能维持第二套 APK 拼装、Smali 文本生产补丁、手动 DEX 注入、构建后覆盖 APK 或独立 zipalign/apksigner 作为正式交付链；后续哈希检验与四渠道复制同一 APK 仍独立保留。
+- 每替换旧环节，同批退役 `build_mod.py` 对应生产调用和没有其他消费者的专属工具；旧 Smali/DEX 可暂时恢复原样 Java，但凡新增/修改业务必须 Kotlin。以 AGP 标准任务、真实 ABI/资源、签名、安装、存档、游戏与 CI 门禁分别验收，不伪造 PASS；仅 Android 本机 Owner 执行系统级迁移，其他仓库继承适用协作边界。沿用 R126，不新 /goal。
+
+
 ## Android 原版 Smali 允许临时 Java 过渡，新增修改仅 Kotlin（2026-11-23）
 
 - **Android 过渡规则**：冻结基线既有 Smali/DEX 可以先还原为经证据验证、未主动改写业务语义的临时 Java，供 AGP 标准工程编译或短期兼容；无需把所有旧代码一次性翻译成 Kotlin。仅有反编译 Java 文件不等于已恢复编译/运行语义。
