@@ -1,5 +1,12 @@
 # 跨仓管理与 Agent 调度 · Agent 工作规则
 
+## Android 原版 Smali 允许临时 Java 过渡，新增修改仅 Kotlin（2026-11-23）
+
+- **Android 过渡规则**：冻结基线既有 Smali/DEX 可以先还原为经证据验证、未主动改写业务语义的临时 Java，供 AGP 标准工程编译或短期兼容；无需把所有旧代码一次性翻译成 Kotlin。仅有反编译 Java 文件不等于已恢复编译/运行语义。
+- **修改触发 Kotlin 接管**：所有新增 Android 游戏业务、功能、以及旧 Java 游戏逻辑的实质修改/bug 修复，必须先将被修改的类或最小闭包转 Kotlin，再修改；禁止在 Java/Smali 中扩大业务，不允许以暂存 Java 作为绕开 Kotlin-only 的借口。真实生产的过渡 Java 可使用标准 `app/src/main/java`，Kotlin 使用 `app/src/main/kotlin`，无 duplicate class。
+- **P0 同步闭环**：与 Android #52、#61 的 AGP 唯一入口、迁移即清理同步，保留原版真实 ABI、签名、存档及运行门禁，逐批登记过渡 Java 的剩余消费者和退役点，原有 §Kotlin-only 应按本条解释为“新增/实质修改业务 Kotlin-only”，而非禁止把原版旧码恢复成未修改 Java 中间形态。
+
+
 ## R126 跨仓最高架构主线：Android P0 目录治理与迁移即清理（2026-11-23）
 
 - 用户明确将 [Android #61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61) 的根目录和工程目录治理定为 **P0 架构任务**，与 [Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52) `build_mod.py` 彻底退役和 [Android #25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25) 根级原生 AGP 主线并行推进；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20) 统一登记 Owner、PR 和依赖。架构 P0 不挤占用户暂停、预算硬限制、真实游戏致命 P0/P1、安全与存档故障。
@@ -90,7 +97,7 @@
 - **稳定版与 Pre-release 双轨发布（长期授权，2026-11-22）**：用户明确允许发布供真机反馈的 **Android Release 构建的 Pre-release 测试版**，即使完整 180 分钟、五阶段 `PACING`、`ENDGAME` 等游戏验收为 `FAIL / NOT RUN / BLOCKED`，或仍有明确披露的功能性 P0/P1 缺陷；**此例外仅适用于明确标注的测试预发布，绝不豁免正式稳定版五项游戏门禁**，**Stable Release 与 Pre-release 均可计入同一个四小时交付节奏，但预发布绝不算稳定版验收 PASS**。Pre-release 必须使用真实源码/Commit、可验证签名且可安装启动的 Release APK，确认基本包名/版本码/ABI、覆盖安装签名和最低存档安全，关键高风险 Bug/失败项目明示并建议先备份存档、新档测试。已知或未排除的**不可安装/启动、破坏或不可逆迁移现有存档、签名不兼容、安全问题或产物来源不可追溯**仍阻止面向用户发布，先修复或明确 `BLOCKED`。允许带有非破坏性的错误阶段门禁、自动化或节奏缺陷供用户定向复现，但不得描述为已修复、合法玩法 PASS 或稳定版。GitHub Release 必须设置 `prerelease=true` 并与稳定版分离，标签/文件名唯一且有中文已知问题与验证状态；按用户已授权四渠道复用**同一 APK 和 SHA-256** 发布 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP，不覆盖旧稳定包，不分别构建，不绕过适用 CI/CD、Ruleset、签名/发布权限。公开下载链接和各渠道校验结果必须真实，任何未完成项标 `BLOCKED`。本类候选以**快速给用户真机测试**为目的，不应因未进行完整 180 分钟长跑而无限延期；当前已授权轮次可按实际交付节奏执行，无需每次为同样类型预发布重复索取授权，但仍遵守最新用户暂停、预算和安全限制。
 - **玩法与存档**：双端移除独立 STD/IAP 商店、支付、商店/广告数值加成和时间跳，保留合法游戏内升级、原版历史购买字段；各平台完成原版→MOD→原版存档双向实测，跨 Android/Web 载体不能未经验证宣称互通。MOD 调度器管理受管自动购买器，间隔 1～60 秒、默认 10 秒，手动改配置后下一个 tick 恢复权威配置；原版内部节拍独立。
 - **风险优先级**：P0 为崩溃、无法启动、非法阶段解锁、存档损坏、核心失效或伪造；P1 为 PACING/终局瓶颈、自动化失效、严重 GUI 延迟与重要跨端差异；P2 为非阻断体验优化及一般工具链整理（不含现行交付规则明确列为一级架构主线的工程迁移）。优先 AVD/Playwright 真实复现、根因分析与最小修复。
-- **Android/Web 技术权威**：Android 保持 **3.21.0** 原版基线，Web 保留各自冻结的上游版本，MOD 可见玩法必须一致。Android **新增和修改业务全部 Kotlin**，禁止新增 Java/Smali 业务、Kotlin 空壳和仅改包装的伪迁移；执行现有 §67 语义化命名规则，混淆标识符仅限必要 ABI 适配处。真实链路要求 `Kotlin → D8 → DEX → APK` 可追溯可验证。渐进迁移标准 **AGP + R8 + Google 官方构建方式**、最终淘汰 apktool；每替换旧环节，先核对包名、资源、DEX/ABI、签名、安装、运行和存档兼容，再替换、退役，**不得为迁移牺牲现有 3.21 稳定构建或交付**。
+- **Android/Web 技术权威**：Android 保持 **3.21.0** 原版基线，Web 保留各自冻结的上游版本，MOD 可见玩法必须一致。Android **新增和实质修改业务全部 Kotlin**；允许已冻结原版 Smali/DEX 经 ABI/语义验证后临时恢复为未作功能扩展的 Java，凡要新增/修改其业务必须先迁到 Kotlin；禁止在 Java/Smali 新开发业务、Kotlin 空壳和仅改包装的伪迁移；执行现有 §67 语义化命名规则，混淆标识符仅限必要 ABI 适配处。真实链路要求 `Kotlin → D8 → DEX → APK` 可追溯可验证。渐进迁移标准 **AGP + R8 + Google 官方构建方式**、最终淘汰 apktool；每替换旧环节，先核对包名、资源、DEX/ABI、签名、安装、运行和存档兼容，再替换、退役，**不得为迁移牺牲现有 3.21 稳定构建或交付**。
 - **Bug 主动定位与原版对照**：满足内存、AVD 独占和设备安全门禁后，**优先使用真实 APK+AVD/必要真机及 Chromium/Playwright 手机视口查 Bug**，不等玩家逐项反馈。Android 联合 logcat、崩溃栈、Gradle、DEX/ABI 与截图；Web 联合 console、DOM、浏览器行为、存档与截图。同条件对照 Android/Web，并按改动点对照官方原版的真实阶段、GUI 和挑战入口；明确记录`症状 → 复现 → 根因 → 修复 → 定向验证`。禁止用隐藏异常、遮挡 GUI、假完成位或跳过检查掩盖错误解锁。
 - **合法挑战与调度器权威**：挑战只允许通过原版真实结算入口完成，可以加速合法过程，不能直接写完成状态。双端智能自动购买器阶段感知、目标驱动、手动优先，提供总开关；关闭后立即停止，1～60 秒节拍、默认 10 秒，受管购买与调度间隔一致。**调度器独占自动购买器配置权**，手动选择之后下一 tick 按调度器权威配置恢复；不抢手动、不误重置、不越阶段解锁、不伪造购买/升级记录、不让失败重试空转。
 - **GUI、教程与移动端标准**：资源、阶段、自动化和配置改变时 UI 及时响应，Android 省电模式按既有例外。Android **原创页深色**、教程按钮 **`#0078D7`**、顶栏“**当前页面**”、默认**科学记数法**；Web **关闭新闻**，优先适配 **Android Chrome 默认手机视口**，不额外开展无关桌面专用验收。双端减少无意义切页。教程必须完整简体中文、玩家视角、忠实保留原版信息；**MOD 独有内容仅置于附录 F**，Android/Web 文本和行为保持一致。
