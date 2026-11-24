@@ -75,6 +75,9 @@ Kody 在 2026-11-24 00:17 UTC 附近因 `openai_compatible / deepseek-flash / HT
 - 第三方 Java/Kotlin/AndroidX/Kotlin stdlib 等只要类确实出现在原 APK 的 DEX 中就纳入全量核算；可以采用合法、可复现的 Gradle 上游源码依赖，不强行复制全部第三方代码进本仓。原 APK 没有定义的系统 SDK 类不算未完成；禁止复制禁止再分发的源码。
 - 在源编译和类语义准确前保留旧基线作可追溯研究和回退，不能伪造完成、删除必要类或破坏签名/存档/游戏真实性。全源码化 PASS 与 Birthday Pre-release、180 分钟五项游戏门禁独立验收。余额 <¥10 时只更新文档，不启动收费开发/审查。
 
+**源码转换调度（用户最新长期要求，2026-11-24）**：15,319 类原版 APK 的 Java/Kotlin 源码转换由 **Lead 单线程独占执行**，不要拆分多个 Subagent 并发恢复，不并发重复调用 JADX/REA、付费模型、AGP/R8 全量构建或 AVD。先完成静态全量 descriptor 索引、复用既有缓存、确定性批量生成、根因分组，再由 Lead 按依赖闭包定向修复难类。已有 Subagent 转换任务须安全归并证据、保留工作树、停止重复调用；这不禁止预算许可且独立的其它任务。预算 <¥10 时不启动任何收费开发。
+
+
 ## 6. Claude Code/DeepSeek 与 Codex/OpenAI 的隔离迁移
 
 - **不阻塞生日版**。R127 中迁移属于安全交接事项，不要求一天内切换 Harness；DeepSeek HTTP 402 时只可做不新增费用的只读检查与文档准备，不能在 Claude Code 中再次触发已无余额的同一 API。
