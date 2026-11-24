@@ -69,7 +69,7 @@ Kodus 对“显式值等于系统默认值”的项可能在回读时归一显�
 - 仅在可准确安全修复时提供 suggestion，并优先使用原生行内 Review Threads；
 - 不重复审查同一 HEAD/配置，不自动合并、不关闭 Review Threads、不绕过 Required Checks。
 
-平台细节不复制进全局文本，由各仓 `AGENTS.md`、FACTS 和任务书提供。当前唯一实际仓库级差异是 Wiki 的 `automatedReviewActive=true` 与 `reviewCadence.type=automatic`；Android、Web、Workspace、frame-observer 有效继承全局审查开启与 `auto_pause`。
+平台细节不复制进全局文本，由各仓 `AGENTS.md`、FACTS 和任务书提供。2026-11-23 的历史实测差异为 Wiki 的 `automatedReviewActive=true` 与 `reviewCadence.type=automatic`；Android、Web、Workspace、frame-observer 当时继承全局自动审查与 `auto_pause`。**2026-11-24 用户新决策要求 Workspace 单仓关闭自动 Kody**，见下方第 8 节。该变更是新目标配置，**尚未有 Kodus 平台回读证据证明生效**，不得把本文提交当成云端配置已修改。
 
 ## 6. 触发与费用
 
@@ -104,6 +104,12 @@ Kodus 对“显式值等于系统默认值”的项可能在回读时归一显�
 - 已通过 Kodus CLI 重新写入并回读五个仓库的自动审查、Draft 关闭、摘要开启、`concatenate`、新提交 `none` 与 `medium` 过滤；全局层 `reviewCadence.type` 写入 `auto_pause`，Wiki 仓库级回读仍为 `automatic`；
 - Android PR #257 再次核对：原 `## 单一目标` 1 个，摘要 start/end 标记各 1 个；
 - 当日 `prSummary` 独立用量为 135,496 tokens；Kodus 未给该任务区域单列美元金额，账单总额仍以 Token Usage 总表为准。
+
+## 8. Workspace 单仓自动审查停用（2026-11-24 最新规则）
+
+**作用域仅为** `OrekiDawson/AD-Oreki-Edition-Workspace`。所有分支推送、PR 新建/更新/Ready 及重新开启，不得自动触发 Kody Code Review 或收费 PR Summary；不关闭 Android/Web/Wiki/frame-observer 的仓库既有审查设置。必要时仅在用户明确允许具体 PR、预算可用且核实重复请求状态后人工发起审查。现有 GitHub CI、Ruleset、事实核对和人工 Review 不因停用自动 Kody 而自动取消；若 Kody 被设为 Required Check，必须依法调整保护规则才能合法合并。
+
+**操作要求**：在 Kodus 的 Workspace **仓库级**有效配置里单独设置 `automatedReviewActive=false`，不要修改团队 `global`。请先检查现行 `kodus config remote keys --json` 和仓库作用域的正式 CLI 语法，再执行仓库级设置；不要凭本文猜测仓库选择参数。之后用 Kodus 非收费配置查询验证 Workspace `effective=false`，并核查其它仓库值未变化。不得为了验证开关而创建测试 PR 或触发付费 Kody。DeepSeek 当前 HTTP 402 / 余额不足时保持任何收费调用暂停。**本次仅修改 GitHub 文档，Kodus 云端配置尚未核实/更改，状态 `CONFIG_BLOCKED`**。
 
 ## 8. 变更与回滚
 
