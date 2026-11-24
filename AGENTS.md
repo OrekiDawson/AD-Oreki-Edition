@@ -38,7 +38,7 @@
 
 - 该仓只维护跨项目规范、任务交接、事实索引及工作树映射；Android/Web 各自独立仓库，Pages 是部署副本，frame-observer 是设备观测工具，不改成 Submodule。
 - **本机工具链**：遵循 [工具链统一规范](项目管理/工具链统一规范.md)；共享 CLI/SDK 优先使用 APT 或受管 `/opt`，项目锁定的 Gradle Wrapper、Node 版本和 AVD 用户状态保留，不在每个工作树复制整套工具链。
-- **Git 工作树生命周期**：遵循 [Git 工作树生命周期规范](项目管理/Git工作树生命周期规范.md)；新工作树登记任务与 Owner，任务结束先保全后清理，优先复用，不新增复杂定时审计器。
+- **Git 工作树与本机构建产物生命周期（六仓长期强制）**：遵循 [Git 工作树生命周期规范](项目管理/Git工作树生命周期规范.md)；创建时登记 Owner/任务/路径，Subagent 完成、取消或被替代时先保存成果并立即回收无独有成果、无活动引用的工作树，Lead 在交接与每轮收口核对所有工作树及磁盘空间，而非只查主检出 Clean。过期生成物、可复现临时 APK、重复归档、已退役工具及无用缓存按真实引用和 SHA-256 去重/清理；保留当前源码恢复缓存、冻结原版、签名密钥、实际回滚及验收证据、已发布资产和在用渠道路径。禁止强制 remove/clean/reset、跨 Owner 删除及从 Windows 第三方 ext4 驱动批量清理。资源准入同时考虑 RAM、CPU、I/O 和实际可用磁盘；空间或压力不足先停止新增重型任务。具体保留与验收口径见专项规范，禁止增加常驻审计器。
 - **本机五仓直属布局（用户 2026-11-22 明确要求，长期强制）**：本总管理仓库的本地主目录为 `/home/oreki/AD-Oreki-Edition/`（GitHub 仓库 `OrekiDawson/AD-Oreki-Edition-Workspace`），另五个现行项目仓库必须作为它的**直属一级中文目录**独立检出，固定映射为 `安卓端/` → `OrekiDawson/AD-Oreki-Edition-Android`、`网页端/` → `OrekiDawson/AD-Oreki-Edition-Web`、`中文维基/` → `OrekiDawson/AD-Oreki-Wiki`、`网站部署/` → `OrekiDawson/OrekiDawson.github.io`、`屏幕观测/` → `OrekiDawson/frame-observer`；不得放在总项目目录外、额外套 `repos/`/`projects/` 等二级包装、在根目录铺散多个副本，也不得将五仓转成 Submodule 或把其源码提交到总仓 Git。已有独立 Git worktree 继续留在根 `工作树/` 内，不冒充主项目仓。移动或补齐目录前必须在本机核实真实路径、仓库远端、工作树登记、未提交内容、占用进程和绝对路径引用；现有位置正确则不重复搬迁，迁移后逐仓运行 `git -C <目录> rev-parse --show-toplevel`、`git -C <目录> remote -v`、`git -C <目录> worktree list` 并验证必要构建、引用及部署路径。涉及工作树指针时先检查并使用适用的 `git worktree repair`，**不得**盲用 `reset --hard`、`clean` 或 `git worktree prune`。远端 Workspace 文档更新不代表本机各仓已实际移动或验证；本机不具备执行权限时明确交给本机 Lead 完成并附证据。
 - **仓库范围**：Android/Web 游戏开发优先；Wiki 双专区、跨仓规则与配额隔离、Pages 发布和本轮明确授权的工具任务按各自范围开展。工作区仅管理规范、事实、交接和工作树映射，各源码仓独立，Pages 保持部署副本，不自动扩展到其他仓库。
 - **核心目标**：Android/Web 可见行为一致，游戏真实、合法、可玩，真实新档 ≤180 分钟通关并保留手动趣味；减少无意义等待和切页。不得伪造资源、购买、进度、成就、解锁、存档、挑战/终局结算、测试或发布证据。
@@ -159,6 +159,8 @@
 ## 5. 执行与文档治理
 
 ### 5.1 工作方式、交付与文档卫生
+
+- **磁盘生命周期收口**：每个任务 Owner 对所属 worktree、生成物及临时资源负责；Lead 在任务结束及安全停工/交接检查点汇总 `KEPT_ACTIVE / DIRTY_PRESERVED / CLEANED / CLEANUP_BLOCKED`、实际释放空间与必要保留原因，未核实不报已清理，不因追求空间或 Clean 删除独有成果。详见 §2.1 专项规范。
 
 - **六仓主工作树 Clean 与 WIP 保全（长期强制）**：适用于 Workspace 根仓及直属的 Android、Web、Wiki、Pages、frame-observer 五仓；主工作树**默认**位于各自默认分支 `main`，在发布、PR 合并、任务交接及安全停工后的**可安全同步检查点**应力求 `git status --porcelain` 为空，并与已核实的 `origin/main` 快进同步；不得要求正在修改文件的 Agent 随时 Clean，也不得将 `git fetch` 等同于本地已同步。功能开发、源码恢复与 PR 整改优先隔离在具名任务分支及 `工作树/` 下的独立 Git Worktree，标明 Owner、分支、任务和恢复路径。Agent 暂停、峰段切换、预算耗尽、异常退出时**先保存未提交成果和运行证据**，可安全提交的放到对应工作分支；无法安全提交的保留原工作树并记录 `DIRTY_PRESERVED`，不为了 Clean 强制丢弃、创建无意义 WIP 提交或抢占其他 Owner。同步前逐仓只读核对 `git status --short --branch`、`git branch -vv`、`git worktree list --porcelain`、`git stash list`、未推送提交与进行中的 merge/rebase/cherry-pick；仅在主工作树干净、无 Owner 冲突且允许快进时执行安全同步。**禁止**未经逐项确认使用 `git reset --hard`、`git clean -fdx`、强制 push、删除 Stash/活动 Worktree 或清除忽略文件来制造 Clean。主仓 Clean **不等于**所有任务 Worktree 必须消失，也不等于被忽略的缓存或构建文件已清空。正式 Release/Pre-release 收尾后，报告六仓各自 `HEAD / origin/main / 主工作树 CLEAN 或 DIRTY_PRESERVED 或 CLEAN_BLOCKED / 未推送提交 / Worktree Owner` 的真实核验结果；仅云端修改 `AGENTS.md` 不得冒充本地六仓已 Clean。详见 [Git 工作树生命周期规范](项目管理/Git工作树生命周期规范.md)；本条优先规定六仓共同验收口径，不重写已有方法论。
 
