@@ -62,6 +62,8 @@
 
 ## 3. Android 架构 P0 协作
 
+- **正式 APK 仅 V3 签名（P0）**：Android 正式 minSdk 32，AGP Release 仅启用 APK Signature Scheme v3.0，禁用 V1/V2/V4，不使用 V3.1 密钥轮换。保留正式包名、原签名证书与存档。以实际 APK 签名块、apksigner、独立验签与同包名同证书覆盖安装为验收，禁止二次签名、修改最终 APK、放宽门禁或改写历史产物；四渠道复用同一 APK/SHA-256。Android 源码与发布规则以 Android 仓为权威，Workspace 只协调任务与证据。
+
 ### 3.1 全量 Smali/DEX 源码接管
 
 - **最新用户授权覆盖旧试点节奏**：R126 目标为本次夜间执行窗口**一次性完成原版 Android 3.21.0 生产 Smali/DEX → AGP 可编译 Java/Kotlin**、切断 Smali 生产补丁/手工 DEX 注入、彻底退役 `scripts/build_mod.py` 与旧 APK 二次拼装。不再把“先做一个小闭包、未来多轮慢慢推进”当作任务终点；内部最小闭包增量编译/提交仍用于安全集成。此目标未完成前不得写 PASS。
