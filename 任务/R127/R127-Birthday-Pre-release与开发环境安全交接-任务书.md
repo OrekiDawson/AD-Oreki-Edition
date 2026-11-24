@@ -1,10 +1,10 @@
-# R127｜Desktop 安全停工、Twinny 交接与全 APK 源码恢复
+# R127｜Twinny 接续、全 APK 源码恢复与全部 P0 并行
 
 > **编号授权**：用户于 2026-11-24 明确要求 ChatGPT 分配 R127 并编写、提交、合并本任务书。R127 是独立的下一轮任务编号，不得自行增设 R127-01、R128 或重置 R126 的计时。**文档落地≠本机 Goal 已启动，也≠R126 已完成**。
 >
 > **执行者与预算边界（2026-11-24 17:50 UTC+8 最新授权）**：OpenAI Codex Desktop 已由用户转述完成安全停工与交接回执（见 §0.0）；Twinny Codex 为拟接任 Lead，尚未确认实际恢复。Twinny 必须按 DeepSeek 峰谷和实际预算运行（余额低于 ¥10、未知或 HTTP 402 时不新增付费工作），不得继承 Desktop 的峰谷豁免。旧 Desktop 执行授权只允许本次停工所需的安全收口，不能借此继续开发或发版。任何会话实际停止、Owner 转移、预算、恢复状态必须由本机回读确认。
 >
-> **本轮最新主目标（2026-11-24 17:08，UTC+8）**：用户明确要求 R127 以反编译为主，避免碰已发布的版本。优先完成冻结原版 Android 3.21.0 APK 全量 DEX 类反编译、源码恢复、可追溯映射与标准 AGP 编译验证。已发布版本作为只读保护对象，生日版交付由先前的主目标改为历史记录及后续候选交付事项；本轮默认不新发正式或预发布版本，不因交付频率触碰线上资产。除非用户另行明确授权，不启动发布或生产迁移。
+> **本轮最新主目标（2026-11-24 18:00 UTC+8 用户追加授权）**：R127 全部尚未完成的 P0 并行推进，反编译/全 APK 源码恢复继续作为核心工作面，由 Lead 单线程独占；其他独立 P0 由 Subagent 同时推进，不等待源码化全部完成。覆盖此前仅反编译单主线、其他 P0 暂缓的安排。已发布版本仍只读保护，本轮默认不新发正式或预发布版本，不启动生产签名、正式 Release 构建或线上部署；不得借 P0 并行绕过预算、峰谷、Owner、安全、Kody 或 CI 门禁。
 
 ## 0. 最新授权：Desktop 停工，准备交接 Twinny
 
@@ -32,10 +32,10 @@
 | 任务 | 已核实状态 | 下一步 |
 |---|---|---|
 | [Android #304](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/304) | 已合并，HEAD 933ac532 | 只读保留历史发布证据；本轮不重建或覆盖已发布 APK |
-| [Android #305](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/305) | 已合并，HEAD 4882385c | 保留 P0；非反编译阻断的玩法开发暂缓 |
+| [Android #305](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/305) | 已合并，HEAD 4882385c | P0 并行；落实自动购买器完整实现与定向验收 |
 | [Android #306](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/306) / [#307](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/307) | OPEN，HEAD 46c5c708；此前 CI/R8 PASS、审查线程已解决 | 保留已有 PR；仅处理与源码恢复直接相关的阻断，其他功能等待后续授权 |
-| [Android #308](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/308) | OPEN，HEAD f85b2351 | 优先修复反编译/源码编译必需工具；不得触发生产发布 |
-| [Android #309](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/309) / [#310](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/310) | P0 OPEN，PR HEAD ab6729f9；混合签名、源码 CI、R8 三个运行均 FAIL | 保留 P0 OPEN；临时密钥研究仅在不挤占反编译主线时执行，不启用生产签名 |
+| [Android #308](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/308) | OPEN，HEAD f85b2351 | 并行修复工具链与非发布 CI；不得触发生产发布 |
+| [Android #309](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/309) / [#310](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/310) | P0 OPEN，PR HEAD ab6729f9；混合签名、源码 CI、R8 三个运行均 FAIL | P0 并行；独立临时密钥和工具链验证，不启用生产签名 |
 | [Android #300](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/300) | OPEN，HEAD cc722576 | 核对当前审查/接管证据，继续合法源码接管 |
 
 #310 实测 [run 45355919265](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/actions/runs/45355919265) 失败于临时密钥真实签名及双文件验签步骤，日志退出码 1；不能仅凭该退出码断言具体 V3.2/V4 不兼容。另有 [源码 CI 45355919345](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/actions/runs/45355919345) 与 [R8 45355919288](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/actions/runs/45355919288) 失败。正式生产签名、覆盖安装及四渠道双文件交付仍 NOT RUN。生日正式发布状态须由真实 Release/渠道证据核查，不推定成功。
@@ -51,12 +51,26 @@
 
 ## 2. R127 优先级
 
-**本轮唯一主线**：安全交接与冻结基线核对 → 全 DEX descriptor 清单与依赖分类 → 复用 REA/JADX 已有反编译结果 → 确定性批量恢复原版 Java/Kotlin → 单一 Lead 按依赖闭包修复反编译失真与编译错误 → 标准 AGP 源码编译、ABI/语义与隔离运行验证 → 清理本轮已被真实替换的旧生产依赖 → 保存完整源码覆盖台账、提交及后续阻断。
+**调度主线（全部 P0 并行）**：安全接管后即核查所有相关仓库的开放 P0 Issue、PR、实际故障与最新授权，合并重复任务并分派独立工作面。Lead 延续 batch-03、全 DEX descriptor 与源码恢复；其余可安全并行的 P0 各有明确 Owner、独立 worktree、文件范围、验收与交付证据。不要求等任何一项 P0 全部完成才启动另一项。
 
-- 优先处理阻断源码恢复的工具链、ABI、构造器、反射、类型推断、资源和编译错误；非必要 GUI、玩法、Web、签名升级、Wiki 与目录治理只保留任务记录，不挤占反编译主线。
-- 全量反编译/源码转换由 Lead 单线程独占，禁止多个 Agent 重复扫描、转换同一 APK 或并行修改同一依赖闭包。可复用已完成缓存与合法第三方源码，不重复全量反编译。
+- 优先处置安全/数据损坏/崩溃等真实玩家 P0，其他 P0 并行推进；非 P0 的普通 GUI、玩法、目录或文档优化暂缓。PR/Kody/CI 等待期间转做其他可执行 P0，不持续轮询。实际依赖或冲突才串行，记录具体 BLOCKED 原因、下一动作和可解除条件。
+- 全量反编译/源码转换仍由 Lead 单线程独占，保护 d31373ba9 的 batch-03 未提交修改；不得让其他 Subagent 重复扫描、转换同一 APK 或修改 Lead 同一依赖闭包。其余 P0 可独立并行；构建、R8、AVD、签名资源按内存和实际所有权串行，禁止多个重型构建或 AVD 并发。
 - 未修改的原版遗留业务允许 Java；新增、修复或实质修改业务必须 Kotlin。反编译可读、实际可编译、进入 AGP 产物、语义验证四级分别计数，不以删文件、空方法、冻结 JAR、假实现冒充完成。
-- 用户暂停、数据损坏、真正的安全风险及预算硬停止仍优先；涉及已发布版本的紧急事故先记录并报告用户，未经另行授权不改动生产发行物。已有 P0/P1、180 分钟、签名和发布要求保留为后续独立验收，不自动降级或关闭。
+- 用户暂停、数据损坏、真正的安全风险及预算硬停止优先；涉及已发布版本的紧急事故先记录并报告用户，未经另行授权不改动生产发行物。所有 P0 保持实际推进；生产签名/发行部分受本轮冻结限制时只开展隔离实现、临时密钥验证及必要准备，明确剩余生产验收 BLOCKED/NOT RUN，不能关闭未完成 P0。
+
+### 2.1 P0 并行工作面（非穷尽清单）
+
+| 工作面 | 默认分工与边界 |
+|---|---|
+| 全 APK 反编译、源码恢复 | Lead 独占；承接 1680/15319 基准和 batch-03，按真实编译/ABI/语义证据更新覆盖 |
+| 标准 AGP、Gradle 裸命令、旧生产链退役、工程目录 | 独立 Owner，协调 #25/#52/#61，禁止 -P 或 OREKI_* 变相传参；与 Lead 共用文件须排队移交 |
+| 官方工具链及 CI | 独立 Owner，#308 等真实阻断，非发布构建验证 |
+| V3.0 + V3.2 + V4 签名 P0 | 独立 Owner，#309/#310 临时密钥、实际工具支持、隔离 APK/idsig 和验签；不碰生产密钥或发布资产 |
+| 智能自动购买器 | Android #164、Web #52，双端全局按钮、配置独占、调度及合法购买，独立源码范围 |
+| 真实游戏 P0、阶段门禁、存档、崩溃/ANR、双端关键阻断 | 动态按最新 Issue/证据派工；必要时调用真实定向测试，不伪造进度 |
+| 64 位 ABI、包名/资源治理及其他已授权 P0 | 按实时队列核实并派工，保护 ABI/存档与已发布版本；不能只做表中列举的 P0 |
+
+Lead 立即建立 P0/Owner/文件范围/worktree/依赖/状态台账，优先填充实际可用且有意义的 Subagent 槽位；受预算、并发上限、16GB 内存或文件/独占资源限制时，不虚构并行能力，先推进可独立部分。任务完成、失败或解除阻断后及时重新派工。所有阶段保留真实 Commit、PR、CI/Kody、测试证据与下一步。
 
 ## 3. Android #300 当前证据与阻断
 
@@ -87,9 +101,9 @@ Kody 在 2026-11-24 00:17 UTC 附近因 `openai_compatible / deepseek-flash / HT
 
 - 仅本轮 R127：四小时正式交付频率不作为启动发版的依据，发布状态记 DEFERRED_BY_USER（用户调整主线），不以频率要求强制生成正式 APK，不积累发版欠账。长期发布、安全、签名与存档门禁未删除，后续用户授权恢复正式发行时重新适用。
 
-## 5. 反编译主线与保留的后续专项
+## 5. 反编译与其他 P0 并行专项
 
-Twinny 在完成 §0 的安全交接、实际谷时、预算和安全门禁许可后推进。以下第 1、2 项为直接主线，第 3–6 项为后续验收或必要独立阻断处理，不改变已发布版本：
+Twinny 在完成 §0 的安全交接、实际谷时、预算和安全门禁许可后立即推进全部 P0。以下任务按 §2.1 分工并行，非 P0 后续验收按实际授权安排，不改变已发布版本。
 1. Android #300 两处 Kody 异常优先对照冻结原版 Smali/JAR 取证与最小修复，保持 `aq`、`wg6` ABI/语义和消费者一致。恢复 Kody Balanced 真实审查，按最新 HEAD 修复/回应 Thread，不能因为生日发布绕开。
 2. Android #25/#52/#61/#285 及当前 356 blocked 进入**明确 descriptor/根因分组**。原版未实质修改 Java 可以作为过渡；新增、修复和实质修改的 Android 业务必须 Kotlin，标准 Google AGP/R8/D8/DEX/APK 构建；不用假空方法、伪代码、Smali 生产补丁或 APK 二次重包充数。只有原版真实类/消费者/运行验证都具备后才降低 blocked。
 3. Web EC4 资源门槛与目标饥饿、EC11/12、首次 Reality 真正解锁链按 R126 任务书继续证据驱动修复；Android 对应玩法保持可见行为等价，不用墙钟强开、虚构资源或挑战结算。
@@ -110,13 +124,13 @@ Twinny 在完成 §0 的安全交接、实际谷时、预算和安全门禁许�
 **源码转换调度（用户最新长期要求，2026-11-24）**：15,319 类原版 APK 的 Java/Kotlin 源码转换由 **Lead 单线程独占执行**，不要拆分多个 Subagent 并发恢复，不并发重复调用 JADX/REA、付费模型、AGP/R8 全量构建或 AVD。先完成静态全量 descriptor 索引、复用既有缓存、确定性批量生成、根因分组，再由 Lead 按依赖闭包定向修复难类。已有 Subagent 转换任务须安全归并证据、保留工作树、停止重复调用；这不禁止预算许可且独立的其它任务。DeepSeek 余额 <¥10 时不启动相关收费开发，其他实际预算硬限制仍有效。
 
 
-### 5.2 保留的 P0 智能自动购买器与真实教程行为（非本轮主线）
+### 5.2 并行 P0 智能自动购买器与真实教程行为
 
 - [Android #164](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/164)、[Web #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/issues/52)：调度器独占所有原版自动购买器及全局启停、批量状态切换、购买数量切换、单项模式/数量/阈值/限制/间隔/优先级。玩家修改后下一有效 tick 按合法阶段、挑战、资源、冷却和收益重算恢复权威配置，默认 10 秒、玩家可设 1–60 秒。独立 MOD 总开关由玩家控制；关闭立即停止 MOD 执行与回写。保留挑战限制与合法结算，禁止竞争性独立执行、粗暴全开或伪造结果。真实生产 GUI 测试三全局按钮、单项、总开关、1/10/60 秒、重置、导入和各阶段购买。
 - #306/#307：左侧滑出章节抽屉、系统返回一次关闭抽屉再一次回游戏、无额外返回按钮、合理正文宽度与 Material 阅读排版。Android 打开教程须继续真实在线 Tick 与调度器，Web 行为等价；真后台/锁屏仍保持原版合法离线结算。必须实测，不凭 CI 声称已修复。
 - 修复首次大坍缩后非法 Break Infinity、提前永恒、Reality 后自动化停摆与 EC4/EC11/EC12 资源/阶段死锁；PACING FAIL 先短程诊断再长跑，不重复无意义等待。
 
-### 5.3 P0 官方工具链与 V3.0 + V3.2 + V4（仅源码恢复必要工具与隔离研究）
+### 5.3 并行 P0 官方工具链与 V3.0 + V3.2 + V4（隔离实现和验证）
 
 - #308：以实际兼容的最新稳定 Google 官方工具链为准；当前 PR 为 JDK25、Gradle9.9.2、AGP9.5.2、API37、Build Tools37.0.0，SDK 安装名 platforms;android-37.0；AGP 管理 D8/R8/AAPT2，Gradle Wrapper 校验官方 SHA-256，兼容新旧 apksigner 输出。先收口依赖 PR，核实本机工具、代码和证据。
 - #309/#310 与 [Workspace #73](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/pull/73)：最新用户目标为同一 APK 内 V3.0 旧平台经典签名与 V3.2 新平台经典+ML-DSA 混合签名，外加 V4 .apk.idsig；禁用 V1/V2/V3.1，minSdk32 保持。旧 V3-only 方案不再是最终目标，#310 过渡实现不得冒充完成。
@@ -155,7 +169,7 @@ Twinny 在完成 §0 的安全交接、实际谷时、预算和安全门禁许�
 
 **R127 首批成果**：完成全量 DEX descriptor 基准与反编译缓存核对，提交真实新增可编译源码闭包和定向验证证据。以每批源码覆盖净增长为核心，不以新 APK 发布计功。
 
-**R127 全轮完成**：全 APK 原版 DEX 逐类可追溯源码映射、合法可编译源码恢复及标准 AGP 编译路径达到 §5.1 门禁；实际覆盖、未通过的语义/ABI、剩余旧依赖及隔离运行证据必须如实记录。未完成时不得声称全源码化 PASS；不能自行开启 R128。已发布版本与线上下载/部署保持不变。既有游戏、签名、发布 P0/P1 保持可追踪，不要求在本轮抢占反编译主线或关闭未验证事项。六仓 clean 及交接保留，不破坏未提交工作。
+**R127 全轮完成**：全部获授权 P0 真实收口并提供对应验收证据；全 APK 原版 DEX 逐类可追溯源码映射、合法可编译源码恢复及标准 AGP 编译路径达到 §5.1 门禁。未达标项按真实 FAIL/BLOCKED/NOT RUN 保留，不能声明 COMPLETE 或自行开启 R128。生产签名、发行和线上部署受冻结限制的部分须等待另行授权，不冒充完成；已发布资产保持不变。六仓最终 clean 须安全收口，不破坏未提交工作。
 
 ---
-**权威边界**：本任务书记录最新用户授权，Desktop 停工/Twinny 待交接覆盖旧 Desktop 持续执行授权；反编译优先、Gradle 裸命令、已发布版本保护与本轮发版暂缓继续有效，其他长期规则、预算、安全及分支门禁不变。实际本机状态以交接证据为准。
+**权威边界**：最新全部 P0 并行授权覆盖此前反编译单主线及其他 P0 暂缓安排；Lead 单线程全 APK 转换、Gradle 裸命令、发布冻结、Desktop 停工、Twinny 峰谷/预算及实际 Owner 门禁不变。R127 编号与累计计时不变。
