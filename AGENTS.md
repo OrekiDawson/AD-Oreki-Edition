@@ -86,6 +86,8 @@
 - **工程和法律边界**：原版未实质修改的代码可验证后先恢复为 Java，新增/修复业务 Kotlin-only；原版、第三方版权与许可证逐项核实，不在公共仓擅自提交禁止再分发的反编译第三方源码。先源头编译和 ABI/功能验证，再替换冻结 JAR；不得为追求 100% 造空方法、隐藏 DEX、移除必要类或重写成熟依赖制造高风险。原版源码归属与 Gradle 外部依赖要如实分层；剩余工作不能被 356 blocked 的数字低估。
 - **预算和发布不变**：R127 Birthday Pre-release 与全 APK 源码化是两个独立门禁；生日测试版可在既定安全前提下先发，不假装源码化完成。DeepSeek 余额 <¥10 继续全员停工，GitHub 文档提交不是恢复收费开发授权；Kody/CI/Ruleset 和存档/签名保护不降低。
 
+- **全 APK 源码转换 Lead 独占、禁止并行 Subagent（2026-11-24 用户最新决定）**：原版 15,319 个 DEX 类的批量反编译/恢复 Java、Kotlin 迁移、descriptor 映射、依赖闭包恢复、ABI/构造器/字节码语义修复以及相关源码接管决策，均由**单一 Lead** 顺序执行和统一保存上下文、日志、清单及工作树。**不得将此类转换工作拆分给多个 Subagent、不得为同一 APK 多路并发调用付费模型、不得并行重复 JADX/REA 扫描、完整编译、R8 或 AVD 测试**。优先一次全量索引、脚本批处理、按根因分组、缓存复用、短程定向测试；先用确定性工具处理简单类，只把疑难闭包交给 Lead 的模型推理。Lead 每次提交按 `新增源码覆盖类数 / 受阻类数 / 当前 15,319 分母占比 / Token 与实际费用 / ABI 与运行验收` 汇报。此规则只限制**源码转换专项**，其他独立且已授权的 Web/Wiki/发布/文档任务按有效预算及 Owner 规则执行；余额 <¥10 或未知仍全员付费任务停工。已有 Subagent 转换任务必须先安全交接已产出证据、保留未提交内容并退出，不强杀、不丢进度。
+
 ### 3.2 工程目录及旧链退役
 
 - 用户明确将 [Android #61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61) 的根目录和工程目录治理定为 **P0 架构任务**，与 [Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52) `build_mod.py` 彻底退役和 [Android #25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25) 根级原生 AGP 主线并行推进；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20) 统一登记 Owner、PR 和依赖。架构 P0 不挤占用户暂停、预算硬限制、真实游戏致命 P0/P1、安全与存档故障。
