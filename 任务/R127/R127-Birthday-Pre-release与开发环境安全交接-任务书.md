@@ -1,16 +1,16 @@
-# R127｜Codex Desktop 接管、全 APK 反编译与源码恢复
+# R127｜Desktop 安全停工、Twinny 交接与全 APK 源码恢复
 
 > **编号授权**：用户于 2026-11-24 明确要求 ChatGPT 分配 R127 并编写、提交、合并本任务书。R127 是独立的下一轮任务编号，不得自行增设 R127-01、R128 或重置 R126 的计时。**文档落地≠本机 Goal 已启动，也≠R126 已完成**。
 >
-> **执行者与预算边界（2026-11-24 最新授权）**：由 OpenAI 官方 Codex Desktop 接续 R127，非 Twinny Codex，不使用 DeepSeek API；本 Desktop 会话不受 DeepSeek 峰谷时间限制。历史 DeepSeek HTTP 402 与 ¥10 余额线继续约束 Twinny/DeepSeek 及其付费 Subagent、Kody BYOK，禁止擅自充值、换 Provider、重复收费审查或超预算。此授权不是对实际预算硬停止、用户暂停、签名安全及 Required Checks 的豁免；先核实各自预算与实际资源，不因峰段本身停止 Desktop。
+> **执行者与预算边界（2026-11-24 17:50 UTC+8 最新授权）**：OpenAI Codex Desktop 立即停止新增开发，进入安全收口和交接；Twinny Codex 为拟接任 Lead，尚未确认交接完成。Twinny 必须按 DeepSeek 峰谷和实际预算运行（余额低于 ¥10、未知或 HTTP 402 时不新增付费工作），不得继承 Desktop 的峰谷豁免。旧 Desktop 执行授权只允许本次停工所需的安全收口，不能借此继续开发或发版。任何会话实际停止、Owner 转移、预算、恢复状态必须由本机回读确认。
 >
 > **本轮最新主目标（2026-11-24 17:08，UTC+8）**：用户明确要求 R127 以反编译为主，避免碰已发布的版本。优先完成冻结原版 Android 3.21.0 APK 全量 DEX 类反编译、源码恢复、可追溯映射与标准 AGP 编译验证。已发布版本作为只读保护对象，生日版交付由先前的主目标改为历史记录及后续候选交付事项；本轮默认不新发正式或预发布版本，不因交付频率触碰线上资产。除非用户另行明确授权，不启动发布或生产迁移。
 
-## 0. 最新授权：Codex Desktop 接管 R127，反编译优先
+## 0. 最新授权：Desktop 停工，准备交接 Twinny
 
-- **执行范围**：2026-11-24 用户明确授权 OpenAI Codex Desktop（非 Twinny Codex）接管并持续执行 R127，本轮获授权的反编译、源码恢复、隔离测试、Git、非发布 CI 与 PR 收口均不受 DeepSeek 峰谷时间限制。此前峰段发布例外是历史授权，不是当前要求发布的依据；不因峰段将 Desktop Goal 标为 BLOCKED(PEAK_WINDOW)。Twinny/DeepSeek 及独立收费审查仍遵守原规则。
-- **安全接管**：先查真实会话、Goal、Owner、Subagent、六仓 worktree/status、未提交修改、构建与 AVD/签名/发行占用。安全交接已有 R127，不新建 R 编号，不重置计时；仅在用户明确授权的独立 Desktop 会话首条使用原生 /goal，不在已经活跃的同一 Goal 中重复启动。记录可验证的交接状态。
-- **推进要求**：快速迭代，实质代码与测试优先，及时中文反馈；等待局部 CI/Kody/外部回执时推进独立合法任务，不连续轮询、不空唤醒 Agent、不重复构建。全 APK 源码转换仍由单一 Lead 独占，其他无冲突任务可并行。真实预算、签名、存档、权限、审查等硬阻断按具体原因标记；不因峰段本身暂停 Desktop。
+- **停止范围**：Desktop 立即停止新修改、新反编译、新构建、新测试、PR/CI 触发、审查和发布；仅允许安全中断在途本机任务、保存已有成果与日志、最小状态回读及交接记录。已启动的构建或进程若不可安全中断，记录其 Owner、PID、状态和输出，避免强杀导致损坏；不启动后续任务。停止 Desktop 所属 Subagent，不影响其他 Owner 的任务。不得将停工视作 R127 COMPLETE。
+- **交接协议**：Desktop 保存 R127 原生 Goal 状态、累计计时、六仓分支/HEAD/worktree/status、未提交变更和必要补丁、最近实际编译/ABI 证据、全量 descriptor 台账、JADX/REA 缓存、失败类/根因/下一闭包、Gradle 裸命令迁移状态及 PR/CI/审查链接；记录构建、AVD、签名、发布资源及 Subagent 是否释放。不得强推、reset/clean、stash pop 或跨 Owner 移动文件；已有安全成果可保存在原开发分支或交接文件，不为凑 clean 强行提交不合格代码。将原生 Goal 暂停或标 BLOCKED(HANDOFF)，回读实际状态；工具不能修改时明确 NOT APPLIED，等待用户停止会话。
+- **Twinny 恢复条件**：2026-11-24 18:00（UTC+8）进入通常谷时后，仍需核对真实峰谷、DeepSeek 余额及预算、Desktop 已停手、单一 Owner、工作树和资源实际释放；满足才接续同一个 R127 Goal、原计时与任务书，不另起 R128/R127 子轮或重复 /goal。未满足保持 HANDOFF_PENDING/BLOCKED，不能视为已启动。恢复后全 APK 转换仍由单一 Lead 独占，快速迭代，其他独立任务按安全授权推进。
 - **发布冻结与隔离**：不修改、删除、重签、覆盖、重新上传或重新标记已发布 APK/idsig、Release、Tag、版本号、下载地址、四渠道 latest/stable 指针、线上 Web/Pages 部署或其历史记录。不触发发布/部署工作流、生产签名密钥轮换及面向用户的覆盖安装；若发现已运行的相关任务，先核实 Owner 和安全状态，记录并隔离，不能破坏他人工作。仅可只读查验历史产物。源码恢复在独立开发分支/worktree、测试签名与隔离输出目录执行；合并前核查是否会自动部署或发布，可能触发则暂不合并。原版 XAPK/APK/DEX 也保持只读，研究输出独立存放。
 
 ### 0.1 依据与状态快照（非实时 PASS）
@@ -36,7 +36,7 @@
 1. 读取最新 [Workspace AGENTS.md](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/blob/main/AGENTS.md)、`RULES_INDEX.md`、`FACTS.md` 与相关分册；本任务书及 [R126 唯一任务书](../R126/R126-EC4死锁修复与双端真实进度验收-任务书.md)；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20)、[#47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47)。
 2. Android 读取本仓 `AGENTS.md`、`docs/DELIVERY_RULES.md`、`build-logic/` 和 [#300](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/300) 当前 HEAD、PR 描述、Kody Reviews/Threads/CI；Web 读取最新 `AGENTS.md`、EC4/Reality 相关 PR 和当前合法游戏验收结果。所有历史 SHA 仅供核对，执行前以新证据为准。
 3. **R126 仍有未完成工程和游戏任务**，不得仅凭 R127 任务书的提交宣称 R126 COMPLETE、重置原会话、抢占未提交改动或切换本机工作树。先由 Lead 读取真实 Codex/Twinny 活跃会话、Subagent ID、Git status、worktree list、R126 Goal/构建/签名/AVD 占用，记录交接，确认 R126 处于可安全交接/暂停状态后，才由用户授权的新会话执行 R127 首条 `/goal`。原会话内续做不重复发 `/goal`。
-4. 当前 Lead 为 OpenAI Codex Desktop。Twinny/Claude Code/DeepSeek 的迁移不是当前前置，不得为切换 Harness 停止 Desktop 主线；安全保留原会话、配置、工作树与证据。
+4. Desktop 当前仅负责安全交接；Twinny 是拟接任 Lead，必须满足 §0 恢复条件后才接手。保留原会话、配置、工作树和证据，不擅自更换 Harness/Provider。
 5. 共享工作树/PR/AVD/签名和正式发布均必须有单一 Owner，查证云端与本机 Agent 认领再操作，禁止并发写冲突、强推、重置或清理他人未提交文件。
 
 ## 2. R127 优先级
@@ -79,7 +79,7 @@ Kody 在 2026-11-24 00:17 UTC 附近因 `openai_compatible / deepseek-flash / HT
 
 ## 5. 反编译主线与保留的后续专项
 
-Desktop 在真实 Owner 安全交接、适用预算与安全门禁许可后持续推进，不等待 DeepSeek 峰谷窗口。以下第 1、2 项为直接主线，第 3–6 项为后续验收或必要的独立阻断处理，不改变已发布版本：
+Twinny 在完成 §0 的安全交接、实际谷时、预算和安全门禁许可后推进。以下第 1、2 项为直接主线，第 3–6 项为后续验收或必要独立阻断处理，不改变已发布版本：
 1. Android #300 两处 Kody 异常优先对照冻结原版 Smali/JAR 取证与最小修复，保持 `aq`、`wg6` ABI/语义和消费者一致。恢复 Kody Balanced 真实审查，按最新 HEAD 修复/回应 Thread，不能因为生日发布绕开。
 2. Android #25/#52/#61/#285 及当前 356 blocked 进入**明确 descriptor/根因分组**。原版未实质修改 Java 可以作为过渡；新增、修复和实质修改的 Android 业务必须 Kotlin，标准 Google AGP/R8/D8/DEX/APK 构建；不用假空方法、伪代码、Smali 生产补丁或 APK 二次重包充数。只有原版真实类/消费者/运行验证都具备后才降低 blocked。
 3. Web EC4 资源门槛与目标饥饿、EC11/12、首次 Reality 真正解锁链按 R126 任务书继续证据驱动修复；Android 对应玩法保持可见行为等价，不用墙钟强开、虚构资源或挑战结算。
@@ -95,7 +95,7 @@ Desktop 在真实 Owner 安全交接、适用预算与安全门禁许可后持�
 
 - 生成原版全 DEX descriptor → 来源分类 → 可编译本地 Java/Kotlin 文件或准确开源第三方版本/源码构建 → AGP 实际生产路径 → ABI/语义/许可证核验的唯一全量映射和自动检查；不得仅靠反编译研究输出、二进制冻结 JAR 或 Maven 坐标冒充源码化。
 - 第三方 Java/Kotlin/AndroidX/Kotlin stdlib 等只要类确实出现在原 APK 的 DEX 中就纳入全量核算；可以采用合法、可复现的 Gradle 上游源码依赖，不强行复制全部第三方代码进本仓。原 APK 没有定义的系统 SDK 类不算未完成；禁止复制禁止再分发的源码。
-- 在源编译和类语义准确前保留旧基线作可追溯研究和回退，不能伪造完成、删除必要类或破坏签名/存档/游戏真实性。全源码化 PASS 与历史 Birthday Pre-release、180 分钟五项游戏门禁独立验收，本轮不把正式发版或全游戏长跑作为反编译进展的前置。DeepSeek 余额 <¥10 时不启动相关收费开发/审查；Desktop 依 §0、§7 的授权与实际预算执行。
+- 在源编译和类语义准确前保留旧基线作可追溯研究和回退，不能伪造完成、删除必要类或破坏签名/存档/游戏真实性。全源码化 PASS 与历史 Birthday Pre-release、180 分钟五项游戏门禁独立验收，本轮不把正式发版或全游戏长跑作为反编译进展的前置。DeepSeek 余额 <¥10 时不启动相关收费开发/审查；Twinny 依 §0、§7 的交接恢复条件、实际峰谷及预算执行。
 
 **源码转换调度（用户最新长期要求，2026-11-24）**：15,319 类原版 APK 的 Java/Kotlin 源码转换由 **Lead 单线程独占执行**，不要拆分多个 Subagent 并发恢复，不并发重复调用 JADX/REA、付费模型、AGP/R8 全量构建或 AVD。先完成静态全量 descriptor 索引、复用既有缓存、确定性批量生成、根因分组，再由 Lead 按依赖闭包定向修复难类。已有 Subagent 转换任务须安全归并证据、保留工作树、停止重复调用；这不禁止预算许可且独立的其它任务。DeepSeek 余额 <¥10 时不启动相关收费开发，其他实际预算硬限制仍有效。
 
@@ -115,9 +115,9 @@ Desktop 在真实 Owner 安全交接、适用预算与安全门禁许可后持�
 - 后续明确获准后再迁移正式 AGP/官方签名链、candidate/独立 verify、发布 policy、证书谱系验证和本地拉取。四渠道同一 APK 及配套 idsig、各自 SHA-256 和实际回读，普通 APK 安装无需 idsig。签名新策略未验证前，不硬塞生日版；#309 不因源码 PR 或临时测试成功关闭。
 
 
-## 6. Desktop 接管及原 Harness 隔离
+## 6. Desktop 停工与 Twinny 安全交接
 
-- **不阻塞 Desktop 主线或生日版**。旧 Harness 的迁移属于独立安全交接事项，当前由 Desktop 继续开发；DeepSeek HTTP 402 时不得在 Claude Code/Twinny 中再次触发已无余额的 API。
+- **不进行新 Harness 迁移**：本次仅在已有 Desktop 和 Twinny 之间交接 R127。Desktop 停工后不得继续开发；Twinny 不得在 DeepSeek HTTP 402、余额不足或峰时恢复。
 - 保留原 Codex CLI/Twinny 会话与当前 R126 Goal/未提交修改，记录 SHA、工作树、Subagent、构建和 AVD 所有者。Claude Code 安装必须独立配置目录、环境变量和权限，不能覆盖 ~/.codex、zsh 系统 PATH 或 API 凭据，也不在仓库中记录密钥。
 - DeepSeek 官方 Anthropic 兼容入口仅在**账号/产品服务使用被允许**且余额恢复后进行低成本隔离测试；Claude 账号封禁不能视作已自动获得服务许可。
 - 验证真实 AGENTS.md/CLAUDE.md 读取、长 Goal 的实际字数与状态保持、Subagent、GitHub、最小 Android/Web 构建、Kody 与预算截断；不假定 Claude Code 的原生 `/goal` 与 Codex 完全相同，先按当前 CLI 的 `/help` 与实际功能查证，必要时使用短目标+文件任务书。
@@ -125,8 +125,8 @@ Desktop 在真实 Owner 安全交接、适用预算与安全门禁许可后持�
 
 ## 7. 费用、时间与停止条件
 
-- **硬停止分层**：用户暂停、实际项目/Provider 预算达到硬线、安全事故、数据损坏、签名/存档或系统安全阻断必须按适用范围停止并保存证据。DeepSeek 余额低于 ¥10、未知或 HTTP 402 时停止相关付费调用和 Subagent/Kody BYOK；不自行充值或换 Key/账号/Provider 绕开预算。OpenAI Codex Desktop 使用用户明确授权的独立服务，不得把该授权解释为增加额外费用或豁免实际项目预算。
-- **峰谷适用范围**：本 R127 OpenAI Codex Desktop（非 Twinny）完全不因 DeepSeek 峰谷时段暂停，包括本轮授权的开发、隔离构建、测试、非发布 PR/CI；不因此获得生产发布授权。Twinny/DeepSeek 及其付费审查继续适用 UTC+8 工作日 09:00–12:00、14:00–18:00 等已有规则及预算限制；不能借 Desktop 名义触发被限制的付费任务。具体用户新指令优先。
+- **硬停止分层**：用户暂停优先；实际预算、数据损坏、签名/存档或系统安全阻断按适用范围停止并保存证据。DeepSeek 余额低于 ¥10、未知、HTTP 402 时停止新增付费调用和 Subagent/Kody BYOK；不自行充值、换 Key/账号/Provider。Desktop 停工授权仅限安全交接，不允许替 Twinny 继续开发。
+- **峰谷适用范围**：Twinny/DeepSeek 及相关付费审查遵守 UTC+8 工作日 09:00–12:00、14:00–18:00 等已核实峰谷和预算规则；此前 Desktop 例外不转移至 Twinny。18:00 只是可恢复时间窗起点，不等于预算、Owner 或实际恢复已验证。
 - **交付节奏**：R127 反编译专项以源码覆盖、编译、ABI 和可追溯提交为阶段成果，不以四小时 APK 发布频率强迫发版，按 §4.3 记录暂缓；长期发布门禁保留，后续另行授权才恢复。
 - **调度与审查**：Kody 为正式 PR 审查；处理真实 Review Threads 后使用 GitHub resolveReviewThread 并回读 isResolved，禁止重复触发同 HEAD 的收费审查。Workspace 不自动付费 Kody；Lead 与 Subagent 按独立 Owner 避让，全源码转换单线程。实际费用 80% 预警、100% 硬停。
 - **等待禁止死循环**：CI、Kody、Google Drive/OneDrive 连接、发布审核没有新回执时，记录最新时间/HEAD/任务/下一动作，处理独立合法事项，或结束本轮，不连续轮询、空提交和重复付费复审。
@@ -141,11 +141,11 @@ Desktop 在真实 Owner 安全交接、适用预算与安全门禁许可后持�
 
 ## 9. 短 Goal 调用与最终验收
 
-用户已明确授权新 Codex Desktop 接续 R127。安全交接原会话并核实适用预算后，在独立 Desktop 新会话首条使用 ChatGPT 提供的 `/goal` 完整前缀与本任务书链接；若同一 R127 Goal 已活跃，仅补充任务书链接，不重复 `/goal`、不重置计时。不得开启 R128 或 R127 子编号。
+用户已要求 Desktop 停手并准备交接 Twinny；当前 R127 保持同一编号及累计计时，不重新发送 /goal。仅在 §0 交接完成、真实谷时且预算许可后由 Twinny 接续原 Goal；若无法迁移原生状态，记录真实限制并请用户决定恢复方式，不虚报计时连续。
 
 **R127 首批成果**：完成全量 DEX descriptor 基准与反编译缓存核对，提交真实新增可编译源码闭包和定向验证证据。以每批源码覆盖净增长为核心，不以新 APK 发布计功。
 
 **R127 全轮完成**：全 APK 原版 DEX 逐类可追溯源码映射、合法可编译源码恢复及标准 AGP 编译路径达到 §5.1 门禁；实际覆盖、未通过的语义/ABI、剩余旧依赖及隔离运行证据必须如实记录。未完成时不得声称全源码化 PASS；不能自行开启 R128。已发布版本与线上下载/部署保持不变。既有游戏、签名、发布 P0/P1 保持可追踪，不要求在本轮抢占反编译主线或关闭未验证事项。六仓 clean 及交接保留，不破坏未提交工作。
 
 ---
-**权威边界**：本任务书记录 R127 最新用户授权；本轮最新反编译优先及已发布版本保护覆盖旧生日发布优先与四小时发行要求；Desktop 峰谷例外继续有效，其他生效 AGENTS.md、分支保护、实际预算及安全条件不变。与历史报告矛盾时先查最新 GitHub/本机原始证据。
+**权威边界**：本任务书记录最新用户授权，Desktop 停工/Twinny 待交接覆盖旧 Desktop 持续执行授权；反编译优先、Gradle 裸命令、已发布版本保护与本轮发版暂缓继续有效，其他长期规则、预算、安全及分支门禁不变。实际本机状态以交接证据为准。
