@@ -6,6 +6,26 @@
 >
 > **单一生日目标**：在用户生日 **2026-11-24** 尽可能交付一份真实、可安装、安全可追溯的 **AD-Oreki-Edition Android Birthday Pre-release**。未通过最低发布门禁时明确 `BIRTHDAY RELEASE BLOCKED`，保留生日任务记录，不发不安全或伪装稳定的 APK。不以日期紧迫突破安全、签名、存档、审查和 GitHub 保护机制。
 
+## 0. 2026-11-24 最新用户授权：生日版 P0 峰段收口与 Goal BLOCKED 规则（覆盖历史节奏建议）
+
+> **生效范围**：仅当前 R127 Birthday Pre-release，不是永久取消 Workspace 峰谷规则，也不授权新收费、跨越预算、跳过 Kody/CI/签名、生成旧包改名、修改其它 Goal 或启动新 R 编号。当前本机 R127 Goal 已存在时只续做，不发送新 `/goal`，不重置计时。
+>
+> **当前优先级**：先确保 Android 新教程同步 PR [#304](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/304) 收口，再从已合并的 Android main 生成唯一真实签名 Birthday Pre-release 候选；优先利用已通过的 Web [#148](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/pull/148) 教程、同源生成与 34/34 校验证据。各项状态执行前重新查询 HEAD 和真实 CI，不得仅凭截图报 PASS。
+>
+> **峰段特别授权（北京时间 UTC+8、2026-11-24 18:00 前）**：允许针对生日版**直接发布阻断的 P0** 做有界收口，包括 #304 最小修复、教程 freshness/生成 SHA 对齐、必需的 CI/Kody Thread 处理、发布输入和已存在证据核对。禁止顺带开展剩余 9 个 Open PR 的普遍清仓、Smali/DEX 全量迁移、目录整理、性能专项、无关大规模回归、重复收费审查或提前启动整套 AVD/正式 Release 构建。除已被明确允许的最小 P0 收尾外，峰段仍按全局停工规则。
+>
+> **关键硬规则：当前峰段可执行的生日版 P0 一旦全部完成（或所有剩余项都不再允许在峰段安全执行），立即停止新增任务并将当前原生 Goal 明确标记为 `BLOCKED`，原因记为 `PEAK_WINDOW`，记录北京时间、完成的 P0 PR/HEAD/CI、剩余真实发布门禁、Owner、18:00 恢复点和下一条命令。若有真正阻断，分别追加 `BUDGET_BLOCKED`、`REVIEW_BLOCKED` 或 `CI_BLOCKED`，不能把峰时等待伪称永久技术故障。**
+>
+> **必须是 Goal 状态，不只是聊天文字**：若当前 Codex/Twinny/Goal Harness 有原生 `blocked`/暂停状态接口，实际调用并回读状态；若工具没有该能力，只能写清 `GOAL BLOCKED(PEAK_WINDOW) REQUESTED / NOT APPLIED` 并停止执行，不得假称已经修改原生状态。**禁止标 `COMPLETE`、结束 R127、重开 `/goal` 或修改编号。**
+>
+> **18:00 恢复**：再次确认真实本地时间、最新 `AGENTS.md`、余额与 Owner，复用原 Goal/任务编号解除 `PEAK_WINDOW` 阻断；从 Android #304 的真实最新状态接续，按「合并 → 最多一次正式 Release 构建 → APK 内教程资产 SHA/版本核验 → API37 x86_64 AVD 最小验收 → 同一 APK 四渠道 Pre-release 发布」执行。不得因为峰段暂时 BLOCKED 丢失已验证的任务进度。
+>
+> **24:00 目标**：争取在 2026-11-24 北京时间当日结束前发布；这是时限目标，不是跳过发布门禁的授权。遇到不能修复的 P0/存档/签名风险或预算硬停工，真实记录 `BIRTHDAY RELEASE BLOCKED` 并保留可复现证据。
+
+### 0.1 依据与状态快照（非实时 PASS）
+
+用户 2026-11-24 14:14（UTC+8）提供的 Codex 任务截图声称：6 仓 Open PR 35→9，关闭已覆盖 PR 22、实际合并 4，其中 Web #148 已合并；其 Node checks / Mobile Chromium / Kody / Threads 均通过。Android 教程同源产物报告 25 渲染单元、1167 记录、37653 汉字、0 草稿，逐字回读及 34/34 CI PASS。**Android #304 尚未合并；**较晚最终候选 Run `45334859943` 因教程 freshness 失败未进入 Gradle，未产出新教程 APK；较早 Run `45331453095` 的 AGP、v2/v3 签名、API37 AVD 成功，但其 APK **不包含新版教程，不可发布为生日版**。这是用户转述的历史证据，Lead 必须从最新 GitHub、CI 和 APK 重新核验，不能以此宣称当前生日版已发布。
+
 ## 1. 读取顺序、Owner 与启动边界
 
 1. 读取最新 [Workspace AGENTS.md](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/blob/main/AGENTS.md)、`RULES_INDEX.md`、`FACTS.md` 与相关分册；本任务书及 [R126 唯一任务书](../R126/R126-EC4死锁修复与双端真实进度验收-任务书.md)；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20)、[#47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47)。
@@ -90,7 +110,7 @@ Kody 在 2026-11-24 00:17 UTC 附近因 `openai_compatible / deepseek-flash / HT
 
 - **即刻硬停止**：DeepSeek 实际可用余额低于 ¥10、无法确认余额、持续 HTTP 402、周期预算达到 100%、用户暂停、存档/签名安全硬问题、磁盘 I/O/系统损坏风险、缺乏发布最小安全证据。停止新付费任务及 Subagent，保持 GitHub Issue/PR 标注 `BLOCKED`，保存未提交代码和日志，不清空工作树。
 - 预算 80% 应预警与压缩非关键模型调用；100% 全停。禁止自行充值、换 Key/账号、重启 Kody BYOK 造成新扣费。独立 OpenAI 的可用性不等于对 DeepSeek 余额的豁免；按当前用户所有项目停工规则处理。
-- 遵守真实本机峰谷与用户最新例外。通常 UTC+8 工作日 09:00–12:00、14:00–18:00 为峰时，未证实特殊放行则不进行本机主动修改/构建/收费审查。云端共享 PR/Issue 认领需要尊重 #20 与自动化暂停状态，不能靠“生日”解释为允许无上限后台运行。
+- 遵守真实本机峰谷与用户最新例外。通常 UTC+8 工作日 09:00–12:00、14:00–18:00 为峰时；**2026-11-24 生日版直接 P0 收口按本任务书 §0 的限范围授权执行**，P0 收口结束立即调用原生 Goal `BLOCKED(PEAK_WINDOW)`，18:00 后按真实证据恢复；其余事项在峰时仍停工。云端共享 PR/Issue 认领需要尊重 #20 与自动化暂停状态，不能靠“生日”解释为允许无上限后台运行。
 - **等待禁止死循环**：CI、Kody、Google Drive/OneDrive 连接、发布审核没有新回执时，记录最新时间/HEAD/任务/下一动作，处理独立合法事项，或结束本轮，不连续轮询、空提交和重复付费复审。
 
 ## 8. 交付清单与报告格式
