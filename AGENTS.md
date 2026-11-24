@@ -78,6 +78,14 @@
 - **修改触发 Kotlin 接管**：所有新增 Android 游戏业务、功能、以及旧 Java 游戏逻辑的实质修改/bug 修复，必须先将被修改的类或最小闭包转 Kotlin，再修改；禁止在 Java/Smali 中扩大业务，不允许以暂存 Java 作为绕开 Kotlin-only 的借口。真实生产的过渡 Java 可使用标准 `app/src/main/java`，Kotlin 使用 `app/src/main/kotlin`，无 duplicate class。
 - **P0 同步闭环**：与 Android #52、#61 的 AGP 唯一入口、迁移即清理同步，保留原版真实 ABI、签名、存档及运行门禁，逐批登记过渡 Java 的剩余消费者和退役点，原有 §Kotlin-only 应按本条解释为“新增/实质修改业务 Kotlin-only”，而非禁止把原版旧码恢复成未修改 Java 中间形态。
 
+### 3.1.1 原版完整 APK 的 Java/Kotlin 源码化终局（2026-11-24 用户最新决定）
+
+- **最终范围是完整 APK 而非候选清单**：以冻结的原版 Android 3.21.0 APK 两个 DEX 的 **15,319 个 class_def（`classes.dex` 10,708 + `classes2.dex` 4,611）** 作为可核对的历史基线，建立逐一 descriptor 的全量覆盖清单。此前 `1,665 / (1,665+356)=82.4%` 仅代表当前已登记源码接管/blocked 候选进度，**绝不是整个 APK 完成率**；按 15,319 分母，PR #300 候选对应 `1,665/15,319≈10.9%`，且尚有语义审查，不得宣称已全部完成。基线的去重、Kotlin/第三方归属及生产适用范围要由本机原始 DEX 再核对。
+- **完成定义**：每个原版 DEX 类都必须能映射到真实、可追溯的 Java/Kotlin 源码或已确认版本的开源上游源码，且通过标准 AGP 从源码编译/可复现依赖构建纳入最终应用；第三方开源依赖优先用正规 Gradle 源码依赖与源码可追溯路径，不机械复制全部第三方代码到 app。独立保留“源码已归档但仍靠封闭预编译 JAR/DEX”“仅 JADX 反编译可读但无法编译”“已由可复现源码构建”“官方平台/运行时供应”四种类别，不将官方运行时中本来不应由 APK 重编的类别误算项目缺口。**对于 APK 原含 DEX 类，不能仅仅写一个 Maven 坐标或保留二进制依赖就声称源码化 PASS**；须提供对应源码的版本、许可、校验信息和可复现构建/供应证明。
+- **总账与门禁**：以原版 DEX descriptor 为主键，记录 `dex/descriptor/origin/source_path_or_upstream_version/build_owner/compilable/ABI_semantic_test/status`，防止重复类与新增第三方类污染分母；分别报告 `FULL_APK_SOURCE_COVERAGE`、`LOCAL_SOURCE_COMPILED`、`UPSTREAM_SOURCE_REPRODUCIBLE`、`BINARY_ONLY_REMAINDER`、`ABI/BEHAVIOR_VALIDATED`，只有全量清单对齐、源码可获取且合法、生产路径不依赖不透明原版 classfile/JAR/手工 DEX、受影响行为验证 PASS 后才能写 `FULL_APK_SOURCE_MIGRATION=PASS`。统计数字每批从真实 DEX/AGP 产物及清单计算，不能只改台账数字。
+- **工程和法律边界**：原版未实质修改的代码可验证后先恢复为 Java，新增/修复业务 Kotlin-only；原版、第三方版权与许可证逐项核实，不在公共仓擅自提交禁止再分发的反编译第三方源码。先源头编译和 ABI/功能验证，再替换冻结 JAR；不得为追求 100% 造空方法、隐藏 DEX、移除必要类或重写成熟依赖制造高风险。原版源码归属与 Gradle 外部依赖要如实分层；剩余工作不能被 356 blocked 的数字低估。
+- **预算和发布不变**：R127 Birthday Pre-release 与全 APK 源码化是两个独立门禁；生日测试版可在既定安全前提下先发，不假装源码化完成。DeepSeek 余额 <¥10 继续全员停工，GitHub 文档提交不是恢复收费开发授权；Kody/CI/Ruleset 和存档/签名保护不降低。
+
 ### 3.2 工程目录及旧链退役
 
 - 用户明确将 [Android #61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61) 的根目录和工程目录治理定为 **P0 架构任务**，与 [Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52) `build_mod.py` 彻底退役和 [Android #25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25) 根级原生 AGP 主线并行推进；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20) 统一登记 Owner、PR 和依赖。架构 P0 不挤占用户暂停、预算硬限制、真实游戏致命 P0/P1、安全与存档故障。
