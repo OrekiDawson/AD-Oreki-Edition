@@ -11,7 +11,7 @@
 1. 读取最新 [Workspace AGENTS.md](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/blob/main/AGENTS.md)、`RULES_INDEX.md`、`FACTS.md` 与相关分册；本任务书及 [R126 唯一任务书](../R126/R126-EC4死锁修复与双端真实进度验收-任务书.md)；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20)、[#47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47)。
 2. Android 读取本仓 `AGENTS.md`、`docs/DELIVERY_RULES.md`、`build-logic/` 和 [#300](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pull/300) 当前 HEAD、PR 描述、Kody Reviews/Threads/CI；Web 读取最新 `AGENTS.md`、EC4/Reality 相关 PR 和当前合法游戏验收结果。所有历史 SHA 仅供核对，执行前以新证据为准。
 3. **R126 仍有未完成工程和游戏任务**，不得仅凭 R127 任务书的提交宣称 R126 COMPLETE、重置原会话、抢占未提交改动或切换本机工作树。先由 Lead 读取真实 Codex/Twinny 活跃会话、Subagent ID、Git status、worktree list、R126 Goal/构建/签名/AVD 占用，记录交接，确认 R126 处于可安全交接/暂停状态后，才由用户授权的新会话执行 R127 首条 `/goal`。原会话内续做不重复发 `/goal`。
-4. 用户决定保留 Codex 给 OpenAI，Claude Code + DeepSeek 拟用于本地开发，但**新 Harness 不是本次发版必需前置**；不在余额耗尽时做收费联调。Claude 账号受限不保证可使用完整 Claude 服务；接入 DeepSeek 需遵守实际服务权限，不能将第三方 API 当绕开封禁的方法。
+
 5. 共享工作树/PR/AVD/签名和正式发布均必须有单一 Owner，查证云端与本机 Agent 认领再操作，禁止并发写冲突、强推、重置或清理他人未提交文件。
 
 ## 2. R127 优先级
