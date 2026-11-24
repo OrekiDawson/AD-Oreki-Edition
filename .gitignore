@@ -94,3 +94,5 @@
 # R125 系统恢复、仓库迁移与双端开发证据
 !/reports/R125/
 !/reports/R125/**
+!/reports/R128/
+!/reports/R128/*.md
