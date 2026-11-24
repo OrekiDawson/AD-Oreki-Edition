@@ -109,9 +109,11 @@ Kodus 对“显式值等于系统默认值”的项可能在回读时归一显�
 
 **作用域仅为** `OrekiDawson/AD-Oreki-Edition-Workspace`。所有分支推送、PR 新建/更新/Ready 及重新开启，不得自动触发 Kody Code Review 或收费 PR Summary；不关闭 Android/Web/Wiki/frame-observer 的仓库既有审查设置。必要时仅在用户明确允许具体 PR、预算可用且核实重复请求状态后人工发起审查。现有 GitHub CI、Ruleset、事实核对和人工 Review 不因停用自动 Kody 而自动取消；若 Kody 被设为 Required Check，必须依法调整保护规则才能合法合并。
 
-**操作要求**：在 Kodus 的 Workspace **仓库级**有效配置里单独设置 `automatedReviewActive=false`，不要修改团队 `global`。请先检查现行 `kodus config remote keys --json` 和仓库作用域的正式 CLI 语法，再执行仓库级设置；不要凭本文猜测仓库选择参数。之后用 Kodus 非收费配置查询验证 Workspace `effective=false`，并核查其它仓库值未变化。不得为了验证开关而创建测试 PR 或触发付费 Kody。DeepSeek 当前 HTTP 402 / 余额不足时保持任何收费调用暂停。**本次仅修改 GitHub 文档，Kodus 云端配置尚未核实/更改，状态 `CONFIG_BLOCKED`**。
+**操作要求**：在 Kodus 的 Workspace **仓库级**有效配置里单独设置 `automatedReviewActive=false`，不要修改团队 `global`。请先检查现行 `kodus config remote keys --json` 和仓库作用域的正式 CLI 语法，再执行仓库级设置；不要凭本文猜测仓库选择参数。之后用 Kodus 非收费配置查询验证 Workspace `effective=false`，并核查其它仓库值未变化。不得为了验证开关而创建测试 PR 或触发付费 Kody。DeepSeek 当前 HTTP 402 / 余额不足时保持任何收费调用暂停。
 
-## 8. 变更与回滚
+2026-11-24 已通过 Kodus CLI `0.4.22` 将 Workspace 仓库级 `automatedReviewActive` 设置为 `false` 并回读确认：Workspace 生效值为 `false`、来源为 `repository`；团队 Global 仍为 `true`，Android、Web、frame-observer 仍继承 `true`，Wiki 仓库级仍为 `true`。本次配置修改未创建测试 PR，也未触发新的付费审查。
+
+## 9. 变更与回滚
 
 修改全局配置使用：
 
