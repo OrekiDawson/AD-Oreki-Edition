@@ -9,6 +9,7 @@
 - **职责与完整上下文**：ChatGPT 负责 AD MOD 的跨端开发决策、任务编号与可执行 Prompt；Lead/Subagent 负责具体源码、GitHub、CI/CD、Pages、验证和交付，不把管理报告冒充游戏成果。启动或恢复一个授权轮次，应完整读取现行跨仓及本仓适用的 `AGENTS.md`、`FACTS.md` 与事实分册、`任务/`（兼容历史 `tasks/`）、最新报告、相关源码和 GitHub/构建/运行证据；只按当前有效范围执行，不能依赖 Agent 的旧会话记忆。开发以**双端可见行为等价、真实 180 分钟最佳体验、合格稳定交付**为目标，允许不同上游版本但不允许伪造游戏进度、挑战结算、资源、成就、存档或通关结果。
 
 - **调度顺序**：用户最新暂停、预算硬限制、安全事故、数据损坏及真实 P0/P1 > Android/Web 游戏合法性、五阶段 `PACING`、真实 180 分钟终局、存档兼容及直接阻断这些目标的 CI/运行故障 > 已完成验收且满足门禁、可立即合并的 PR > 真正影响当前开发、安全、审查或发布合法性的规则 PR > 已授权且不属于前述紧急类别的正常 Android/Web 功能开发 > 其他非阻断规则、普通文档、目录整理和技术债。下文“规则 PR 优先”只表示及早发现并交由专职规则 Subagent 按风险处理，不能改变本顺序，也不能因反复规范讨论阻塞游戏主线。
+- **业务优先（长期强制，2026-11-25）**：P0 聚焦 Android/Web 真实游戏业务：智能自动购买器完整托管、进度死锁、合法阶段门禁、核心结算与存档安全、核心跨端行为等价，以及真实新档约 180 分钟终局和五阶段节奏的主要阻断。以玩家可见结果和真实运行证据排序，优先定向业务修复及最小必要验证。全 APK 源码化、全量反编译、Smali 退役、非阻断 AGP/R8/旧构建链迁移默认 P1；普通目录、工具链整理默认 P2。只有工程问题直接阻断 P0 业务修复、真实构建、运行验收或必要安全交付时，才将其最小阻断闭包临时升级为 P0，记录阻断证据，解除后恢复原级。JADX/REA 按业务需要定向分析，复用既有成果；源码覆盖率不得冒充业务完成率或通关证据。保留完整源码化终局、Android 新增/实质修改业务 Kotlin-only、迁移即清理及真实验收、签名、存档、预算、安全和发布门禁；不以全量源码恢复作为业务开发的前置条件。本条覆盖旧 R126/R127/R128 架构优先级和一次性迁移时限，不重写历史任务证据。
 - **规则批次边界**：Lead 每个合法谷时小时最多投入一个非阻断规则 PR；专职规则治理 Subagent 不受此限制，在当前授权且存在可安全执行项时应逐个收口多个规则 PR。全项目同时最多 3 个已授权、相互独立的在途付费 Kody 审查（包含 Wiki 原生自动审查），不要求填满槽位；PR 可并行 Ready，不能仅因别的审查在途而长期 Draft，实际付费触发须先核对授权、Provider、余额与并发额度，未获授权标记 `REVIEW_BLOCKED` 而非擅自收费；同一目标分支逐个合并并回读验证，不批量 Update branch。Android/Web 每日共享 100 次有效主动审查硬上限、80 次仅预警；临近上限时根据真实已用量、在途量和更高优先级实际需求动态预留，不得把 80 次预警自动升级为非阻断 PR 停审硬限制。先查真实 Critical/High 或硬阻断。等待 Kody、CI 或外部回执的 PR 标为 `WAITING`，不得连续轮询或重复请求同一 HEAD 审查；该状态不代表规则任务完成，应继续检查并推进队列中其他独立项。规则讨论反复时可记录准确证据和下一动作后切换；当队列已清空、无可安全执行事项、全部剩余规则事项均不可安全执行，或出现峰时、预算、余额、安全、用户暂停等硬停止条件时，正常释放规则治理 Subagent。除现有规则确实构成不可绕开的执行冲突外，不新建管理性规则 PR。
 - **每小时真实游戏推进**：合法谷时、会话活跃且存在授权任务时，每个自然小时至少推进一项 Android/Web 游戏核心工作：业务源码修复、真实 P0/P1、定向构建/AVD/Playwright、可复核的根因排除，或已完成的游戏修复 PR。只读规则、fetch、Issue/PR 刷新、等待 Kody、CI 绿灯和规则合并均不计游戏推进。
 - **成果分类**：规则/审查成果与游戏开发/运行验收成果分别记录。规则合并数、Review 数量或 CI 绿灯不能代表玩家体验、五项门禁或发布进度。
@@ -49,7 +50,7 @@
 - **独立验收**：`GAMEPLAY LEGALITY`、`PACING`、`ENDGAME`、`POST-ENDGAME STABILITY`、`SAVE COMPATIBILITY` 分别使用 `PASS / FAIL / BLOCKED / NOT RUN`；CI、构建、历史候选或旧 APK 的 PASS 不得替代当前真实验证。证实 `PACING FAIL`（至少 P1）立即保留证据、停止该候选无效长跑及稳定版晋升，先定向修复。
 - **稳定版与 Pre-release 双轨发布（长期授权，2026-11-22）**：用户明确允许发布供真机反馈的 **Android Release 构建的 Pre-release 测试版**，即使完整 180 分钟、五阶段 `PACING`、`ENDGAME` 等游戏验收为 `FAIL / NOT RUN / BLOCKED`，或仍有明确披露的功能性 P0/P1 缺陷；**此例外仅适用于明确标注的测试预发布，绝不豁免正式稳定版五项游戏门禁**，**Stable Release 与 Pre-release 均可计入同一个四小时交付节奏，但预发布绝不算稳定版验收 PASS**。Pre-release 必须使用真实源码/Commit、可验证签名且可安装启动的 Release APK，确认基本包名/版本码/ABI、覆盖安装签名和最低存档安全，关键高风险 Bug/失败项目明示并建议先备份存档、新档测试。已知或未排除的**不可安装/启动、破坏或不可逆迁移现有存档、签名不兼容、安全问题或产物来源不可追溯**仍阻止面向用户发布，先修复或明确 `BLOCKED`。允许带有非破坏性的错误阶段门禁、自动化或节奏缺陷供用户定向复现，但不得描述为已修复、合法玩法 PASS 或稳定版。GitHub Release 必须设置 `prerelease=true` 并与稳定版分离，标签/文件名唯一且有中文已知问题与验证状态；按用户已授权五渠道复用**同一 APK 和 SHA-256** 发布 GitHub Releases、OneDrive、Google Drive、小米云盘、本地 SSH/SFTP（2026-11-25 用户要求：Windows 侧发布渠道统一使用 OneDrive、Google Drive、小米云盘 官方客户端，不以 rclone 作为交付依赖），不覆盖旧稳定包，不分别构建，不绕过适用 CI/CD、Ruleset、签名/发布权限。公开下载链接和各渠道校验结果必须真实，任何未完成项标 `BLOCKED`。本类候选以**快速给用户真机测试**为目的，不应因未进行完整 180 分钟长跑而无限延期；当前已授权轮次可按实际交付节奏执行，无需每次为同样类型预发布重复索取授权，但仍遵守最新用户暂停、预算和安全限制。
 - **玩法与存档**：双端移除独立 STD/IAP 商店、支付、商店/广告数值加成和时间跳，保留合法游戏内升级、原版历史购买字段；各平台完成原版→MOD→原版存档双向实测，跨 Android/Web 载体不能未经验证宣称互通。自动购买器及全局控制项由 MOD 调度器统一托管，详见本节智能自动购买器规则。
-- **风险优先级**：P0 为崩溃、无法启动、非法阶段解锁、存档损坏、核心失效或伪造；P1 为 PACING/终局瓶颈、自动化失效、严重 GUI 延迟与重要跨端差异；P2 为非阻断体验优化及一般工具链整理（不含现行交付规则明确列为一级架构主线的工程迁移）。优先 AVD/Playwright 真实复现、根因分析与最小修复。
+- **风险分级**：P0 为真实游戏核心失效（包括核心自动化失效、进度死锁、非法解锁、严重节奏/终局阻断、核心跨端行为不一致）、崩溃、无法启动、存档损坏、伪造及直接阻断这些目标的必要工程问题；P1 为其他显著玩法/GUI/节奏差异及非阻断源码化、AGP/R8/旧链迁移；P2 为非阻断体验优化与普通目录/工具链整理。以 Workspace §1.1 为权威，优先真实复现和最小必要修复。
 - **Android/Web 技术权威**：Android 保持 **3.21.0** 原版基线，Web 保留各自冻结的上游版本，MOD 可见玩法必须一致。Android **新增和实质修改业务全部 Kotlin**；允许已冻结原版 Smali/DEX 经 ABI/语义验证后临时恢复为未作功能扩展的 Java，凡要新增/修改其业务必须先迁到 Kotlin；禁止在 Java/Smali 新开发业务、Kotlin 空壳和仅改包装的伪迁移；执行现有 §67 语义化命名规则，混淆标识符仅限必要 ABI 适配处。真实链路要求 `Kotlin → D8 → DEX → APK` 可追溯可验证。渐进迁移标准 **AGP + R8 + Google 官方构建方式**、最终淘汰 apktool；每替换旧环节，先核对包名、资源、DEX/ABI、签名、安装、运行和存档兼容，再替换、退役，**不得为迁移牺牲现有 3.21 稳定构建或交付**。
 - **Bug 主动定位与原版对照**：满足内存、AVD 独占和设备安全门禁后，**优先使用真实 APK+AVD/必要真机及 Chromium/Playwright 手机视口查 Bug**，不等玩家逐项反馈。Android 联合 logcat、崩溃栈、Gradle、DEX/ABI 与截图；Web 联合 console、DOM、浏览器行为、存档与截图。同条件对照 Android/Web，并按改动点对照官方原版的真实阶段、GUI 和挑战入口；明确记录`症状 → 复现 → 根因 → 修复 → 定向验证`。禁止用隐藏异常、遮挡 GUI、假完成位或跳过检查掩盖错误解锁。
 - **合法挑战**：挑战只允许通过原版真实结算入口完成，可以加速合法过程，不能直接写完成状态。
@@ -64,25 +65,25 @@
 - 长跑/CI 用独立 Runner 和可恢复日志；禁止 shell `sleep 585`、长时间阻塞、连续空轮询；**本地 Codex 会话内原生 `clock.sleep` 等待下一谷时巡检窗口属于本节明确授权的例外**，不可用 shell 轮询、常驻守护进程或系统调度器替代；会话结束即停止。AVD 与签名资源串行/独占；`/tmp` 空间不足先查文件系统及 inode，不清空其他进程文件。
 - 任务细节参见 [项目管理/Agent调度规范.md](项目管理/Agent调度规范.md)、[.agent-runtime/MULTI_AGENT_RULES.md](.agent-runtime/MULTI_AGENT_RULES.md)、[FACTS.md](FACTS.md)；这些文件的旧状态/停止规则与本文件冲突时以本文件为准。
 
-## 3. Android 架构 P0 协作
+## 3. Android 架构与工程协作
 
 - **P0 正式 APK V3.0 + V3.2 混合签名及 V4**：minSdk 保持 32，目标为同一 APK 内 V3.0（原 K0 经典密钥，API 32–36）和 V3.2（API 37+，独立新经典 C_K1 与新 ML-DSA PQC_K1 双签名者），外加与该 APK 字节精确绑定的 V4 `.apk.idsig`；禁用 V1/V2/V3.1。K0 保留为经典 fallback 和可信签名谱系根，两把新密钥必须独立生成并共享经 K0 授权的完整前序谱系；不得复用 K0 为混合经典密钥。保留包名、存档、历史 APK，单指纹门禁演进为严格固定的 K0/C_K1/PQC_K1 身份、合法谱系、SDK 范围、抗剥离属性与官方密码学验签；不能任意接受多个证书。优先 Google 官方 AGP/apksig/apksigner；若 AGP 无完整混合 DSL，只允许验证后的官方工具对 AGP 未签名产物一次正式签名并生成 V4 sidecar，禁止重签已签 APK 或手工拼接签名块。先用临时密钥实测 V3.2+V4 组合是否由实际工具及平台支持，验证 API 32/36/37 安装、同包覆盖升级、正常与增量安装、篡改拒绝和经授权的安全回退，再在受保护签名环境迁移生产密钥；不能宣称现有工具已支持该组合。V4 若需官方扩展格式则按真实工具输出核实，不自行编造。GitHub Releases、OneDrive、Google Drive、小米云盘与本地 SSH/SFTP 各发布渠道必须交付同一 APK 及配套同一 idsig，各自 SHA-256、原子关联与校验；普通 APK 安装不依赖 idsig。历史资产不改写。Kody、CI、预算与存档门禁不变；原 V3.0-only 路径仅为过渡，不能作为 P0 完成或最终签名策略。
 
 ### 3.1 全量 Smali/DEX 源码接管
 
-- **最新用户授权覆盖旧试点节奏**：R126 目标为本次夜间执行窗口**一次性完成原版 Android 3.21.0 生产 Smali/DEX → AGP 可编译 Java/Kotlin**、切断 Smali 生产补丁/手工 DEX 注入、彻底退役 `scripts/build_mod.py` 与旧 APK 二次拼装。不再把“先做一个小闭包、未来多轮慢慢推进”当作任务终点；内部最小闭包增量编译/提交仍用于安全集成。此目标未完成前不得写 PASS。
+- **长期源码化目标（P1）**：逐步完成原版 Android 3.21.0 生产 Smali/DEX → AGP 可编译 Java/Kotlin，切断 Smali 生产补丁/手工 DEX 注入、退役 `scripts/build_mod.py` 与旧 APK 二次拼装。优先复用已有分析成果，按业务需求及最小自洽依赖闭包增量集成；非阻断部分不挤占 P0 游戏业务，不再要求单个历史执行窗口一次性完成。终局未满足原有完成门禁前不得写 PASS。
 - **生产改动规则**：JADX 对受保护原版 XAPK/APK/DEX 一次全量反编译，仅输出研究性 Java 参考；REA/JADX/xref 辅助修复混淆、重载、反射、控制流与 ABI。原版**未实质修改**代码允许暂存 `app/src/main/java`；新增、修复或实质改动业务先迁 `app/src/main/kotlin`。同一 descriptor 仅一个生产实现，不允许把未修复的全量反编译目录直接塞进 Source Set，也不允许用空方法、伪逻辑或跳过功能冒充恢复。
-- **迁移即清理**：Lead 核查现有 R126 worktree/Owner/PR，Subagent 分离依赖闭包并行恢复；16GB 主机避免重复重型 JADX、并发 AVD/Release。每批经标准 AGP 编译和必要运行证明后，同批删除对应旧生产 Smali、`build_mod.py` 生产入口、手工 DEX/旧打包调用及无其他消费者的工具。保留冻结基线、存档、签名、研究证据与仍被共用的 SDK/JDK/AGP。
+- **迁移即清理**：Lead 核查现有 worktree/Owner/PR，按现行单一 Lead 规则增量恢复；16GB 主机避免重复重型 JADX、并发 AVD/Release。每批经标准 AGP 编译和必要运行证明后，同批删除对应旧生产 Smali、`build_mod.py` 生产入口、手工 DEX/旧打包调用及无其他消费者的工具。保留冻结基线、存档、签名、研究证据与仍被共用的 SDK/JDK/AGP。
 - **唯一完成门禁**：`PRODUCTION_SMALI_FILES=0`、`PRODUCTION_SMALI_DEPENDENCIES=0`、`MANUAL_DEX_INJECTION_PATHS=0`、`BUILDMOD_PRODUCTION_DEPENDENCIES=0`、`LEGACY_APK_REPACK_PATHS=0`，且 `AGP_FULL_GAME_BUILD`、`GAME_STARTUP_AND_TICK`、`SAVE_COMPATIBILITY`、`REQUIRED_RUNTIME_CHECKS` 真实 PASS。保留资源/ABI、API37、签名、正式包名、Kody/CI/规则集与合法挑战结算；正式 Release 本轮最多一次。失败保留真实 descriptor/调用方/日志，写 BLOCKED/FAIL，不以删除文件制造假零残留。
-- **优先级边界**：与根级 AGP、构建链退役并列最高架构 P0；真实玩家 P0、ANR、存档损坏、安全/预算可以即时抢占。完成 Smali 生产依赖清零后集中性能优化。沿用 R126，不新 `/goal`、编号或计时。权威 Issue：[Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52)、[#61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61)、[#25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25)、[Workspace #47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47) 和 [#20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20)。
+- **优先级边界**：全量源码恢复、根级 AGP、旧构建链退役默认 P1，以业务需求驱动，直接阻断 P0 时仅最小闭包临时升级；性能缺陷可直接按玩家影响定向修复，无需等待全量 Smali 清零。权威 Issue：[Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52)、[#61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61)、[#25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25)、[Workspace #47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47) 和 [#20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20)。
 
-- **跨仓协调**：Workspace 统一记录 Android 依赖清零、真实编译/运行、Owner、PR/Review、CI、各仓受影响引用和失败证据，Web/Wiki/Pages 不承担 Android 业务迁移。除安全/真实玩家 P0 外优先确保该架构闭环，不增加与 R126 冲突的独立 Goal。
+- **跨仓协调**：Workspace 统一记录 Android 依赖清零、真实编译/运行、Owner、PR/Review、CI、各仓受影响引用和失败证据，Web/Wiki/Pages 不承担 Android 业务迁移。按业务优先规则推进，不因全量架构闭环阻断游戏主线。
 
 #### 3.1.1 遗留 Java 与 Kotlin 边界
 
 - **Android 过渡规则**：冻结基线既有 Smali/DEX 可以先还原为经证据验证、未主动改写业务语义的临时 Java，供 AGP 标准工程编译或短期兼容；无需把所有旧代码一次性翻译成 Kotlin。仅有反编译 Java 文件不等于已恢复编译/运行语义。
 - **修改触发 Kotlin 接管**：所有新增 Android 游戏业务、功能、以及旧 Java 游戏逻辑的实质修改/bug 修复，必须先将被修改的类或最小闭包转 Kotlin，再修改；禁止在 Java/Smali 中扩大业务，不允许以暂存 Java 作为绕开 Kotlin-only 的借口。真实生产的过渡 Java 可使用标准 `app/src/main/java`，Kotlin 使用 `app/src/main/kotlin`，无 duplicate class。
-- **P0 同步闭环**：与 Android #52、#61 的 AGP 唯一入口、迁移即清理同步，保留原版真实 ABI、签名、存档及运行门禁，逐批登记过渡 Java 的剩余消费者和退役点，原有 §Kotlin-only 应按本条解释为“新增/实质修改业务 Kotlin-only”，而非禁止把原版旧码恢复成未修改 Java 中间形态。
+- **增量同步闭环**：与 Android #52、#61 的 AGP 唯一入口、迁移即清理同步，保留原版真实 ABI、签名、存档及运行门禁，逐批登记过渡 Java 的剩余消费者和退役点，原有 §Kotlin-only 应按本条解释为“新增/实质修改业务 Kotlin-only”，而非禁止把原版旧码恢复成未修改 Java 中间形态。
 
 ### 3.1.1 原版完整 APK 的 Java/Kotlin 源码化终局（2026-11-24 用户最新决定）
 
@@ -96,7 +97,7 @@
 
 ### 3.2 工程目录及旧链退役
 
-- 用户明确将 [Android #61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61) 的根目录和工程目录治理定为 **P0 架构任务**，与 [Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52) `build_mod.py` 彻底退役和 [Android #25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25) 根级原生 AGP 主线并行推进；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20) 统一登记 Owner、PR 和依赖。架构 P0 不挤占用户暂停、预算硬限制、真实游戏致命 P0/P1、安全与存档故障。
+- 将 [Android #61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61) 的根目录和工程目录治理定为 **P1 工程迁移任务（普通目录整理 P2）**，与 [Android #52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52) `build_mod.py` 彻底退役和 [Android #25](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/25) 根级原生 AGP 主线并行推进；[Workspace #20](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/20) 统一登记 Owner、PR 和依赖。不得挤占游戏 P0；仅直接阻断闭包临时升 P0。
 - **迁移即清理**：每替代一段实际可达的旧构建链，必须同批删除失效的 `build_mod.py` 逻辑/调用、旧 Groovy task、冗余目录、已无消费者的独占工具及无效路径；共享工具只有在所有消费者归零后删除。新 Kotlin/AGP 包装旧 Python 不算退役；避免长期新旧两套并存。由不同 Agent 在独立工作树并行推进可拆的代码、目录与 CI 闭包，不抢占唯一 AVD/签名/正式构建。
 - **交付定义**：每批提交实际代码/目录变更和 Commit/PR、删除项、仍需保留的消费者、最小必要真实验证与磁盘收益；最终根级 AGP 唯一入口、`build_mod.py` 与旧 Groovy/Smali 文本生产链退出，签名、存档、游戏完整性与 CI 发布门禁真实 PASS。其他仓库仅在对应引用、内链、发布协同时配合，不因跨仓规则获得 Android 本机 sudo 或部署权限。
 - 规则 PR 合并后需立即传递 Merge Commit 给本机 Lead，安全同步并回读本机文件；无法连接记录 `LOCAL_SYNC_BLOCKED`。沿用当前 R126，不新增 `/goal`、任务编号或重复构建。
@@ -108,7 +109,7 @@
 
 #### 3.2.1 官方 AGP 构建职责
 
-- Android P0 #52/#61 的最终目标不是让 `build.gradle.kts` 仅在目录/行数上像普通 Android 项目，而是**正式 APK 全链采用 Google 官方 AGP 的任务与责任分工**：Gradle Kotlin DSL 声明式配置 + 唯一 `:app` 模块，AGP 处理 Kotlin/过渡旧 Java 编译、Manifest、AAPT2、D8/R8、APK 打包/签名。
+- Android #52/#61 的最终目标不是让 `build.gradle.kts` 仅在目录/行数上像普通 Android 项目，而是**正式 APK 全链采用 Google 官方 AGP 的任务与责任分工**：Gradle Kotlin DSL 声明式配置 + 唯一 `:app` 模块，AGP 处理 Kotlin/过渡旧 Java 编译、Manifest、AAPT2、D8/R8、APK 打包/签名。
 - 项目自定义 `build-logic/` 只将冻结上游 APK 的合法特殊输入转成 AGP 可消费的标准源码/资源，不能维持第二套 APK 拼装、Smali 文本生产补丁、手动 DEX 注入、构建后覆盖 APK 或独立 zipalign/apksigner 作为正式交付链；后续哈希检验与五渠道复制同一 APK 仍独立保留。
 - 每替换旧环节，同批退役 `build_mod.py` 对应生产调用和没有其他消费者的专属工具；旧 Smali/DEX 可暂时恢复原样 Java，但凡新增/修改业务必须 Kotlin。以 AGP 标准任务、真实 ABI/资源、签名、安装、存档、游戏与 CI 门禁分别验收，不伪造 PASS；仅 Android 本机 Owner 执行系统级迁移，其他仓库继承适用协作边界。沿用 R126，不新 /goal。
 
@@ -117,7 +118,7 @@
 - **支持矩阵正式变更**：Android MOD 正式生产仅支持 `arm64-v8a` 与 `x86_64`；取消 `armeabi-v7a`、`x86` 32 位 JNI/NDK 兼容。标准根级 `:app` AGP NDK ABI 过滤、`jniLibs`、实际 APK `lib/<abi>/`、CI/发行和文档必须一致，禁止发布后手工重包或以删除文件掩盖缺失的 ARM64 原生库。冻结基线、研究档案/DEX 与 Java/Kotlin 方法签名、反射和存档兼容不得为“去掉 ARMv7”误删。原版必要 JNI 必须真实取得对应 64 位实现后才能称 PASS。
 - **测试设备默认**：日常开发和大多数定向回归使用用户 **x86_64 Linux 电脑上的唯一 Android AVD**（目前目标 API 37），由 AVD Owner 独占；不要求每个普通 PR 都占用用户手机。用户 **Android 真机**（历史设备 Xiaomi 23113RKC6C / Android 16，以实时 ADB 验证为准）仅在可用且用户授权时**偶尔**进行 ARM64 安装、冷启动、原生库/性能、存档与设备差异抽样测试；不默认当成长期 CI 或自动调用设备。
 - **退役任务特殊验收**：需核查原版/生产 `.so` ABI 及必要 64 位替代、`adb shell getprop ro.product.cpu.abilist`，生产 APK 只含两种允许 ABI 的 JNI、无 32 位原生库，x86_64 AVD 安装/启动/Tick/存档 PASS。ARM64 真机证据必须单列 PASS/FAIL/NOT RUN；没测试不得冒充已验证，真机暂不可用不能阻断其他独立工作。Release/签名/Kody/CI/合法结算/存档门禁仍有效。
-- **与全量 Smali 迁移并列 P0**：同属当前 R126 的架构目标，资源和 Owner 避让，不重复全仓审计、不创建新 `/goal` 或 R 号；用户数据、真实玩家 P0、安全/预算优先。权威 Issue：[Android #285](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/285)、[#52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52)、[#61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61)、[Workspace #47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47)。
+- **优先级与协作**：ABI 支持矩阵及验收要求保持不变；非阻断迁移为 P1，直接阻断玩家安全、核心业务或必要交付的最小范围按实际风险升级，避免与源码恢复争用资源。权威 Issue：[Android #285](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/285)、[#52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52)、[#61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61)、[Workspace #47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47)。
 
 - **跨仓分工**：Workspace 追踪 Android #285 的 ABI/测试证据和相关 PR，Web/Wiki/Pages 仅修正受影响链接与支持说明，不能冒充 Android 构建验收。
 
