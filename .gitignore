@@ -96,3 +96,10 @@
 !/reports/R125/**
 !/reports/R128/
 !/reports/R128/*.md
+
+# R129 Windows 工具链与双端业务开发（仅纳入报告与可复现脚本，证据二进制仍忽略）
+!/reports/R129/
+!/reports/R129/*.md
+!/reports/R129/scripts/
+!/reports/R129/scripts/*
+!/项目管理/Windows工具链清单.md
