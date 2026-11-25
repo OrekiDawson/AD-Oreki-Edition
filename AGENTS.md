@@ -19,6 +19,8 @@
 - **付费硬门禁**：累计支出达周期预算 **80%** 时报告并压缩非关键调用；达 **100%** 或下一批调用可能超预算立即停止新增收费任务。DeepSeek 实际可用余额 **低于 ¥10** 时全员暂停；余额未知、凭据撤销或无预算时默认不产生付费调用。不得自行充值、重建密钥、切换账号/Provider 绕开限制。
 - **费用归因**：区分 DeepSeek Harness **账号登录态**、API Key 与 Kodus BYOK；依据真实账单记录金额、调用与有效修复，不把某个 Key 的全部费用武断归给 Kody。规则文件不是云端扣费上限，云端 Provider/订阅/自动审查需在平台侧独立停用。
 - **费用与时间窗**：本地 Codex 峰谷规则见本节最新授权窗口（UTC+8 工作日 09:00–12:00、14:00–18:00 为峰时）；费率、工作日调休与最新用户授权仍需实时核验，不将峰谷规则误当为模型 Provider 的实际硬限流。未完成的 Goal 如实保持暂停或阻塞状态，不伪记 complete。
+- **Windows PowerShell 执行入口（2026-11-25 用户长期要求）**：Windows 原生会话中的所有 PowerShell 命令、脚本、MCP 工具调用、维护任务和交接示例统一使用 PowerShell 7+ 的 `pwsh`，禁止使用 Windows PowerShell `powershell.exe`。调用文件时采用 `pwsh -NoProfile -File <path>` 或等价显式入口；工具发现、PATH、文档示例和自动化不得回退到 `powershell.exe`。仅第三方程序内部不可控的兼容层可如实记录例外，不得把该例外扩展为 Agent 的默认入口。
+- **Codex 会话完成不主动结束（2026-11-25 用户长期要求）**：Codex 完成一个任务、阶段、报告或停工收口后，只返回结果并进入 `IDLE / PEAK_PAUSED / PAUSED`，不得主动退出进程、关闭 Codex 会话、结束 app-server 或执行自终止命令，除非用户明确要求结束会话，或发生预算、安全、系统关机等不可继续硬条件。停工状态下保持会话可用并等待用户下一条指令，不自动恢复业务开发；交接文档不得再要求 Codex “保存报告后结束会话”，应写为“返回结果并保持会话空闲”。
 
 - **Workspace 禁止自动 Kody 审查（2026-11-24 用户最新长期授权）**：`OrekiDawson/AD-Oreki-Edition-Workspace` 仓库所有分支 `push`、PR 新建、更新、`synchronize`、`ready_for_review`、重新打开及普通文档/任务书提交**均不得自动触发 Kody 代码审查或付费 PR Summary**。该仓 Kody 审查只允许在用户针对具体 PR 显式批准、预算/Provider 可用且需要审查时按当前 HEAD 手动触发一次；同一 HEAD/配置去重，不利用其他自动事件代触发。此规则**仅适用于 Workspace**，不更改 Android、Web、Wiki、frame-observer 的 Kody 设置或各自真实 Required Checks。若 Workspace GitHub Ruleset 将 Kody 设为必需状态，应先依法调整仓库分支保护/审查要求；不得通过伪造 PASS、管理员绕过或空提交合并。**仅修改 `AGENTS.md` 不会关闭 Kodus 云端 Webhook**，必须在 Kodus 的 Workspace **仓库级配置**设 `automatedReviewActive=false`（或可核验的等效关闭设置），不动全局配置，并用非收费的配置回读验证；在此配置尚未实际关闭、DeepSeek 余额不足时，避免以 Ready/推送测试触发收费审查，记录 `CONFIG_BLOCKED`。Workspace 的人工 GitHub Review、CI、事实核验和现有分支保护继续有效。
 
