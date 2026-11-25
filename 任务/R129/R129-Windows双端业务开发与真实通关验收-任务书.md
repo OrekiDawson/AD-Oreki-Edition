@@ -117,7 +117,8 @@
 - Stable Release 必须通过完整五项真实游戏门禁及适用来源、签名、构建、安装、CI/Ruleset、审批与安全门禁。Pre-release 允许最低安全门禁已具备但有明确披露的非破坏性 P0/P1、PACING/ENDGAME FAIL/NOT RUN，独立唯一 Tag、真实 Commit、中文风险说明，设置 prerelease=true、latest=false，不冒充稳定或五项 PASS。
 - 不可安装启动、来源不明、签名不兼容、存档损坏、不可逆迁移风险、安全或强制门禁失败，仍阻断对应发布。R128 旧冻结必须核实最新用户授权与实际解除条件；不得只因新编号自动解除。
 - 在已授权可安全发布的非峰时窗口每四小时至少一份合格 Stable 或 Pre-release，两类同等计一次，峰时按现行规则可跳过，不积欠账；不为追频率破坏门禁。
-- 五渠道必须同一已签名 APK 与 SHA-256：GitHub Releases、OneDrive、Google Drive、小米云盘、本地 SSH/SFTP。Windows 三家云盘均用官方客户端，不以 rclone 为交付依赖；若签名方案要求 .apk.idsig，配套同一 sidecar 与哈希也须逐渠道验证。不得分别构建。记录远端实际同步/下载、链接或授权路径、大小和哈希；写入本地同步目录不等于远端完成。预发布独立目录且不覆盖 stable/latest；五渠道全完成才算完整交付，不虚构发布能力。保护签名密钥/存档/历史资产。
+- 五渠道必须同一已签名 APK 与 SHA-256：GitHub Releases、OneDrive、Google Drive、小米云盘、本地 SSH/SFTP。Windows 三家云盘均用官方客户端，不以 rclone 为交付依赖；若签名方案要求 .apk.idsig，配套同一 sidecar 与哈希也须逐渠道验证。不得分别构建。记录远端实际同步/下载、链接或授权路径、大小和哈希；写入本地同步目录不等于远端完成。预发布独立固定路径且不覆盖 stable/latest；五渠道全完成才算完整交付，不虚构发布能力。保护签名密钥/存档/历史资产。
+- **滚动替换而非追加（2026-11-25 用户长期授权）**：GitHub Releases 保留独立 Tag、版本资产及历史归档，不覆盖或删除历史 Release。OneDrive、Google Drive、小米云盘、本地 SSH/SFTP 四个渠道均采用固定路径/固定文件名滚动更新，每个渠道仅保留最新一份 Stable APK 和最新一份 Pre-release APK（建议 `AD-Oreki-Edition-Stable.apk`、`AD-Oreki-Edition-PreRelease.apk`）及各自必要配套 idsig；不再按版本号新增永久目录或 APK，不生成重复同步副本。两类发行严格隔离；新 Stable 只替换旧 Stable，新 Pre-release 只替换旧 Pre-release，GitHub 归档及有效恢复点保持可取回。先校验新签名产物及旧版可恢复性，在同卷/同渠道临时暂存后安全替换（支持时原子重命名；云盘用官方客户端实际覆盖同一对象/路径），APK 与 idsig 必须匹配，校验远端同步、大小、SHA-256 与可下载性；失败保留或恢复上一个可用版本，记录 BLOCKED，不宣称交付成功。确认新版本校验完成且旧版本有可取回归档后，安全回收仅属本项目的已被替代冗余 APK、配套文件、临时文件与无消费者旧版本目录；不得删除唯一产物、有效回滚点、历史证据、存档、密钥或其他用户文件。记录渠道固定路径、版本、哈希、替换结果和实际释放空间；不通过多个本地长期副本换取五渠道交付。覆盖历史云盘/SSH 按 release-id 追加版本目录的规范，不改变五渠道一致性、四小时节奏、签名、稳定/预发布及发布门禁。
 - Web 依据当前准确源码与实测验收后按受保护流程部署 oreki.net、验证移动端、HTTPS、线上来源；Wiki 与 Pages 按各自主责更新准确的引用，不借此任务启动无关大规模内容治理；不干扰现有 ChatGPT Work Owner。
 
 ## 8. 每三分钟反馈、交接与完成定义
