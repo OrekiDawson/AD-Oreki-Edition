@@ -1,102 +1,49 @@
-# AD-Oreki-Edition 总项目
+# 反物质维度 · Oreki Edition
 
-这是 Android、Web、中文 Wiki、屏幕观测工具与 Pages 发布链的**总管理仓库**，负责中文导航、项目级规则、事实索引、任务交接及跨平台差异。生产源码只保留在各自独立子仓库中，本仓不转为 Submodule，也不合并子仓库历史。
+**从一点反物质开始，走过无限、永恒与现实。**
 
-当前按用户明确授权执行 **R125**：完成 2026-11-22 严重卡死事故后的 Git 现场恢复、五仓中文目录集中迁移、工作树与路径修复，并恢复 Android/Web 真实游戏开发。R124 的历史成果和证据不重记为 R125。
+[在线游玩](https://oreki.net/) · [下载 Android 版](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/releases) · [阅读中文 Wiki](https://wiki.oreki.net/)
 
-## 快速入口
+《反物质维度》（Antimatter Dimensions）是一款关于数字增长、重置与探索的增量游戏。当一个数量级已经远远不够，新的机制便会改变你理解增长的方式。
 
-| 想查找什么 | 去哪里 |
+Oreki Edition 希望保留这种乐趣，同时缩短重复等待，让玩家把更多时间花在发现新机制、作出选择和迎接下一次突破上。
+
+## 五个仓库，一款游戏
+
+| 项目 | 你能在这里找到什么 |
 | --- | --- |
-| 当前授权、预算与合并约束 | [工作区 Agent 规则](AGENTS.md) |
-| 已确认事实及对应证据 | [事实索引](FACTS.md) · [事实分册导航](项目管理/事实/README.md) |
-| 历史原始事实 | [历史事实完整汇编](项目管理/历史事实完整汇编.md)（只读历史快照） |
-| Android/Web 机制差异 | [双端差异表](WEB_ANDROID_DIFFERENCES.md) |
-| 子仓库及实际源码入口 | [仓库索引](项目管理/仓库索引.md) |
-| 本地 Git 工作树与历史路径 | [工作树映射记录](项目管理/工作树映射.md) |
-| 任务、运行证据与交接 | [任务索引](任务/INDEX.md) · [运行报告](reports/) · [交接索引](项目管理/交接记录/INDEX.md) |
-| R125 故障恢复与迁移证据 | [R125 恢复报告](reports/R125/R125-故障恢复与全仓集中迁移报告.md) |
-| 目录清理与中文命名规则 | [目录与中文命名约定](项目管理/目录与中文命名约定.md) |
-| 旧暂停与历史规则 | [历史暂停记录](archive/项目暂停记录.md) |
+| [Android](https://github.com/OrekiDawson/AD-Oreki-Edition-Android) | 手机上的游戏、Kotlin 扩展与移动端体验 |
+| [Web](https://github.com/OrekiDawson/AD-Oreki-Edition-Web) | 浏览器中的游戏与前端实现 |
+| [中文 Wiki](https://github.com/OrekiDawson/AD-Oreki-Wiki) | 游戏百科、攻略、原版译文和工程知识 |
+| [Frame Observer](https://github.com/OrekiDawson/frame-observer) | 用真实截图、控件树与日志观察 Android 应用 |
+| [网站部署](https://github.com/OrekiDawson/OrekiDawson.github.io) | oreki.net 的静态发布副本 |
 
-`FACTS.md`、`RULES_INDEX.md` 与 `AGENTS.md` 保留原有工具兼容入口，不把当轮构建结果写成永久状态；有效源码 HEAD、PR、Actions、发布状态和余额应在各平台实时核对。
+本仓库是这些独立项目的协作地图：维护共同设计、技术事实、开发资料和交付证据，而不是另一份游戏源码。各项目保留独立的 Git 历史。
 
-## 项目组成
+## 我们想做怎样的 MOD？
 
-| 目录 | 用途 |
-| --- | --- |
-| `安卓端/` | Android MOD 源码、Gradle 构建、官方基线与 APK 验证 |
-| `网页端/` | Web MOD 源码、浏览器运行入口与 Web 测试 |
-| `中文维基/` | Wiki 源码、内容与 Quartz 站点 |
-| `网站部署/` | GitHub Pages 部署副本 |
-| `屏幕观测/` | Android 截图、帧统计、控件树和日志观测 |
-| `工作树/` | 各独立仓的链接 Git 工作树 |
-| `项目管理/` | 仓库索引、工作树映射、事实分册、交接和目录治理 |
-| `任务/` | 当前与历史任务、执行条件和验收口径 |
-| `reports/` | 设备、CI、游戏长跑与版本关联证据 |
-| `文档资料/` | 设计、研究、环境说明与历史技术资料 |
-| `shared/` | 跨端共享规范 |
-| `脚本/`、`.agent-runtime/` | 本机项目操作和 Agent 工具入口 |
+- **快，但不跳过游戏。** 以约三小时的真实新档体验为目标，保留无限、永恒、现实、天神及最终突破的成长过程。
+- **自动化，但不替玩家造进度。** 让调度器处理重复操作，资源、挑战、成就与重置仍由合法游戏机制结算。
+- **两端，同一套玩法。** Android 与 Web 采用不同工程实现，目标是让玩家获得一致的核心机制与体验。
+- **不靠商店加速。** 移除额外付费商店与数值加成，以原版双向存档兼容为目标和发布门禁。
 
-曾并存的旧英文仓库目录已在 R125 本地迁移为中文直属目录；历史报告中的旧路径保留为当时事实，不改写。工程接口要求的包名、模块名、配置文件名和协议路径保持原样。
+这些是持续开发与验收的目标，不是对每一份已发布版本的通关时间或兼容性的保证。
 
-## 独立仓库
+## 从哪里开始贡献？
 
-| 项目 | GitHub 仓库 | 本地主检出 |
-| --- | --- | --- |
-| Android MOD | `OrekiDawson/AD-Oreki-Edition-Android` | `安卓端/` |
-| Web MOD | `OrekiDawson/AD-Oreki-Edition-Web` | `网页端/` |
-| 中文 Wiki | `OrekiDawson/AD-Oreki-Wiki` | `中文维基/` |
-| 屏幕观测 | `OrekiDawson/frame-observer` | `屏幕观测/` |
-| GitHub Pages | `OrekiDawson/OrekiDawson.github.io` | `网站部署/` |
+想修改玩法，去 Android 或 Web 源码仓库；想讲清楚一个机制，去 Wiki；想研究实际运行画面，试试 Frame Observer。
 
-各仓库独立维护 Git 历史、分支、CI/CD、签名与发布门禁。完整映射和迁移依据见 [项目管理/仓库索引.md](项目管理/仓库索引.md) 与 [项目管理/工作树映射.md](项目管理/工作树映射.md)。
+跨项目开发资料：
 
-## 核心产品约束
+- [项目导航](项目导航.md) · [仓库索引](项目管理/仓库索引.md)
+- [双端差异](WEB_ANDROID_DIFFERENCES.md) · [共享规范](shared/)
+- [事实索引](FACTS.md) · [任务索引](任务/INDEX.md) · [运行报告](reports/)
+- [协作规则](AGENTS.md) · [本地工作树映射](项目管理/工作树映射.md)
 
-- Android 与 Web 均以真实游戏状态推进，禁止伪造资源、存档、成就、挑战结算或终局。
-- 新档 **≤180 分钟合法通关**与**五阶段自然玩家体验**分别验收；`PACING FAIL` 必须保留证据、停止无效长跑并优先修复。
-- STD/IAP 商店及其广告、游戏数值加成从双端移除，保留原版合法的游戏内购买机制与历史字段。
-- 与各自对应官方原版的双向存档兼容是独立发布门禁，不清零或改写历史购买记录。
-- 生产源码只在对应安卓端/网页端仓库维护；网站部署是发布副本，不在总工作区直接开发游戏功能。
+报告问题时，提供平台、版本、复现步骤及脱敏证据即可。不要公开私人存档、密码或密钥。
 
-上述内容是持续目标，不代表当前任一 APK 或部署 Commit 已通过验收。
+## 关于原版
 
-## 常用命令
+感谢 [IvarK 与 Antimatter Dimensions 的贡献者](https://github.com/IvarK/AntimatterDimensionsSourceCode)。各仓库的代码、文字和素材适用各自的许可及上游声明；本总览不额外授予第三方素材的使用权。
 
-### Web
-
-```bash
-cd 网页端
-node serve.mjs 8080
-```
-
-访问 `http://127.0.0.1:8080/`。线上入口为 <https://oreki.net>。
-
-### Android
-
-```bash
-cd 安卓端
-./gradlew assembleRelease --offline --no-daemon --console=plain
-```
-
-构建、签名、AVD 验证和发布按 [安卓端 AGENTS.md](安卓端/AGENTS.md) 执行。构建成功不等于稳定版。
-
-### 屏幕观测
-
-```bash
-cd 屏幕观测
-./gradlew assembleDebug --offline --no-daemon --console=plain
-```
-
-该工具只观测真实 Android 屏幕，不代替游戏逻辑，也不执行自动点击。
-
-## 进一步阅读
-
-- [项目导航](项目导航.md)
-- [安卓端规则](安卓端/AGENTS.md)
-- [网页端规则](网页端/AGENTS.md)
-- [共享玩法标准：安卓端](安卓端/docs/SHARED_GAMEPLAY_STANDARD.md) · [网页端](网页端/docs/SHARED_GAMEPLAY_STANDARD.md)
-- [跨端差异](WEB_ANDROID_DIFFERENCES.md)
-
-报告问题请附平台、版本或 Commit、复现步骤与脱敏证据，不要上传密码、API 密钥、私人存档或签名材料。
+数字可以继续长大，游戏规则仍然需要讲道理。
