@@ -174,6 +174,8 @@
 
 ### 5.1 工作方式、交付与文档卫生
 
+- **Coreutils 优先（全局长期强制）**：能以 GNU Coreutils 或常规 Shell 工具安全、可靠、简洁地完成的操作，必须优先使用这些工具，不得改用 Node.js 或新增 JS/MJS/TS、npm 依赖来重复实现。文件操作、遍历、过滤、排序、去重、统计、哈希及批量处理优先采用 `cp`、`mv`、`sort`、`uniq`、`cut`、`wc`、`sha256sum`、`find`、`grep`、`sed`、`awk`、`jq` 等；结构化数据使用可靠解析工具，不以脆弱正则替代。仅在任务确实依赖 JavaScript 运行时、业务逻辑、前端构建、Quartz、Playwright 或相关生态 API，或系统工具方案无法可靠满足兼容性、安全性与维护性时使用 Node.js，并说明必要性。新增及修改脚本遵循本规则，既有非业务脚本按需增量替换，不为迁移破坏现有功能、跨平台兼容、数据安全或构建链。
+
 - **磁盘生命周期收口**：每个任务 Owner 对所属 worktree、生成物及临时资源负责；Lead 在任务结束及安全停工/交接检查点汇总 `KEPT_ACTIVE / DIRTY_PRESERVED / CLEANED / CLEANUP_BLOCKED`、实际释放空间与必要保留原因，未核实不报已清理，不因追求空间或 Clean 删除独有成果。详见 §2.1 专项规范。
 
 - **六仓主工作树 Clean 与 WIP 保全（长期强制）**：适用于 Workspace 根仓及直属的 Android、Web、Wiki、Pages、frame-observer 五仓；主工作树**默认**位于各自默认分支 `main`，在发布、PR 合并、任务交接及安全停工后的**可安全同步检查点**应力求 `git status --porcelain` 为空，并与已核实的 `origin/main` 快进同步；不得要求正在修改文件的 Agent 随时 Clean，也不得将 `git fetch` 等同于本地已同步。功能开发、源码恢复与 PR 整改优先隔离在具名任务分支及 `工作树/` 下的独立 Git Worktree，标明 Owner、分支、任务和恢复路径。Agent 暂停、峰段切换、预算耗尽、异常退出时**先保存未提交成果和运行证据**，可安全提交的放到对应工作分支；无法安全提交的保留原工作树并记录 `DIRTY_PRESERVED`，不为了 Clean 强制丢弃、创建无意义 WIP 提交或抢占其他 Owner。同步前逐仓只读核对 `git status --short --branch`、`git branch -vv`、`git worktree list --porcelain`、`git stash list`、未推送提交与进行中的 merge/rebase/cherry-pick；仅在主工作树干净、无 Owner 冲突且允许快进时执行安全同步。**禁止**未经逐项确认使用 `git reset --hard`、`git clean -fdx`、强制 push、删除 Stash/活动 Worktree 或清除忽略文件来制造 Clean。主仓 Clean **不等于**所有任务 Worktree 必须消失，也不等于被忽略的缓存或构建文件已清空。正式 Release/Pre-release 收尾后，报告六仓各自 `HEAD / origin/main / 主工作树 CLEAN 或 DIRTY_PRESERVED 或 CLEAN_BLOCKED / 未推送提交 / Worktree Owner` 的真实核验结果；仅云端修改 `AGENTS.md` 不得冒充本地六仓已 Clean。详见 [Git 工作树生命周期规范](项目管理/Git工作树生命周期规范.md)；本条优先规定六仓共同验收口径，不重写已有方法论。
