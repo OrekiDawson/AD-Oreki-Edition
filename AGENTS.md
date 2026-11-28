@@ -61,7 +61,7 @@
 
 ### 5.1 工作方式、交付与文档卫生
 - Coreutils 优先；能用标准 Shell 工具可靠完成，不用 Node.js 重复实现。确需 JS 的业务/Quartz/Playwright/生态 API 例外。PATH 工具直接用命令名，PowerShell 7+ 用 pwsh，不用绝对可执行路径或 powershell.exe；仅解析/版本冲突等必要场景例外。
-- 根 AGENTS.md 目标 ≤100 行且 ≤8 KiB，章节连续编号；只留稳定且不能由源码直接获知的规则。新规则先合并、替换或删除过时条款；事实入 FACTS、临时任务入 Issue/任务书、流程入专项文档/Skill、可自动验证的规则逐步入 CI。
+- 所有项目的 AGENTS.md 是现行执行规范，不是历史指令或开发流水账。根文件目标 ≤100 行且 ≤8 KiB；按职责使用连续的 1、1.1、1.1.1 层级，只保留有效、可执行且不能直接由源码获知的规则。新增约束直接合并或替换所属条款，删除过时和重复措辞，不按日期或轮次追加，不保留具体任务编号、PR、阶段进度或已失效的指令；必要事实入 FACTS，当前任务入 Issue/任务书，详细流程入专项文档/Skill，历史由 Git 或档案保存。跨仓共性由 Workspace 统一维护；本仓只补充适用差异。整理必须保全有效授权、安全、质量、预算、审查和发布门禁；能自动验证的约束逐步入 CI。
 - 活跃会话启动/恢复、60 分钟刷新规则；关键动作前超 10 分钟须刷新，合并即时核对 HEAD/Owner。fetch 不等于同步；仅干净且可快进 main 才安全同步，不覆盖 WIP。
 - Android 每 4 小时交付一个合格 Stable 或 Pre-release；安全门禁优先，未达如实 BLOCKED。五渠道 GitHub Releases、OneDrive、Google Drive、小米云盘、本地 SSH/SFTP 同一 APK/SHA-256 与必要 idsig；GitHub 归档，其余固定路径滚动替换，稳定与预发布隔离。
 - Wiki 成熟一批、审查一批、上线一批；Lead 完整复审 Subagent 正文，公开内容不写机器核验流水账，Kody/CI/线上分别验收。
