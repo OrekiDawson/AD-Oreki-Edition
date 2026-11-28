@@ -6,7 +6,7 @@
 - [事实主题与维护索引](项目管理/事实/README.md)：新增事实按平台、机制、验收和交付分别归入相应仓库的事实分册。
 - [Android 工程事实](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/blob/main/docs/FACTS.md)
 - [Web 工程事实](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/blob/main/docs/FACTS.md)
-- [双端差异](WEB_ANDROID_DIFFERENCES.md)：保留跨仓兼容文件名，以避免影响正在使用的引用与本地硬链接。
+- [双端差异](WEB_ANDROID_DIFFERENCES.md)是 Android 和 Web 共用的现行事实台账。
 - [当前项目 PR](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/pulls) · [Web PR](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/pulls) · [任务索引](任务/INDEX.md)
 
 ## 记录原则
