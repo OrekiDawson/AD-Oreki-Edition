@@ -64,7 +64,12 @@
 - 所有项目的 AGENTS.md 是现行执行规范，不是历史指令或开发流水账。根文件目标 ≤100 行且 ≤8 KiB；按职责使用连续的 1、1.1、1.1.1 层级，只保留有效、可执行且不能直接由源码获知的规则。新增约束直接合并或替换所属条款，删除过时和重复措辞，不按日期或轮次追加，不保留具体任务编号、PR、阶段进度或已失效的指令；必要事实入 FACTS，当前任务入 Issue/任务书，详细流程入专项文档/Skill，历史由 Git 或档案保存。跨仓共性由 Workspace 统一维护；本仓只补充适用差异。整理必须保全有效授权、安全、质量、预算、审查和发布门禁；能自动验证的约束逐步入 CI。
 - 活跃会话启动/恢复、60 分钟刷新规则；关键动作前超 10 分钟须刷新，合并即时核对 HEAD/Owner。fetch 不等于同步；仅干净且可快进 main 才安全同步，不覆盖 WIP。
 - Android 每 4 小时交付一个合格 Stable 或 Pre-release；安全门禁优先，未达如实 BLOCKED。四渠道 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP 同一 APK/SHA-256 与必要 idsig；Linux 云盘使用已授权 rclone；GitHub 归档，其余固定路径滚动替换，稳定与预发布隔离。
+- CI 与 CD 同等重要：Push/PR/CI PASS 不等于交付；已授权发布复用同一经验证不可变制品，绑定源 SHA、版本、哈希与运行 ID；发布前校验权限、目标和恢复点，按渠道幂等分发、有限重试，发布后核验实际可安装/访问与版本一致性，保留脱敏回执及失败证据。部分失败不得计完整交付；优先修复 CD 根因，仅在既有授权、签名/存档兼容和安全门禁内恢复上个合格版本，不擅自发布或回滚、不重建已验证制品、不覆盖历史 GitHub Release；逐步用实际工作流强制执行，缺失能力如实记 BLOCKED/NOT RUN。
+- 六仓 CD 统一由 GitHub Actions 编排。构建、验收、签名与分发、Pages/Wiki 部署、线上验证及 JSON 回执优先使用 GitHub-hosted Runner。确需实体设备、局域网或本机签名的步骤使用受控 Self-hosted Runner，仅允许指定可信仓库、工作流、分支及任务，遵守全局资源准入和后台运行规则。复用现有 Actions、Environments 和制品，本地脚本只作为执行组件。
+- 常规合格发布全程无人值守。保留账号 2FA，交互限于首次授权、凭据失效、安全事件及明确保留的高风险审批。本仓使用最小权限 `GITHUB_TOKEN`，跨仓优先短期 GitHub App Installation Token，长期 PAT 仅在 App 不可用时降级使用；云盘使用自动刷新 OAuth，SSH/SFTP 使用最小权限专用密钥。凭据仅存 Secrets、Environments 或受控本机存储，禁止进入仓库、日志及制品；不可信 PR 禁止接触生产凭据和本机 Runner。凭据异常报告根因，禁止反复要求登录。
+- 在既有发布授权内，以可信主干、可验证的合格验收回执或已授权事件触发，逐步替代人工发起及重复确认。保留 CI、Kody、游戏验收、签名、制品完整性及安全门禁，变更强制审批须授权并留痕。JSON 回执记录版本、提交、哈希、渠道、运行 ID、耗时、失败根因及恢复入口，并区分 CI PASS、CD PASS、FAIL、BLOCKED、NOT RUN。
 - Wiki 成熟一批、审查一批、上线一批；Lead 完整复审 Subagent 正文，公开内容不写机器核验流水账，Kody/CI/线上分别验收。
+- 合并即发布：可信 PR 通过独立 Kody Review Gate、Required Checks、审批、Ruleset 及线程门禁后优先使用 GitHub Auto-merge。Kody 只用 Balanced，Android/Web 共享每日 100 次、80 次预警，Wiki 独立；同 HEAD、配置及范围复用有效结果。审查未完成、异常、额度不足或真实阻断均关闭门禁，Skipped 仅沿用纯 AGENTS.md 官方例外。合并后以实际主干 SHA、成功 CI Run 和适用 PR 审查证据自动进入独立 CD，按各产品资格、制品身份及线上门禁交付；规则合并即时生效。按需合并候选批次，禁止旧任务覆盖新版本或重复交付同一制品。
 - [交付、工作树、日志与环境细则](项目管理/Agent规则/05-执行与交付.md)。
 
 ### 5.2 持续执行与短测收敛
