@@ -1037,7 +1037,8 @@ function runCycle(tasks) {
       !Pelle.isDoomed && InfinityDimensions.canBuy() && !id1.isUnlocked && id1.canUnlock;
   } catch (e) { /* 无法验证原版状态时沿用原排序 */ }
   if (!id1Ready) STATE.id1PriorityAttempted = false;
-  const prioritizeId1 = hint === "early" && id1Ready && !STATE.id1PriorityAttempted;
+  const prioritizeId1 = hint === "early" && STATE.lastBeatTask === "early" &&
+    id1Ready && !STATE.id1PriorityAttempted;
   // [R91] 被提示的任务不得**连续两拍**优先：它上一拍已经动过手就退回原 priority，
   // 让其它任务（典型是 `routine`）拿到这一拍，避免提示变成独占。见 `STATE.lastBeatTask`。
   const hintEligible = task => hint && task.id === hint && STATE.lastBeatTask !== hint;
