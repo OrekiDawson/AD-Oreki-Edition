@@ -23,41 +23,6 @@ permissions:
   pull-requests: read
 
 jobs:
-  native_gate:
-    name: Kody Review Gate
-    if: github.event_name == 'pull_request_target' && github.event.action != 'closed'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      checks: read
-      contents: read
-      issues: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-      - name: 核验官方回执和审查线程
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
-          for attempt in $(seq 1 45); do
-            if bash scripts/check_kody_review.sh "$PR_HEAD_SHA" "$PR_NUMBER"; then exit 0; else status=$?; fi
-            if [[ "$status" != 2 ]]; then
-              echo '::error::官方审查或线程门禁未通过'
-              exit 1
-            fi
-            if [[ "$attempt" -lt 45 ]]; then sleep 20; fi
-          done
-          echo '::error::未在等待窗口内收到合格的官方审查回执'
-          exit 1
-
   candidates:
     name: 定位需要重算的 PR
     if: >-
