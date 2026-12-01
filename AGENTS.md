@@ -51,7 +51,7 @@
 ### 4.1 GitHub 质量与合并门禁
 - 六仓 OPEN PR 合计硬上限 5（Draft 等全计），常态 0–2；达到 5 立即收口，未知额度不新增。ChatGPT 直接提交的用户授权 PR 按现行例外，但仍计入实际数且不豁免门禁；普通 Agent 不得借用。
 - Kody Balanced；全项目最多 3 个授权在途付费审查；Android/Web 每日共享 100 次，80 次预警；Wiki 独立统计。相同 HEAD/配置不重复收费；真实 skipped 不计额度，不等于 PASS。
-- 合并前核对最新 HEAD、完整 Diff、评论/Reviews/Threads、Required Checks、审批、Ruleset；真实阻断修复或充分反证；禁止强推、绕过保护。规则迁移必须逐条保全有效约束。
+- 合并前核对最新 HEAD、完整 Diff、评论/Reviews/Threads、Required Checks、审批、Ruleset；真实阻断修复或充分反证；已授权 Lead 自主发布绑定当前 HEAD 的真实 Kody 主评论处置、回复和解决线程，无需逐条请求用户确认；不得代替独立审查或明确保留的人工审批。禁止强推、绕过保护。规则迁移必须逐条保全有效约束。
 - [PR、Kody、规则继承及合并细则](项目管理/Agent规则/04-审查与合并.md)，涉及 PR/收费/发布前必须读相关段。
 
 #### 4.1.1 仅规则变更时的 Kody skipped 例外
