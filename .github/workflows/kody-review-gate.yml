@@ -12,8 +12,6 @@ name: 核验 Kody 审查
     types: [submitted, edited, dismissed]
   pull_request_review_comment:
     types: [created, edited, deleted]
-  pull_request_review_thread:
-    types: [resolved, unresolved]
   schedule:
     - cron: '17-57/10 * * * *'
   workflow_dispatch:
@@ -50,10 +48,9 @@ jobs:
           set -euo pipefail
           [[ "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           for attempt in $(seq 1 45); do
-            if bash scripts/check_kody_review.sh "$PR_HEAD_SHA" "$PR_NUMBER"; then exit 0; fi
-            receipt="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$PR_HEAD_SHA/check-runs?check_name=Kody%20Code%20Review&filter=all&per_page=100" | jq -r --arg sha "$PR_HEAD_SHA" -f scripts/select_kody_review_receipt.jq || true)"
-            if [[ -n "$receipt" ]] && jq -e '.status == "completed"' <<< "$receipt" >/dev/null; then
-              echo '::error::官方审查已完成，但审查或线程门禁未通过'
+            if bash scripts/check_kody_review.sh "$PR_HEAD_SHA" "$PR_NUMBER"; then exit 0; else status=$?; fi
+            if [[ "$status" != 2 ]]; then
+              echo '::error::官方审查或线程门禁未通过'
               exit 1
             fi
             if [[ "$attempt" -lt 45 ]]; then sleep 20; fi
@@ -69,7 +66,6 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'pull_request_review' ||
       github.event_name == 'pull_request_review_comment' ||
-      github.event_name == 'pull_request_review_thread' ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        (github.event.comment.author_association == 'OWNER' || github.event.comment.user.login == 'kody-ai[bot]')) ||
       (github.event.check_run.app.id == 413034 && github.event.check_run.name == 'Kody Code Review')
@@ -150,7 +146,7 @@ jobs:
           if [[ -z "$summary" ]]; then summary='已核验官方审查结果与所有线程。'; fi
           # A native Actions job cannot be changed through the Checks API.
           # Re-run it when a fresh verification disagrees with its conclusion.
-          native="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=Kody%20Review%20Gate&filter=all&per_page=100" | jq -cf .github/kody/select-native-gate.jq)"
+          native="$(bash .github/kody/选择原生门禁.sh "$sha" "$number")"
           if [[ -n "$native" ]]; then
             status="$(jq -r '.status' <<< "$native")"
             conclusion="$(jq -r '.conclusion // ""' <<< "$native")"
@@ -161,7 +157,7 @@ jobs:
             exit 0
           fi
           existing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=Kody%20Review%20Gate&per_page=100" \
-            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate")] | max_by(.id).id // empty')"
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate" and (.external_id // "") == "" and ((.details_url // "") | contains("/actions/runs/") | not))] | max_by(.id).id // empty')"
           if [[ -n "$existing" ]]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$existing" \
               -f status=completed -f "conclusion=$result" -f "output[title]=$name" -f "output[summary]=$summary" >/dev/null

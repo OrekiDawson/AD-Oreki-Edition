@@ -99,7 +99,7 @@ jobs:
           node scripts/tests/test_audit_quota.mjs
           node scripts/tests/test_publish_review.mjs
           bash scripts/tests/test_kody_review_receipt.sh
-          bash scripts/tests/test_kody_gate_native.sh
+          bash scripts/tests/test_Kody原生门禁.sh
       - name: 保护 Web 生产部署精确源码
         run: |
           node scripts/check_deploy_workflow.mjs
