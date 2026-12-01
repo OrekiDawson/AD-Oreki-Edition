@@ -80,12 +80,6 @@ jobs:
         candidate: ${{ fromJSON(needs.candidates.outputs.rows) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions:
-      actions: write
-      checks: write
-      contents: read
-      issues: read
-      pull-requests: read
     concurrency:
       group: kody-review-gate-${{ matrix.candidate.sha }}
       cancel-in-progress: false
@@ -109,20 +103,8 @@ jobs:
             result=success
           fi
           if [[ -z "$summary" ]]; then summary='已核验官方审查结果与所有线程。'; fi
-          # A native Actions job cannot be changed through the Checks API.
-          # Re-run it when a fresh verification disagrees with its conclusion.
-          native="$(bash .github/kody/选择原生门禁.sh "$sha" "$number")"
-          if [[ -n "$native" ]]; then
-            status="$(jq -r '.status' <<< "$native")"
-            conclusion="$(jq -r '.conclusion // ""' <<< "$native")"
-            id="$(jq -r '.id' <<< "$native")"
-            if [[ "$status" == completed && "$conclusion" != "$result" ]]; then
-              gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/$id/rerun" >/dev/null
-            fi
-            exit 0
-          fi
           existing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=Kody%20Review%20Gate&per_page=100" \
-            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate" and (.external_id // "") == "" and ((.details_url // "") | contains("/actions/runs/") | not))] | max_by(.id).id // empty')"
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate")] | max_by(.id).id // empty')"
           if [[ -n "$existing" ]]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$existing" \
               -f status=completed -f "conclusion=$result" -f "output[title]=$name" -f "output[summary]=$summary" >/dev/null
