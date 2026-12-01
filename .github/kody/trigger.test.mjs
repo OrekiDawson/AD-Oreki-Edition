@@ -266,18 +266,22 @@ test("同一 Head 由成功、中性或进行中 Check Run 保守去重，不依
   ], identity), null);
 });
 
-test("Kody Review 或初始化评论已覆盖同一 Head 时跳过", () => {
+test("只把当前 HEAD 的审查发现作为 Review 去重证据", () => {
   const head = "c".repeat(40);
-  assert.equal(findKodyReviewForHead(
-    [{ user: { login: "kody-ai[bot]" }, commit_id: head }],
-    [],
-    head,
-  )?.kind, "review");
-  assert.equal(findKodyReviewForHead(
-    [],
-    [{ user: { login: "kody-ai[bot]" }, body: `blob/${head}/file` }],
-    head,
-  )?.kind, "comment");
+  const old = "d".repeat(40);
+  const reviews = [{ id: 7, user: { login: "kody-ai[bot]" }, commit_id: head }];
+  const finding = { pull_request_review_id: 7, commit_id: head, user: { login: "kody-ai[bot]" },
+    body: "<!-- kody-codereview -->" };
+  assert.equal(findKodyReviewForHead(reviews, [], head, [finding])?.kind, "review");
+  assert.equal(findKodyReviewForHead(reviews, [], head, [{ ...finding, commit_id: old }]), null);
+  assert.equal(findKodyReviewForHead(reviews, [], head, [{ ...finding, in_reply_to_id: 9 }]), null);
+  assert.equal(findKodyReviewForHead(reviews, [], head, [{ ...finding,
+    body: "<!-- kody-codereview --><!-- kody-conversation -->" }]), null);
+  assert.equal(findKodyReviewForHead(reviews, [], head, [{ ...finding, pull_request_review_id: 8 }]), null);
+  assert.equal(findKodyReviewForHead(reviews, [{ user: { login: "kody-ai[bot]" },
+    body: `conversation ${head}` }], head), null);
+  assert.equal(findKodyReviewForHead([], [{ user: { login: "kody-ai[bot]" },
+    body: `<!-- kody-codereview --> /blob/${head}/file` }], head)?.kind, "comment");
 });
 
 test("官方 Check 已覆盖同一 PR 的 HEAD 时不再请求 Kody", () => {

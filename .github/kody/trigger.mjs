@@ -57,17 +57,26 @@ export function findTriggerReservation(checkRuns, externalId) {
   ) ?? null;
 }
 
-export function findKodyReviewForHead(reviews, comments, headSha) {
+export function findKodyReviewForHead(reviews, comments, headSha, reviewComments = []) {
   const review = reviews.find(item =>
-    item?.user?.login === KODY_LOGIN &&
-    item.commit_id === headSha
+    item?.user?.login === KODY_LOGIN && item.commit_id === headSha &&
+    reviewComments.some(comment =>
+      comment?.user?.login === KODY_LOGIN &&
+      comment.pull_request_review_id === item.id &&
+      comment.commit_id === headSha && comment.in_reply_to_id == null &&
+      typeof comment.body === "string" &&
+      comment.body.includes("<!-- kody-codereview -->") &&
+      !comment.body.includes("<!-- kody-conversation -->")
+    )
   );
   if (review) return { kind: "review", url: review.html_url ?? "" };
 
   const comment = comments.find(item =>
     item?.user?.login === KODY_LOGIN &&
     typeof item.body === "string" &&
-    item.body.includes(headSha)
+    item.body.includes("<!-- kody-codereview -->") &&
+    !item.body.includes("<!-- kody-conversation -->") &&
+    item.body.includes(`/blob/${headSha}/`)
   );
   return comment ? { kind: "comment", url: comment.html_url ?? "" } : null;
 }
@@ -482,7 +491,19 @@ export async function main() {
     `/repos/${repository}/pulls/${prNumber}/reviews?per_page=100`,
     token,
   );
-  if (findKodyReviewForHead(reviews, comments, headSha)) {
+  const reviewComments = [];
+  for (const review of reviews.filter(item =>
+    item?.user?.login === KODY_LOGIN && item.commit_id === headSha
+  )) {
+    if (!Number.isSafeInteger(review.id) || review.id <= 0) {
+      throw new Error("Kody review id is invalid");
+    }
+    reviewComments.push(...await listAllPages(
+      `/repos/${repository}/pulls/${prNumber}/reviews/${review.id}/comments?per_page=100`,
+      token,
+    ));
+  }
+  if (findKodyReviewForHead(reviews, comments, headSha, reviewComments)) {
     finishSkip("kody_already_processed_head", pr, headSha);
     return;
   }
