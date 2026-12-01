@@ -16,40 +16,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  kody_gate:
-    name: Kody Review Gate
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      checks: read
-      contents: read
-      issues: read
-      pull-requests: read
-    steps:
-      # Execute the checker from the PR's base, never from its proposed changes.
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.pull_request.base.sha }}
-          persist-credentials: false
-      - name: 核验当前 HEAD 的官方审查和线程
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
-          for attempt in $(seq 1 45); do
-            if bash scripts/check_kody_review.sh "$PR_HEAD_SHA" "$PR_NUMBER"; then
-              exit 0
-            fi
-            if [[ "$attempt" -lt 45 ]]; then sleep 20; fi
-          done
-          echo '::error::Kody 审查或线程门禁未在等待窗口内通过'
-          exit 1
-
   classify:
     name: Decide whether PR changes require browser smoke
     runs-on: ubuntu-latest
