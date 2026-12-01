@@ -5,13 +5,16 @@ head_sha=$1
 number=$2
 [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
 [[ "$number" =~ ^[1-9][0-9]*$ ]]
+helper="$(dirname "$0")/select_kody_review_receipt.jq"
+[[ -r "$helper" ]] || { echo '缺少 select_kody_review_receipt.jq，请同步共享 checker 的全部文件' >&2; exit 1; }
 receipt="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$head_sha/check-runs?check_name=Kody%20Code%20Review&filter=all&per_page=100" |
-  jq -er --arg sha "$head_sha" '
-    [.[].check_runs[] | select(.app.id == 413034 and .app.slug == "kody-ai" and
-      .head_sha == $sha and .name == "Kody Code Review")] | sort_by(.id) | last |
-    select(.status == "completed")
-  ')" || { echo '当前 HEAD 缺少完整官方 Kody 审查回执'; exit 1; }
+  jq -er --arg sha "$head_sha" -f "$helper")" ||
+  { echo '当前 HEAD 缺少完整官方 Kody 审查回执'; exit 1; }
 check="$(jq -er '.id' <<< "$receipt")"
+if ! jq -e '.status == "completed"' <<< "$receipt" >/dev/null; then
+  echo '最新官方 Kody 审查尚未完成'
+  exit 1
+fi
 
 if jq -e '(.pull_requests // []) | length == 0' <<< "$receipt" >/dev/null; then
   pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number")"
