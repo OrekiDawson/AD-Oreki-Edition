@@ -6,7 +6,8 @@ trap 'rm -rf "$scratch"' EXIT
 cat > "$scratch/gh" <<'MOCK'
 #!/usr/bin/env bash
 case "$*" in
-  *actions/workflows/*) echo 42 ;;
+  *actions/workflows/kody-native-gate.yml*) echo 42 ;;
+  *actions/workflows/kody-review-gate.yml*) echo 43 ;;
   *commits/*check-runs*) printf '%s\n' "$CHECKS" ;;
   *actions/jobs/11*) printf '%s\n' "$JOB" ;;
   *actions/runs/99*) printf '%s\n' "$RUN" ;;
