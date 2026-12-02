@@ -192,11 +192,7 @@ export const GameStorage = {
     } catch {
       // 玩家已经载入内存；明确保留未写盘状态，不能声称导入成功。
     }
-    if (!persisted) {
-      this.lastImportError = "存档已载入内存但尚未写入本地；请等待离线计算结束，确认可以保存后手动保存，刷新前不要关闭页面。";
-      GameUI.notify.error(this.lastImportError, 10000);
-      return false;
-    }
+    // 玩家已经切换，即使保存受阻也必须完成载入后的清理。
     Cloud.resetTempState();
     this.resetBackupTimer();
 
@@ -205,8 +201,13 @@ export const GameStorage = {
     // You can doom your reality even if you haven't unlocked infinity yet if you import while the Pelle tab
     // is showing
     Tab.options.subtabs[0].show();
-    GameUI.notify.info("已导入存档");
     Achievements.updateSteamStatus();
+    if (!persisted) {
+      this.lastImportError = "存档已载入内存但尚未写入本地；若正在离线计算请等待结束，确认可以保存后手动保存；保存成功前不要刷新或关闭页面。";
+      GameUI.notify.error(this.lastImportError, 10000);
+      return false;
+    }
+    GameUI.notify.info("已导入存档");
     return true;
   },
 
@@ -490,8 +491,7 @@ export const GameStorage = {
     try {
       prepare();
       this.carryoverResetBlocked = false;
-      if (!this.canSave()) throw new Error("save unavailable");
-      this.save(true);
+      if (!this.save(true)) throw new Error("save unavailable");
       this.carryoverResetSnapshot = undefined;
       this.carryoverResetEndState = undefined;
       return true;

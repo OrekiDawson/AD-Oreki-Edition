@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import Decimal from "../../modules/break_infinity.js";
 import { GameEnd, END_STATE_MARKERS } from "../../src/core/celestials/pelle/game-end.js";
 import { GameStorage } from "../../src/core/storage/storage.js";
+import { GameIntervals as RealGameIntervals } from "../../src/core/intervals.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
@@ -511,17 +512,67 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(GameSaveSerializer.deserialize(savedBeforeRestore.data).id, "待恢复");
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, true);
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
-  // 分批离线补算禁用保存时，实际加载但不能声称写盘成功。
+  // 已载入但未落盘也必须完成各项收尾，且不能提示成功。
   const diskBeforeOfflineImport = disk;
+  const cleanup = { cloud: 0, backup: 0, tab: 0, achievements: 0 };
+  Cloud.resetTempState = () => { cleanup.cloud++; };
+  GameStorage.resetBackupTimer = () => { cleanup.backup++; };
+  Tab.options.subtabs[0].show = () => { cleanup.tab++; };
+  Achievements.updateSteamStatus = () => { cleanup.achievements++; };
+  const successesBeforePending = successes;
   ui.$viewModel.modal.progressBar = {};
   const pendingImport = OrekiSaveTool.importText(encodedImport);
   assert.equal(pendingImport.ok, false);
   assert.match(pendingImport.message, /载入内存但尚未写入/);
+  assert.match(pendingImport.message, /保存成功前不要刷新或关闭页面/);
+  assert.deepEqual(cleanup, { cloud: 1, backup: 1, tab: 1, achievements: 1 });
+  assert.equal(successes, successesBeforePending);
   assert.equal(disk, diskBeforeOfflineImport);
   assert.equal(GameStorage.save(true), false);
-  delete ui.$viewModel.modal.progressBar;
-  assert.equal(GameStorage.save(true), true);
-  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+
+  // 使用生产保存定时器和受控回调：门禁期间不写，解除后下一次回调才写入。
+  const previousIntervals = globalThis.GameIntervals;
+  const originalSetInterval = globalThis.setInterval;
+  const originalClearInterval = globalThis.clearInterval;
+  const originalClampMin = Math.clampMin;
+  let timerCallback;
+  globalThis.setInterval = callback => { timerCallback = callback; return 1; };
+  globalThis.clearInterval = () => {};
+  Math.clampMin = (value, min) => Math.max(value, min);
+  globalThis.GameIntervals = RealGameIntervals;
+  player.options.autosaveInterval = 30000;
+  try {
+    RealGameIntervals.save.start();
+    timerCallback();
+    assert.equal(disk, diskBeforeOfflineImport);
+    ui.$viewModel.modal.progressBar = undefined;
+    timerCallback();
+    assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+  } finally {
+    RealGameIntervals.save.stop();
+    globalThis.GameIntervals = previousIntervals;
+    globalThis.setInterval = originalSetInterval;
+    globalThis.clearInterval = originalClearInterval;
+    Math.clampMin = originalClampMin;
+  }
+
+  // 片尾门禁和写盘异常也要收尾，保留旧磁盘且不得提示成功。
+  const savedEnd = globalThis.GameEnd;
+  const savedSetItem = localStorage.setItem;
+  const diskBeforeFailure = disk;
+  globalThis.GameEnd = { endState: END_STATE_MARKERS.SAVE_DISABLED, removeAdditionalEnd: false };
+  assert.equal(GameStorage.import(encodedImport), false);
+  assert.equal(disk, diskBeforeFailure);
+  globalThis.GameEnd = savedEnd;
+  localStorage.setItem = () => { throw new Error("storage unavailable"); };
+  try {
+    assert.equal(GameStorage.import(encodedImport), false);
+    assert.equal(disk, diskBeforeFailure);
+  } finally {
+    localStorage.setItem = savedSetItem;
+  }
+  assert.deepEqual(cleanup, { cloud: 3, backup: 3, tab: 3, achievements: 3 });
+  assert.equal(successes, successesBeforePending);
 
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);

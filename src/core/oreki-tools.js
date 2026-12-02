@@ -166,7 +166,7 @@ export const OrekiSaveTool = {
     return GameStorage.exportModifiedSave();
   },
 
-  /** 校验并导入文本；失败时不改动任何东西 */
+  /** 校验并导入文本；写入失败时可能已经载入内存，调用方须显示具体状态 */
   importText(text) {
     const trimmed = String(text || "").trim();
     if (trimmed.length < 10) return { ok: false, message: "内容太短，不像是有效存档" };
@@ -201,7 +201,7 @@ export const OrekiSaveTool = {
     const backup = this.makeBackup("before-reset");
     if (!backup.ok) return backup;
     if (!GameStorage.commitCarryoverReset(() => GameStorage.hardReset(false))) {
-      return { ok: false, message: "存档未重置；请检查存储及当前保存状态后重试" };
+      return { ok: false, message: "新游戏存档失败；请检查恢复提示及存储状态后重试" };
     }
     return { ok: true };
   }
