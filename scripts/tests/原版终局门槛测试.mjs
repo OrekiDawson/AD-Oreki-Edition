@@ -6,6 +6,7 @@ import { GameEnd, END_STATE_MARKERS } from "../../src/core/celestials/pelle/game
 import { GameStorage } from "../../src/core/storage/storage.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
+import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
 test("佩勒终局判据、存档失败恢复和旧通关标记", async t => {
   let now = 100000;
@@ -307,18 +308,19 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   const now = Date.now();
   const makePlayer = (id, lastUpdate) => ({
     id, antimatter: 10, version: migrations.firstRealityMigration, lastUpdate,
-    options: { news: {}, notation: "test", notationDigits: { comma: 3, notation: 6 }, offlineProgress: true },
+    options: { news: {}, notation: "test", notationDigits: { comma: 3, notation: 6 }, offlineProgress: true, updateRate: 73 },
     speedrun: { offlineTimeUsed: 0 }, celestials: { enslaved: {} }
   });
   const original = makePlayer("A", now - 60000);
   const target = makePlayer("B", now);
   let simulated = [];
+  let restarts = 0;
   Object.assign(globalThis, {
     player: original, GameSaveSerializer, Player: { defaultStart: {} },
     ui: { view: {}, $viewModel: { modal: {} } }, GlyphSelection: { active: false },
     GameEnd: { endState: 0, removeAdditionalEnd: false }, END_STATE_MARKERS,
-    GameIntervals: { save: { restart() {} } },
-    GameUI: { notify: { error() {}, info() {} } },
+    GameIntervals: { restart() { restarts++; }, save: { restart() {} } },
+    GameUI: { update() {}, notify: { error() {}, info() {} } }, AlchemyResources: { all: [] },
     localStorage: { setItem() {} },
     ECTimeStudyState: { invalidateCachedRequirements() {} }, recalculateAllGlyphs() {}, checkPerkValidity() {},
     V: { updateTotalRunUnlocks() {} }, Enslaved: {}, Theme: { currentName: () => "test", set() {} },
@@ -335,7 +337,6 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   });
   t.mock.method(migrations, "patchPreReality", value => value);
   t.mock.method(migrations, "patchPostReality", value => value);
-  t.mock.method(GameStorage, "postLoadStuff", () => {});
   t.mock.method(GameStorage, "loadBackupTimes", () => {});
   t.mock.method(GameStorage, "backupOfflineSlots", () => {});
   GameStorage.offlineEnabled = undefined;
@@ -410,10 +411,71 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(globalThis.GameEnd.creditsEverClosed, true);
   assert.equal(GlyphAppearanceHandler.chosenFromModal, "旧选择");
   assert.equal(GameStorage.carryoverResetBlocked, false);
+  assert.ok(restarts > 0);
+  assert.equal(Enslaved.nextTickDiff, 73);
   assert.equal(disk, olderDisk);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(simulated, []);
   assert.ok(GameEnd.endState >= END_STATE_MARKERS.SAVE_DISABLED);
   GameStorage.save(true);
   assert.equal(disk, olderDisk);
+
+  // 导入入口先恢复事务；恢复的同步收尾失败时，不能替换玩家或报告导入成功。
+  globalThis.GameEnd = { endState: 0, removeAdditionalEnd: false };
+  const pending = makePlayer("待恢复", now - 60000);
+  const imported = makePlayer("导入", now);
+  GameStorage.saves = { 0: makePlayer("半成品", now) };
+  player = GameStorage.saves[0];
+  GameStorage.carryoverResetSnapshot = GameSaveSerializer.serialize(pending);
+  GameStorage.carryoverResetEndState = undefined;
+  GameStorage.carryoverResetBlocked = true;
+  let errors = 0;
+  let successes = 0;
+  GameUI.notify.error = () => { errors++; };
+  GameUI.notify.info = () => { successes++; };
+  GameUI.update = () => { throw new Error("同步恢复失败"); };
+  let secretChecks = 0;
+  globalThis.tryImportSecret = () => { secretChecks++; return false; };
+  Theme.tryUnlock = () => false;
+  const encodedImport = GameSaveSerializer.serialize(imported);
+  GameStorage.import(encodedImport);
+  assert.equal(errors, 1);
+  assert.equal(successes, 0);
+  assert.equal(secretChecks, 0);
+  assert.equal(player.id, "待恢复");
+  assert.equal(GameStorage.carryoverResetBlocked, true);
+  assert.ok(GameStorage.carryoverResetSnapshot);
+  assert.equal(disk, olderDisk);
+  GameStorage.save(true);
+  assert.equal(disk, olderDisk);
+  let hidden = false;
+  Modal.hide = () => { hidden = true; };
+  BackupEntry.methods.load.call({ save: imported, slotData: { id: 1 } });
+  assert.equal(hidden, false);
+  assert.equal(successes, 0);
+  assert.equal(GameStorage.carryoverResetBlocked, true);
+  assert.equal(disk, olderDisk);
+  GameStorage.overwriteSlot(0, imported);
+  assert.equal(GameStorage.saves[0].id, "待恢复");
+  assert.equal(GameStorage.carryoverResetBlocked, true);
+
+  // 同步恢复成功后，真实导入入口可以加载并序列化新档，不安排旧档离线任务。
+  GameUI.update = () => {};
+  Modal.message = { show() { throw new Error("导入被错误拒绝"); } };
+  globalThis.Quote = { clearAll() {} };
+  AutomatorBackend.clearEditor = () => {};
+  GlyphAppearanceHandler.clearInvalidCosmetics = () => {};
+  Tab.options = { subtabs: [{ show() {} }] };
+  t.mock.method(GameStorage, "resetBackupTimer", () => {});
+  simulated = [];
+  const beforeRecoveryRestarts = restarts;
+  GameStorage.import(encodedImport);
+  assert.equal(GameStorage.carryoverResetBlocked, false);
+  assert.equal(player.id, "导入");
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+  assert.equal(successes, 1);
+  assert.ok(restarts > beforeRecoveryRestarts);
+  assert.equal(Enslaved.nextTickDiff, 73);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(simulated, []);
 });

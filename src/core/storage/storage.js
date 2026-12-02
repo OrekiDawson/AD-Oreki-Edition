@@ -140,15 +140,20 @@ export const GameStorage = {
     this.backupOfflineSlots();
   },
 
-  loadSlot(slot) {
+  recoverCarryoverBeforeLoad() {
     if (this.carryoverResetBlocked) {
       try {
         this.restoreCarryoverReset();
       } catch {
-        GameUI.notify.error("原存档恢复失败，保存仍已暂停；请重试切换存档。", 10000);
-        return;
+        GameUI.notify.error("原存档恢复失败，保存仍已暂停；请重试加载存档。", 10000);
+        return false;
       }
     }
+    return true;
+  },
+
+  loadSlot(slot) {
+    if (!this.recoverCarryoverBeforeLoad()) return;
     this.currentSlot = slot;
     // Save current slot to make sure no changes are lost
     this.save(true);
@@ -164,6 +169,7 @@ export const GameStorage = {
   },
 
   import(saveData) {
+    if (!this.recoverCarryoverBeforeLoad()) return;
     if (tryImportSecret(saveData) || Theme.tryUnlock(saveData)) {
       return;
     }
@@ -200,6 +206,7 @@ export const GameStorage = {
   },
 
   overwriteSlot(slot, saveData) {
+    if (!this.recoverCarryoverBeforeLoad()) return;
     this.saves[slot] = saveData;
     if (slot === this.currentSlot) {
       this.loadPlayerObject(saveData);
@@ -558,7 +565,10 @@ export const GameStorage = {
     Lazy.invalidateAll();
 
     // 切槽前的事务回滚只恢复原槽，随即加载目标槽；不能为原槽启动异步补算或延迟提示。
-    if (skipOffline) return;
+    if (skipOffline) {
+      this.postLoadStuff();
+      return;
+    }
 
     const rawDiff = Date.now() - player.lastUpdate;
     // We set offlineEnabled externally on importing or loading a backup; otherwise this is just a local load
