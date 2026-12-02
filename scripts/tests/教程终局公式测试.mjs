@@ -14,7 +14,7 @@ test("终局公式外层对数底数错误必须被拒绝", () => {
   criterion.value = criterion.value.replace(original, "(以 2 为底的对数(以 10 为底的对数(");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "教程终局公式测试-"));
   try {
-    const fixture = path.join(dir, "mutated.json");
+    const fixture = path.join(dir, "变异公式.json");
     fs.writeFileSync(fixture, JSON.stringify(data));
     const result = spawnSync(process.execPath, ["scripts/validate_tutorial.mjs", fixture], { encoding: "utf8" });
     assert.equal(result.status, 1, result.stderr || result.stdout);
