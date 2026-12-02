@@ -186,6 +186,8 @@ export const GameStorage = {
     this.loadPlayerObject(newPlayer);
     GlyphAppearanceHandler.clearInvalidCosmetics();
     if (player.speedrun?.isActive) Speedrun.setSegmented(true);
+    // 首次保存及后续重试共用同一玩家与槽位的同步状态。
+    this.pendingImportSteamSync = { player, slot: this.currentSlot };
     let persisted = false;
     try {
       persisted = this.save(true);
@@ -202,14 +204,10 @@ export const GameStorage = {
     // is showing
     Tab.options.subtabs[0].show();
     if (!persisted) {
-      // 仅为此玩家及槽位延迟同步，切换玩家时会丢弃。
-      this.pendingImportSteamSync = { player, slot: this.currentSlot };
       this.lastImportError = "存档已载入内存但尚未写入本地；若正在离线计算请等待结束，确认可以保存后手动保存；保存成功前不要刷新或关闭页面。";
       GameUI.notify.error(this.lastImportError, 10000);
       return false;
     }
-    // Steam 同步有外部副作用，只有已写盘的导入才能触发。
-    Achievements.updateSteamStatus();
     GameUI.notify.info("已导入存档");
     return true;
   },

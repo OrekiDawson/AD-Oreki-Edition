@@ -636,6 +636,28 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   ui.$viewModel.modal.progressBar = undefined;
   GameStorage.loadPlayerObject(makePlayer("另一玩家", now));
 
+  // 首次写盘成功也可重试；批次部分失败时不能重发仍在途的请求。
+  let rejectFirst, resolveSecond, syncRequests = 0;
+  const first = new Promise((resolve, reject) => { rejectFirst = reject; });
+  const second = new Promise(resolve => { resolveSecond = resolve; });
+  Achievements.updateSteamStatus = () => {
+    syncRequests++;
+    return syncRequests === 1 ? waitForSteamAchievements([first, second]) : Promise.resolve();
+  };
+  assert.equal(GameStorage.import(encodedImport), true);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+  assert.equal(syncRequests, 1);
+  rejectFirst(new Error("Steam unavailable"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(GameStorage.save(true), true);
+  assert.equal(syncRequests, 1);
+  resolveSecond();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(GameStorage.save(true), true);
+  assert.equal(syncRequests, 2);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(GameStorage.pendingImportSteamSync, undefined);
+
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
   assert.equal(OrekiSaveTool.restoreBackup().ok, false);
