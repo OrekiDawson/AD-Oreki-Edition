@@ -84,11 +84,18 @@ test("跨端教程终局数值与首次自动永恒驻留标注平台", () => {
   appendices.forEach(collect);
   const goals = strings.filter(value => value.includes("9e15"));
   assert.equal(goals.length, 8, "应覆盖章节数值、完成表和两处附录");
+  const assertPlatformTargets = relevant => {
+    assert.match(relevant, /Web(?:(?!Android)[^\n])*1e9e15/u);
+    assert.match(relevant, /Android[^。\n]*待确认/u);
+  };
   for (const value of goals) {
     const relevant = value.split("\n").find(line => line.includes("9e15")) ?? value;
-    assert.match(relevant, /Web/u);
-    assert.match(relevant, /Android.*待确认/u);
+    assertPlatformTargets(relevant);
   }
+  assert.throws(() => assertPlatformTargets(
+    "当前 Android：累计反物质达到 1e9e15；Web 当前构建的终局门槛待确认"
+  ), assert.AssertionError);
+  assert.doesNotMatch(JSON.stringify(data), /10\^\(9e15\)/u);
   const changes = appendices.find(item => item.id === "apx_changes").body;
   const auto = changes.split("\n").find(line => line.includes("180 秒"));
   assert.ok(auto, "附录应说明 Android 首次自动永恒驻留");
