@@ -12,7 +12,7 @@ test("终局公式外层对数底数错误必须被拒绝", () => {
   const original = "(以 10 为底的对数(以 10 为底的对数(";
   assert.equal(criterion.value.split(original).length, 2, "夹具必须恰好包含一次原版双层对数");
   criterion.value = criterion.value.replace(original, "(以 2 为底的对数(以 10 为底的对数(");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tutorial-formula-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "教程终局公式测试-"));
   try {
     const fixture = path.join(dir, "mutated.json");
     fs.writeFileSync(fixture, JSON.stringify(data));
