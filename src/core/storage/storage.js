@@ -201,12 +201,13 @@ export const GameStorage = {
     // You can doom your reality even if you haven't unlocked infinity yet if you import while the Pelle tab
     // is showing
     Tab.options.subtabs[0].show();
-    Achievements.updateSteamStatus();
     if (!persisted) {
       this.lastImportError = "存档已载入内存但尚未写入本地；若正在离线计算请等待结束，确认可以保存后手动保存；保存成功前不要刷新或关闭页面。";
       GameUI.notify.error(this.lastImportError, 10000);
       return false;
     }
+    // Steam 同步有外部副作用，只有已写盘的导入才能触发。
+    Achievements.updateSteamStatus();
     GameUI.notify.info("已导入存档");
     return true;
   },

@@ -514,6 +514,10 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
   // 已载入但未落盘也必须完成各项收尾，且不能提示成功。
   const diskBeforeOfflineImport = disk;
+  const pendingEncoded = GameSaveSerializer.serialize(makePlayer("待保存导入", now));
+  const writeBeforePending = localStorage.setItem;
+  let pendingWrites = 0;
+  localStorage.setItem = (...args) => { writeBeforePending(...args); pendingWrites++; };
   const cleanup = { cloud: 0, backup: 0, tab: 0, achievements: 0 };
   Cloud.resetTempState = () => { cleanup.cloud++; };
   GameStorage.resetBackupTimer = () => { cleanup.backup++; };
@@ -521,13 +525,14 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   Achievements.updateSteamStatus = () => { cleanup.achievements++; };
   const successesBeforePending = successes;
   ui.$viewModel.modal.progressBar = {};
-  const pendingImport = OrekiSaveTool.importText(encodedImport);
+  const pendingImport = OrekiSaveTool.importText(pendingEncoded);
   assert.equal(pendingImport.ok, false);
   assert.match(pendingImport.message, /载入内存但尚未写入/);
   assert.match(pendingImport.message, /保存成功前不要刷新或关闭页面/);
-  assert.deepEqual(cleanup, { cloud: 1, backup: 1, tab: 1, achievements: 1 });
+  assert.deepEqual(cleanup, { cloud: 1, backup: 1, tab: 1, achievements: 0 });
   assert.equal(successes, successesBeforePending);
   assert.equal(disk, diskBeforeOfflineImport);
+  assert.equal(pendingWrites, 0);
   assert.equal(GameStorage.save(true), false);
 
   // 使用生产保存定时器和受控回调：门禁期间不写，解除后下一次回调才写入。
@@ -545,10 +550,14 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     RealGameIntervals.save.start();
     timerCallback();
     assert.equal(disk, diskBeforeOfflineImport);
+    assert.equal(pendingWrites, 0);
     ui.$viewModel.modal.progressBar = undefined;
     timerCallback();
-    assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+    assert.equal(pendingWrites, 1);
+    assert.notEqual(disk, diskBeforeOfflineImport);
+    assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "待保存导入");
   } finally {
+    localStorage.setItem = writeBeforePending;
     RealGameIntervals.save.stop();
     globalThis.GameIntervals = previousIntervals;
     globalThis.setInterval = originalSetInterval;
@@ -571,8 +580,13 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   } finally {
     localStorage.setItem = savedSetItem;
   }
-  assert.deepEqual(cleanup, { cloud: 3, backup: 3, tab: 3, achievements: 3 });
+  assert.deepEqual(cleanup, { cloud: 3, backup: 3, tab: 3, achievements: 0 });
   assert.equal(successes, successesBeforePending);
+
+  // 已写入的导入仍会同步 Steam 成就。
+  assert.equal(GameStorage.import(encodedImport), true);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+  assert.deepEqual(cleanup, { cloud: 4, backup: 4, tab: 4, achievements: 1 });
 
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
