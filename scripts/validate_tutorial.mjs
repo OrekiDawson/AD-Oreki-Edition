@@ -311,15 +311,16 @@ function main() {
   record("7 终局", doomedChapters.length > 0, "找不到 stageKey = doomed 的章节");
   for (const chapter of doomedChapters) {
     const goal = "9e15";
+    const hasTarget = value => /(?:^|[^\d.])1e9e15(?!\d|\.\d)/u.test(value ?? "");
     const criterion = chapter.numbers?.find(item => item.label === "终局判据")?.value || "";
     const target = chapter.numbers?.find(item => item.label === "终局目标")?.value || "";
     const endRow = chapter.table?.rows?.find(row => row[0] === "终局") || [];
     record("7 终局", chapter.stageGoal?.includes(goal), chapter.id + " 阶段目标缺少原版指数");
-    record("7 终局", chapter.steps?.some(step => step.text?.includes("1e9e15")), chapter.id + " 步骤缺少原版目标");
-    record("7 终局", criterion.includes("(log10(log10(A+1)+1)−8.7)/(log10(9e15)−8.7)") && criterion.includes("1e9e15"), chapter.id + " 终局公式或目标错误");
+    record("7 终局", chapter.steps?.some(step => hasTarget(step.text)), chapter.id + " 步骤缺少原版目标");
+    record("7 终局", criterion.includes("(log10(log10(A+1)+1)−8.7)/(log10(9e15)−8.7)") && hasTarget(criterion), chapter.id + " 终局公式或目标错误");
     record("7 终局", criterion.includes("设 A 为佩勒累计反物质"), chapter.id + " 终局判据的 A 定义错误");
     record("7 终局", target.includes(goal) && target.includes("8.7"), chapter.id + " 终局目标数值错误");
-    record("7 终局", chapter.done?.includes("1e9e15") && endRow[1]?.includes("1e9e15"), chapter.id + " 完成条件或表格目标错误");
+    record("7 终局", hasTarget(chapter.done) && hasTarget(endRow[1]), chapter.id + " 完成条件或表格目标错误");
     record("7 终局", !JSON.stringify(chapter).includes("1e1000"), chapter.id + " 存在旧终局目标");
   }
 

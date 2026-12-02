@@ -85,7 +85,7 @@ test("跨端教程终局数值与首次自动永恒驻留标注平台", () => {
   const goals = strings.filter(value => value.includes("9e15"));
   assert.equal(goals.length, 8, "应覆盖章节数值、完成表和两处附录");
   const assertPlatformTargets = relevant => {
-    assert.match(relevant, /Web(?:(?!Android)[^\n])*1e9e15/u);
+    assert.match(relevant, /Web(?:(?!Android)[^\n])*(?:^|[^\d.])1e9e15(?!\d|\.\d)/u);
     assert.match(relevant, /Android[^。\n]*待确认/u);
   };
   for (const value of goals) {
@@ -94,6 +94,12 @@ test("跨端教程终局数值与首次自动永恒驻留标注平台", () => {
   }
   assert.throws(() => assertPlatformTargets(
     "当前 Android：累计反物质达到 1e9e15；Web 当前构建的终局门槛待确认"
+  ), assert.AssertionError);
+  assert.throws(() => assertPlatformTargets(
+    "当前 Web：累计反物质达到 1e9e150；Android 当前构建的终局门槛待确认"
+  ), assert.AssertionError);
+  assert.throws(() => assertPlatformTargets(
+    "当前 Web：累计反物质达到 1e9e15.1；Android 当前构建的终局门槛待确认"
   ), assert.AssertionError);
   assert.doesNotMatch(JSON.stringify(data), /10\^\(9e15\)/u);
   const changes = appendices.find(item => item.id === "apx_changes").body;
@@ -104,4 +110,30 @@ test("跨端教程终局数值与首次自动永恒驻留标注平台", () => {
   assert.match(auto, /资格消失会重置计时/u);
   assert.match(auto, /已解锁且玩家开启/u);
   assert.match(auto, /手动永恒不受/u);
+});
+
+test("终局目标校验拒绝指数追加数字或小数", () => {
+  const original = JSON.parse(fs.readFileSync("src/core/oreki-tutorial-data.json", "utf8"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "教程目标边界测试-"));
+  try {
+    for (const wrong of ["1e9e150", "1e9e15.1"]) {
+      for (const field of ["step", "criterion", "done", "row"]) {
+        const data = structuredClone(original);
+        const chapter = data.chapters.find(item => item.stageKey === "doomed");
+        const entry = field === "step" ? chapter.steps.find(item => item.text.includes("1e9e15"))
+          : field === "criterion" ? chapter.numbers.find(item => item.label === "终局判据")
+          : field === "row" ? chapter.table.rows.find(item => item[0] === "终局") : chapter;
+        const key = field === "step" ? "text" : field === "criterion" ? "value" : field === "row" ? 1 : "done";
+        assert.ok(entry[key].includes("1e9e15"), field);
+        entry[key] = entry[key].replace("1e9e15", wrong);
+        const fixture = path.join(dir, "变异.json");
+        fs.writeFileSync(fixture, JSON.stringify(data));
+        const result = spawnSync(process.execPath, ["scripts/validate_tutorial.mjs", fixture], { encoding: "utf8" });
+        assert.equal(result.status, 1, field + " " + wrong + ": " + result.stdout + result.stderr);
+        assert.match(result.stdout, /FAIL.*7 终局/u);
+      }
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
