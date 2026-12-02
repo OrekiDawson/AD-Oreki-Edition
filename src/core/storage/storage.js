@@ -79,6 +79,7 @@ export const GameStorage = {
   lastBackupTimes: [],
   oldBackupTimer: 0,
   ignoreBackupTimer: true,
+  carryoverResetBlocked: false,
 
   // Limit offline tick count using two conditions:
   // - Ticks should never be shorter than 33ms (this would allow offline to exploit tick microstructure)
@@ -244,6 +245,7 @@ export const GameStorage = {
 
   // A few things in the current game state can prevent saving, which we want to do for all forms of saving
   canSave(ignoreSimulation = false) {
+    if (this.carryoverResetBlocked) return false;
     const isSelectingGlyph = GlyphSelection.active;
     const isSimulating = ui.$viewModel.modal.progressBar !== undefined && !ignoreSimulation;
     const isEnd = (GameEnd.endState >= END_STATE_MARKERS.SAVE_DISABLED && !GameEnd.removeAdditionalEnd) ||
@@ -419,6 +421,23 @@ export const GameStorage = {
     if (saveImmediately) this.save(true);
     Tab.dimensions.antimatter.show();
     Cloud.resetTempState();
+  },
+
+  // 新档和所有携带数据一起提交；失败时禁止后续自动保存覆盖原档，直到重新加载页面。
+  commitCarryoverReset(prepare) {
+    if (this.carryoverResetBlocked) return false;
+    this.carryoverResetBlocked = true;
+    try {
+      prepare();
+      this.carryoverResetBlocked = false;
+      if (!this.canSave()) throw new Error("save unavailable");
+      this.save(true);
+      return true;
+    } catch {
+      this.carryoverResetBlocked = true;
+      GameUI.notify.error("新游戏存档失败，自动保存已暂停；请重新加载页面恢复原存档。", 10000);
+      return false;
+    }
   },
 
   loadPlayerObject(playerObject) {

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import Decimal from "../../modules/break_infinity.js";
 import { GameEnd, END_STATE_MARKERS } from "../../src/core/celestials/pelle/game-end.js";
 import { GameStorage } from "../../src/core/storage/storage.js";
@@ -104,7 +105,7 @@ test("旧档片尾不补发剧终成就或通关结算，真实达标仍正常�
   const achievement = normalAchievements.find(item => item.id === 188);
   let unlocks = 0;
   globalThis.GlyphAppearanceHandler = { lockedSets: [{}], chosenFromModal: null, unlockSet() { unlocks++; } };
-  globalThis.GameStorage = { save() {} };
+  globalThis.GameStorage = { save() {}, commitCarryoverReset(fn) { fn(); return true; } };
   t.mock.method(globalThis, "setTimeout", () => 0);
   t.mock.method(NG, "restartWithCarryover", () => {});
 
@@ -130,15 +131,16 @@ test("旧档片尾不补发剧终成就或通关结算，真实达标仍正常�
   }
 });
 
-test("携带重置只写完整存档，中断或写入失败保留原档并可重试", async t => {
+test("携带重置只写完整存档，失败后禁止自动保存覆盖原档", async t => {
   const { NG } = await import("../../src/core/new-game.js");
   const priorPlayer = () => ({
-    options: { confirmations: {}, news: { enabled: false }, notation: "test", notationDigits: { comma: 3, notation: 6 } },
+    options: { confirmations: {}, animations: {}, news: { enabled: false }, notation: "test", notationDigits: { comma: 3, notation: 6 } },
     secretUnlocks: {}, secretAchievementBits: [3],
     reality: { automator: { constants: { k: 1 }, constantSortOrder: [], scripts: { a: "carry" } },
       glyphs: { cosmetics: { unlockedFromNG: ["old"] } } },
     records: { fullGameCompletions: 2, previousRunRealTime: 10, realTimePlayed: 20 },
     speedrun: { previousRuns: { 1: { name: "run" } }, isUnlocked: true },
+    isGameEnd: true, celestials: { pelle: { doomed: true } },
     timestudy: { presets: [{ name: "preset" }] }
   });
   const freshPlayer = () => ({
@@ -154,7 +156,8 @@ test("携带重置只写完整存档，中断或写入失败保留原档并可�
     Themes: { find: () => ({ set() { if (failBeforeWrite) throw new Error("interrupted"); } }) },
     Theme: { currentName: () => "test" }, Notations: { all: [{ name: "test", setAsCurrent() {} }] },
     GameIntervals: { save: { restart() {} } }, GlyphSelection: { active: false },
-    GameEnd: { endState: 0, removeAdditionalEnd: false }, END_STATE_MARKERS,
+    GameEnd: { endState: 0, removeAdditionalEnd: false, hasReachedOriginalEnd: false }, END_STATE_MARKERS,
+    GlyphAppearanceHandler: { chosenFromModal: null },
     GameUI: { notify: { error() { notices++; } } },
     localStorage: { setItem(key, value) { writes++; if (failWrite) throw new Error("storage unavailable"); disk = value; } }
   });
@@ -166,38 +169,91 @@ test("携带重置只写完整存档，中断或写入失败保留原档并可�
     globalThis.player = priorPlayer();
     GameStorage.currentSlot = 0;
     GameStorage.saves = { 0: player };
+    GameStorage.carryoverResetBlocked = false;
     disk = GameSaveSerializer.serialize({ current: 0, saves: GameStorage.saves });
     writes = 0;
   };
   resetScenario();
   const before = disk;
   failBeforeWrite = true;
-  assert.throws(() => NG.restartWithCarryover(), /interrupted/);
+  assert.equal(GameStorage.commitCarryoverReset(() => NG.restartWithCarryover()), false);
+  assert.equal(writes, 0);
+  assert.equal(disk, before);
+  GameStorage.save(true);
   assert.equal(writes, 0);
   assert.equal(disk, before);
   failBeforeWrite = false;
 
   resetScenario();
+  const beforeNewGameFailure = disk;
+  failBeforeWrite = true;
+  NG.startNewGame();
+  failBeforeWrite = false;
+  GameStorage.save(true);
+  assert.equal(writes, 0);
+  assert.equal(disk, beforeNewGameFailure);
+
+  resetScenario();
   const beforeFailure = disk;
   failWrite = true;
-  assert.doesNotThrow(() => NG.restartWithCarryover());
+  assert.equal(GameStorage.commitCarryoverReset(() => NG.restartWithCarryover()), false);
   assert.equal(disk, beforeFailure);
-  assert.equal(notices, 1);
+  assert.equal(notices, 3);
   assert.equal(player.records.fullGameCompletions, 2);
   failWrite = false;
   GameStorage.save(true);
-  const restored = GameSaveSerializer.deserialize(disk).saves[0];
-  assert.equal(restored.records.fullGameCompletions, 2);
-  assert.equal(restored.reality.automator.scripts.a, "carry");
-  assert.equal(restored.timestudy.presets[0].name, "preset");
-  assert.deepEqual(restored.reality.glyphs.cosmetics.unlockedFromNG, ["old"]);
+  assert.equal(disk, beforeFailure);
 
   resetScenario();
-  NG.restartWithCarryover();
+  assert.equal(GameStorage.commitCarryoverReset(() => NG.restartWithCarryover()), true);
   assert.equal(writes, 1);
   const complete = GameSaveSerializer.deserialize(disk).saves[0];
   assert.equal(complete.records.fullGameCompletions, 2);
   assert.equal(complete.reality.automator.scripts.a, "carry");
+  assert.equal(complete.timestudy.presets[0].name, "preset");
+  assert.deepEqual(complete.reality.glyphs.cosmetics.unlockedFromNG, ["old"]);
+
+  // 执行生产速通方法；仅替换模块依赖和外部成就服务，保留其实际方法体。
+  const speedrunSource = readFileSync(new URL("../../src/core/speedrun.js", import.meta.url), "utf8")
+    .replace(/^import .*;\n/gm, "").replaceAll("export const ", "const ");
+  class FakeMechanic { static createAccessor() { return {}; } }
+  const speedrun = new Function("GameDatabase", "GameMechanicState", `${speedrunSource}\nreturn Speedrun;`)(
+    { speedrunMilestones: [] }, FakeMechanic);
+  let failAchievement = false;
+  Object.assign(globalThis, { NG, SPEEDRUN_SEED_STATE: { FIXED: 1 }, Achievement: id => ({
+    unlock() {
+      GameStorage.save(true);
+      if (failAchievement) throw new Error("speedrun initialization failed");
+      player.secretAchievementBits.push(id);
+    }
+  }) });
+  resetScenario();
+  const beforeInitializationFailure = disk;
+  failAchievement = true;
+  speedrun.prepareSave("test speedrun");
+  failAchievement = false;
+  GameStorage.save(true);
+  assert.equal(writes, 0);
+  assert.equal(disk, beforeInitializationFailure);
+  resetScenario();
+  const beforeSpeedrun = disk;
+  failWrite = true;
+  speedrun.prepareSave("test speedrun");
+  assert.equal(disk, beforeSpeedrun);
+  assert.equal(player.speedrun.isActive, true);
+  assert.equal(player.speedrun.name, "test speedrun");
+  failWrite = false;
+  GameStorage.save(true);
+  assert.equal(disk, beforeSpeedrun);
+  resetScenario();
+  speedrun.prepareSave("test speedrun");
+  assert.equal(writes, 1);
+  const speedrunSave = GameSaveSerializer.deserialize(disk).saves[0];
+  assert.equal(speedrunSave.speedrun.isActive, true);
+  assert.equal(speedrunSave.speedrun.name, "test speedrun");
+  assert.equal(speedrunSave.speedrun.initialSeed, speedrun.officialFixedSeed);
+  assert.equal(speedrunSave.records.fullGameCompletions, 2);
+  assert.deepEqual(speedrunSave.secretAchievementBits, [3, 22, 35, 76]);
 
   resetScenario();
   GameStorage.hardReset();
