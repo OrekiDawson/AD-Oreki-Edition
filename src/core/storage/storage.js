@@ -169,14 +169,14 @@ export const GameStorage = {
   },
 
   import(saveData) {
-    if (!this.recoverCarryoverBeforeLoad()) return;
+    if (!this.recoverCarryoverBeforeLoad()) return false;
     if (tryImportSecret(saveData) || Theme.tryUnlock(saveData)) {
-      return;
+      return false;
     }
     const newPlayer = GameSaveSerializer.deserialize(saveData);
     if (this.checkPlayerObject(newPlayer) !== "") {
       Modal.message.show("无法加载存档（格式无法识别或无效）。");
-      return;
+      return false;
     }
     this.oldBackupTimer = player.backupTimer;
     Modal.hideAll();
@@ -196,6 +196,7 @@ export const GameStorage = {
     Tab.options.subtabs[0].show();
     GameUI.notify.info("已导入存档");
     Achievements.updateSteamStatus();
+    return true;
   },
 
   importAsFile() {

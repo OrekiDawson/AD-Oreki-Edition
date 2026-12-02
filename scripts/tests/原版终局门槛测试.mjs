@@ -381,6 +381,7 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   // 磁盘落后于内存时，生产加载入口须原地恢复快照，且不启动旧档补算。
   simulated = [];
   const unsaved = makePlayer("A", now - 60000);
+  unsaved.options.updateRate = 137;
   unsaved.achievementBits = [188];
   unsaved.isGameEnd = true;
   GameStorage.currentSlot = 0;
@@ -396,6 +397,8 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   const olderDisk = GameSaveSerializer.serialize({ current: 0, saves: { 0: makePlayer("A", now) } });
   let disk = olderDisk;
   localStorage.setItem = (_, value) => { disk = value; };
+  Enslaved.nextTickDiff = 73;
+  const restartsBeforeRollback = restarts;
   assert.equal(GameStorage.commitCarryoverReset(() => {
     globalThis.GameEnd.creditsClosed = false;
     globalThis.GameEnd.creditsEverClosed = false;
@@ -411,8 +414,8 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(globalThis.GameEnd.creditsEverClosed, true);
   assert.equal(GlyphAppearanceHandler.chosenFromModal, "旧选择");
   assert.equal(GameStorage.carryoverResetBlocked, false);
-  assert.ok(restarts > 0);
-  assert.equal(Enslaved.nextTickDiff, 73);
+  assert.ok(restarts > restartsBeforeRollback);
+  assert.equal(Enslaved.nextTickDiff, 137);
   assert.equal(disk, olderDisk);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(simulated, []);
@@ -478,4 +481,42 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(Enslaved.nextTickDiff, 73);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(simulated, []);
+
+  // 工具入口使用真实单份备份与导入通道；回滚失败不能覆盖备份或报告成功。
+  const backupValues = new Map();
+  globalThis.window = { localStorage: {
+    getItem(key) { return backupValues.get(key) ?? null; },
+    setItem(key, value) { backupValues.set(key, value); }
+  } };
+  globalThis.GameStorage = GameStorage;
+  Player.defaultStart.version = migrations.firstRealityMigration;
+  const { OrekiSaveTool } = await import("../../src/core/oreki-tools.js");
+  const backupText = JSON.stringify({ data: encodedImport, reason: "原备份", date: now });
+  window.localStorage.setItem(OrekiSaveTool.backupKey, backupText);
+  GameStorage.carryoverResetSnapshot = GameSaveSerializer.serialize(pending);
+  GameStorage.carryoverResetBlocked = true;
+  GameUI.update = () => { throw new Error("同步恢复失败"); };
+  assert.equal(OrekiSaveTool.restoreBackup().ok, false);
+  assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
+  assert.equal(OrekiSaveTool.resetWithBackup().ok, false);
+  assert.equal(window.localStorage.getItem(OrekiSaveTool.backupKey), backupText);
+  assert.equal(GameStorage.carryoverResetBlocked, true);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+
+  GameUI.update = () => {};
+  assert.equal(OrekiSaveTool.restoreBackup().ok, true);
+  assert.equal(GameStorage.carryoverResetBlocked, false);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+  const savedBeforeRestore = JSON.parse(window.localStorage.getItem(OrekiSaveTool.backupKey));
+  assert.equal(GameSaveSerializer.deserialize(savedBeforeRestore.data).id, "待恢复");
+  assert.equal(OrekiSaveTool.importText(encodedImport).ok, true);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+  globalThis.tryImportSecret = () => true;
+  assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
+  assert.equal(OrekiSaveTool.restoreBackup().ok, false);
+  globalThis.tryImportSecret = () => false;
+  const lastBackup = window.localStorage.getItem(OrekiSaveTool.backupKey);
+  window.localStorage.setItem = () => { throw new Error("备份空间不足"); };
+  assert.equal(OrekiSaveTool.restoreBackup().ok, false);
+  assert.equal(window.localStorage.getItem(OrekiSaveTool.backupKey), lastBackup);
 });
