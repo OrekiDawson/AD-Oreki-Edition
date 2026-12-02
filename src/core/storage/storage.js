@@ -144,7 +144,7 @@ export const GameStorage = {
       try {
         const original = GameSaveSerializer.deserialize(this.carryoverResetSnapshot);
         if (!original || this.checkPlayerObject(original) !== "") throw new Error("invalid reset snapshot");
-        this.loadPlayerObject(original);
+        this.loadPlayerObject(original, { skipOffline: true });
         this.carryoverResetBlocked = false;
         this.carryoverResetSnapshot = undefined;
       } catch {
@@ -455,7 +455,7 @@ export const GameStorage = {
     }
   },
 
-  loadPlayerObject(playerObject) {
+  loadPlayerObject(playerObject, { skipOffline = false } = {}) {
     this.saved = 0;
 
     const checkString = this.checkPlayerObject(playerObject);
@@ -524,6 +524,9 @@ export const GameStorage = {
     EventHub.dispatch(GAME_EVENT.GAME_LOAD);
     AutomatorBackend.initializeFromSave();
     Lazy.invalidateAll();
+
+    // 切槽前的事务回滚只恢复原槽，随即加载目标槽；不能为原槽启动异步补算或延迟提示。
+    if (skipOffline) return;
 
     const rawDiff = Date.now() - player.lastUpdate;
     // We set offlineEnabled externally on importing or loading a backup; otherwise this is just a local load

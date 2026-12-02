@@ -5,6 +5,7 @@ import Decimal from "../../modules/break_infinity.js";
 import { GameEnd, END_STATE_MARKERS } from "../../src/core/celestials/pelle/game-end.js";
 import { GameStorage } from "../../src/core/storage/storage.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
+import { migrations } from "../../src/core/storage/migrations.js";
 
 test("佩勒终局判据、存档失败恢复和旧通关标记", t => {
   let now = 100000;
@@ -292,4 +293,79 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
   GameStorage.hardReset();
   assert.equal(writes, 1);
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].records.fullGameCompletions, 0);
+});
+
+test("切槽回滚不启动旧槽异步离线补算", async t => {
+  const now = Date.now();
+  const makePlayer = (id, lastUpdate) => ({
+    id, antimatter: 10, version: migrations.firstRealityMigration, lastUpdate,
+    options: { news: {}, notation: "test", notationDigits: { comma: 3, notation: 6 }, offlineProgress: true },
+    speedrun: { offlineTimeUsed: 0 }, celestials: { enslaved: {} }
+  });
+  const original = makePlayer("A", now - 60000);
+  const target = makePlayer("B", now);
+  let simulated = [];
+  Object.assign(globalThis, {
+    player: original, GameSaveSerializer, Player: { defaultStart: {} },
+    ui: { view: {}, $viewModel: { modal: {} } }, GlyphSelection: { active: false },
+    GameEnd: { endState: 0, removeAdditionalEnd: false }, END_STATE_MARKERS,
+    GameIntervals: { save: { restart() {} } },
+    GameUI: { notify: { error() {}, info() {} } },
+    localStorage: { setItem() {} },
+    ECTimeStudyState: { invalidateCachedRequirements() {} }, recalculateAllGlyphs() {}, checkPerkValidity() {},
+    V: { updateTotalRunUnlocks() {} }, Enslaved: {}, Theme: { currentName: () => "test", set() {} },
+    Glyphs: {}, Notations: { find: () => ({ setAsCurrent() {} }) },
+    EventHub: { dispatch() {} }, GAME_EVENT: {}, AutomatorBackend: { initializeFromSave() {} },
+    Lazy: { invalidateAll() {} }, Speedrun: { isPausedAtStart: () => false },
+    Achievement: () => ({ tryUnlock() {} }),
+    Tabs: { findRestorableTab() {} }, Tab: { dimensions: { show() {} } },
+    Modal: { hideAll() {} }, Cloud: { resetTempState() {} }, Achievements: { updateSteamStatus() {} },
+    simulateTime() {
+      simulated.push(player.id);
+      setImmediate(() => { player.id += "-离线补算"; });
+    }
+  });
+  t.mock.method(migrations, "patchPreReality", value => value);
+  t.mock.method(migrations, "patchPostReality", value => value);
+  t.mock.method(GameStorage, "postLoadStuff", () => {});
+  t.mock.method(GameStorage, "loadBackupTimes", () => {});
+  t.mock.method(GameStorage, "backupOfflineSlots", () => {});
+  GameStorage.offlineEnabled = undefined;
+  GameStorage.currentSlot = 0;
+  GameStorage.saves = { 0: original, 1: target };
+
+  // 对照：生产加载超过 50 秒的旧槽会安排延后工作，随后切换全局玩家可被污染。
+  GameStorage.loadPlayerObject(original);
+  globalThis.player = target;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(simulated, ["A"]);
+  assert.equal(target.id, "B-离线补算");
+
+  target.id = "B";
+  simulated = [];
+  GameStorage.saves = { 0: makePlayer("半成品", now), 1: target };
+  globalThis.player = GameStorage.saves[0];
+  GameStorage.carryoverResetSnapshot = GameSaveSerializer.serialize(original);
+  GameStorage.carryoverResetBlocked = true;
+  GameStorage.loadSlot(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(simulated, []);
+  assert.equal(player.id, "B");
+  assert.equal(GameStorage.saves[0].id, "A");
+  assert.equal(GameStorage.currentSlot, 1);
+  assert.equal(GameStorage.carryoverResetBlocked, false);
+
+  // 目标槽自身的离线补算仍按原有流程启动。
+  simulated = [];
+  const offlineTarget = makePlayer("B", now - 60000);
+  GameStorage.currentSlot = 0;
+  GameStorage.saves = { 0: makePlayer("半成品", now), 1: offlineTarget };
+  globalThis.player = GameStorage.saves[0];
+  GameStorage.carryoverResetSnapshot = GameSaveSerializer.serialize(original);
+  GameStorage.carryoverResetBlocked = true;
+  GameStorage.loadSlot(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(simulated, ["B"]);
+  assert.equal(player.id, "B-离线补算");
+  assert.equal(GameStorage.saves[0].id, "A");
 });
