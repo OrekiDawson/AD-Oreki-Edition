@@ -381,10 +381,13 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   simulated = [];
   const unsaved = makePlayer("A", now - 60000);
   unsaved.achievementBits = [188];
+  unsaved.isGameEnd = true;
   GameStorage.currentSlot = 0;
   GameStorage.saves = { 0: unsaved };
   globalThis.player = unsaved;
   GameStorage.carryoverResetBlocked = false;
+  globalThis.GameEnd = GameEnd;
+  GameEnd.removeAdditionalEnd = false;
   globalThis.GameEnd.additionalEnd = 13;
   globalThis.GameEnd.creditsClosed = true;
   globalThis.GameEnd.creditsEverClosed = true;
@@ -410,6 +413,7 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(disk, olderDisk);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(simulated, []);
+  assert.ok(GameEnd.endState >= END_STATE_MARKERS.SAVE_DISABLED);
   GameStorage.save(true);
-  assert.deepEqual(GameSaveSerializer.deserialize(disk).saves[0].achievementBits, [188]);
+  assert.equal(disk, olderDisk);
 });
