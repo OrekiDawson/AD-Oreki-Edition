@@ -297,13 +297,18 @@ export const GameStorage = {
     };
     localStorage.setItem(this.localStorageKey, GameSaveSerializer.serialize(root));
     const pending = this.pendingImportSteamSync;
-    if (pending && pending.player === player && pending.slot === this.currentSlot &&
+    if (pending && !pending.inFlight && pending.player === player && pending.slot === this.currentSlot &&
         this.saves[this.currentSlot] === player) {
+      pending.inFlight = true;
       try {
-        Achievements.updateSteamStatus();
-        this.pendingImportSteamSync = undefined;
+        Promise.resolve(Achievements.updateSteamStatus({ awaitResult: true })).then(() => {
+          if (this.pendingImportSteamSync === pending) this.pendingImportSteamSync = undefined;
+        }).catch(() => {
+          // 请求失败时保留此玩家的待同步状态，由下次保存重试。
+          pending.inFlight = false;
+        });
       } catch {
-        // 存档已写入；同步失败保留待处理状态，下次保存可重试。
+        pending.inFlight = false;
       }
     }
     if (!silent) GameUI.notify.info("游戏已存档");

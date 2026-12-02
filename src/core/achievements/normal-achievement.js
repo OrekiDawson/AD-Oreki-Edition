@@ -178,10 +178,13 @@ export const Achievements = {
     return Achievements._power.value;
   },
 
-  updateSteamStatus() {
-    for (const achievement of Achievements.all.filter(x => x.isUnlocked)) {
-      SteamRuntime.activateAchievement(achievement.id);
-    }
+  updateSteamStatus({ awaitResult = false } = {}) {
+    const requests = Achievements.all.filter(x => x.isUnlocked)
+      .map(achievement => SteamRuntime.activateAchievement(achievement.id, { awaitResult: true }));
+    const result = Promise.all(requests);
+    // 普通载入无需等待；延迟导入同步必须将失败传回调用方以便重试。
+    if (!awaitResult) result.catch(() => {});
+    return result;
   }
 };
 

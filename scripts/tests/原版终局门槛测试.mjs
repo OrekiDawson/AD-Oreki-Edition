@@ -522,7 +522,11 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   Cloud.resetTempState = () => { cleanup.cloud++; };
   GameStorage.resetBackupTimer = () => { cleanup.backup++; };
   Tab.options.subtabs[0].show = () => { cleanup.tab++; };
-  Achievements.updateSteamStatus = () => { cleanup.achievements++; };
+  let resolveSteam, rejectSteam;
+  Achievements.updateSteamStatus = () => {
+    cleanup.achievements++;
+    return new Promise((resolve, reject) => { resolveSteam = resolve; rejectSteam = reject; });
+  };
   const successesBeforePending = successes;
   ui.$viewModel.modal.progressBar = {};
   const pendingImport = OrekiSaveTool.importText(pendingEncoded);
@@ -564,6 +568,14 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     assert.equal(cleanup.achievements, 1);
     timerCallback();
     assert.equal(cleanup.achievements, 1);
+    rejectSteam(new Error("Steam unavailable"));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(GameStorage.pendingImportSteamSync);
+    timerCallback();
+    assert.equal(cleanup.achievements, 2);
+    resolveSteam();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(GameStorage.pendingImportSteamSync, undefined);
   } finally {
     localStorage.setItem = writeBeforePending;
     RealGameIntervals.save.stop();
@@ -573,6 +585,7 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     Math.clampMin = originalClampMin;
   }
 
+  Achievements.updateSteamStatus = () => { cleanup.achievements++; };
   // 片尾门禁和写盘异常也要收尾，保留旧磁盘且不得提示成功。
   const savedEnd = globalThis.GameEnd;
   const savedSetItem = localStorage.setItem;
@@ -588,23 +601,39 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   } finally {
     localStorage.setItem = savedSetItem;
   }
-  assert.deepEqual(cleanup, { cloud: 3, backup: 3, tab: 3, achievements: 1 });
+  assert.deepEqual(cleanup, { cloud: 3, backup: 3, tab: 3, achievements: 2 });
   assert.equal(successes, successesBeforePending);
 
   // 已写入的导入仍会同步 Steam 成就。
   assert.equal(GameStorage.import(encodedImport), true);
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
-  assert.deepEqual(cleanup, { cloud: 4, backup: 4, tab: 4, achievements: 2 });
+  assert.deepEqual(cleanup, { cloud: 4, backup: 4, tab: 4, achievements: 3 });
 
   // 待同步的导入被另一玩家替换后，不能在该玩家保存时同步旧导入。
   ui.$viewModel.modal.progressBar = {};
   assert.equal(GameStorage.import(pendingEncoded), false);
-  assert.equal(cleanup.achievements, 2);
+  assert.equal(cleanup.achievements, 3);
   GameStorage.loadPlayerObject(makePlayer("另一玩家", now));
   ui.$viewModel.modal.progressBar = undefined;
   assert.equal(GameStorage.save(true), true);
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "另一玩家");
-  assert.equal(cleanup.achievements, 2);
+  assert.equal(cleanup.achievements, 3);
+
+  // 旧请求完成不得清除换档后新导入的待同步记录。
+  let resolveOld;
+  Achievements.updateSteamStatus = () => new Promise(resolve => { resolveOld = resolve; });
+  ui.$viewModel.modal.progressBar = {};
+  assert.equal(GameStorage.import(pendingEncoded), false);
+  ui.$viewModel.modal.progressBar = undefined;
+  assert.equal(GameStorage.save(true), true);
+  ui.$viewModel.modal.progressBar = {};
+  assert.equal(GameStorage.import(encodedImport), false);
+  const newerPending = GameStorage.pendingImportSteamSync;
+  resolveOld();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(GameStorage.pendingImportSteamSync, newerPending);
+  ui.$viewModel.modal.progressBar = undefined;
+  GameStorage.loadPlayerObject(makePlayer("另一玩家", now));
 
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
