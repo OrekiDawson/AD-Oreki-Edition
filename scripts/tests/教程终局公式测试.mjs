@@ -50,3 +50,22 @@ test("教程公式保留函数标识和运算顺序", () => {
   assert.equal(progress(9e15), 1);
   assert.ok(Math.abs(5 ** (Math.log10(1.7976931348623157e308) / 30 - 0.7) - 4.9e6) < 1e5);
 });
+
+test("终局公式变量含义错误必须被拒绝", () => {
+  const data = JSON.parse(fs.readFileSync("src/core/oreki-tutorial-data.json", "utf8"));
+  const chapter = data.chapters.find(item => item.stageKey === "doomed");
+  const criterion = chapter.numbers.find(item => item.label === "终局判据");
+  const original = "设 A 为佩勒累计反物质";
+  assert.equal(criterion.value.split(original).length, 2);
+  criterion.value = criterion.value.replace(original, "设 A 为当前反物质");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "教程变量测试-"));
+  try {
+    const fixture = path.join(dir, "变异公式.json");
+    fs.writeFileSync(fixture, JSON.stringify(data));
+    const result = spawnSync(process.execPath, ["scripts/validate_tutorial.mjs", fixture], { encoding: "utf8" });
+    assert.equal(result.status, 1, result.stderr || result.stdout);
+    assert.match(result.stdout, /FAIL.*7 终局.*A 定义错误/u);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
