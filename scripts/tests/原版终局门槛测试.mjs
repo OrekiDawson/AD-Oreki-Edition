@@ -647,8 +647,8 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   };
   globalThis.GameDatabase = { achievements: { normal: [] } };
   globalThis.mapGameData = () => ({ compact: () => [] });
-  globalThis.Lazy = class { constructor() {} };
-  globalThis.EventHub = { logic: { on() {} } };
+  globalThis.Lazy = class { constructor() {} static invalidateAll() {} };
+  globalThis.EventHub = { logic: { on() {} }, dispatch() {} };
   globalThis.GAME_EVENT = { PERK_BOUGHT: "perk" };
   const { Achievements: realAchievements } = await import("../../src/core/achievements/normal-achievement.js");
   const { SteamRuntime } = await import("../../src/steam/steam-runtime.js");
