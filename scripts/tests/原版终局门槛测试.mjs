@@ -5,6 +5,7 @@ import Decimal from "../../modules/break_infinity.js";
 import { GameEnd, END_STATE_MARKERS } from "../../src/core/celestials/pelle/game-end.js";
 import { GameStorage } from "../../src/core/storage/storage.js";
 import { GameIntervals as RealGameIntervals } from "../../src/core/intervals.js";
+import { waitForSteamAchievements } from "../../src/core/achievements/steam-sync.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
@@ -689,4 +690,18 @@ test("重置界面仅在事务成功时报告成功", async t => {
   assert.equal(state.backupInfo, "导入前新快照");
   assert.deepEqual(status, { message: "已载入但未落盘", kind: "bad" });
   assert.equal(state.importText, "待导入存档");
+});
+
+test("Steam 批量同步等待全部请求结束后才允许重试", async () => {
+  let rejectFirst, resolveSecond, finished = false;
+  const first = new Promise((resolve, reject) => { rejectFirst = reject; });
+  const second = new Promise(resolve => { resolveSecond = resolve; });
+  const result = waitForSteamAchievements([first, second]);
+  result.catch(() => { finished = true; });
+  rejectFirst(new Error("Steam unavailable"));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(finished, false);
+  resolveSecond();
+  await assert.rejects(result, /Steam unavailable/);
+  assert.equal(finished, true);
 });
