@@ -588,15 +588,44 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
 test("重置界面仅在事务成功时报告成功", async t => {
   const { OrekiSaveTool } = await import("../../src/core/oreki-tools.js");
   const { default: Modal } = await import("../../src/components/modals/OrekiSaveModal.js");
-  let status, infos = 0, errors = 0, refreshes = 0;
+  let status, infos = 0, errors = 0, actualBackup = "旧快照";
   globalThis.GameUI = { notify: { info() { infos++; }, error() { errors++; } } };
-  const state = { resetArmed: true, resetTimer: 0, setStatus(message, kind) { status = { message, kind }; }, refresh() { refreshes++; } };
-  const reset = t.mock.method(OrekiSaveTool, "resetWithBackup", () => ({ ok: false, message: "备份写入失败" }));
+  t.mock.method(OrekiSaveTool, "getInfo", () => ({}));
+  t.mock.method(OrekiSaveTool, "getBackupInfo", () => actualBackup);
+  const state = {
+    resetArmed: true, resetTimer: 0, backupInfo: actualBackup,
+    setStatus(message, kind) { status = { message, kind }; },
+    refresh: Modal.methods.refresh
+  };
+  const reset = t.mock.method(OrekiSaveTool, "resetWithBackup", () => {
+    actualBackup = "重置前新快照";
+    return { ok: false, message: "新游戏存档失败" };
+  });
   Modal.methods.armReset.call(state);
-  assert.deepEqual(status, { message: "备份写入失败", kind: "bad" });
-  assert.equal(infos, 0); assert.equal(errors, 1); assert.equal(refreshes, 0);
+  assert.deepEqual(status, { message: "新游戏存档失败", kind: "bad" });
+  assert.equal(infos, 0); assert.equal(errors, 1);
+  assert.equal(state.backupInfo, "重置前新快照");
   reset.mock.mockImplementation(() => ({ ok: true }));
   state.resetArmed = true;
   Modal.methods.armReset.call(state);
-  assert.equal(status.kind, "ok"); assert.equal(infos, 1); assert.equal(refreshes, 1);
+  assert.equal(status.kind, "ok"); assert.equal(infos, 1);
+
+  // 导入和恢复也会在失败前替换快照，界面须展示实际内容。
+  t.mock.method(OrekiSaveTool, "restoreBackup", () => {
+    actualBackup = "还原前新快照";
+    return { ok: false, message: "还原未落盘" };
+  });
+  Modal.methods.doRestore.call(state);
+  assert.equal(state.backupInfo, "还原前新快照");
+  assert.deepEqual(status, { message: "还原未落盘", kind: "bad" });
+  state.canImport = true;
+  state.importText = "待导入存档";
+  t.mock.method(OrekiSaveTool, "importText", () => {
+    actualBackup = "导入前新快照";
+    return { ok: false, message: "已载入但未落盘" };
+  });
+  Modal.methods.doImport.call(state);
+  assert.equal(state.backupInfo, "导入前新快照");
+  assert.deepEqual(status, { message: "已载入但未落盘", kind: "bad" });
+  assert.equal(state.importText, "待导入存档");
 });
