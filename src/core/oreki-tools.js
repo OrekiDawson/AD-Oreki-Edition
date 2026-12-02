@@ -158,7 +158,7 @@ export const OrekiSaveTool = {
     // 还原前先备份当前状态，避免"还原错了就回不去"
     const backup = this.makeBackup("before-restore");
     if (!backup.ok) return backup;
-    if (!GameStorage.import(data)) return { ok: false, message: "备份导入失败" };
+    if (!GameStorage.import(data)) return { ok: false, message: GameStorage.lastImportError || "备份导入失败" };
     return { ok: true, message: "已从备份还原" };
   },
 
@@ -191,7 +191,7 @@ export const OrekiSaveTool = {
     if (!GameStorage.recoverCarryoverBeforeLoad()) return { ok: false, message: "原存档恢复失败，未导入存档" };
     const backup = this.makeBackup("before-import");
     if (!backup.ok) return backup;
-    if (!GameStorage.import(trimmed)) return { ok: false, message: "存档导入失败" };
+    if (!GameStorage.import(trimmed)) return { ok: false, message: GameStorage.lastImportError || "存档导入失败" };
     return { ok: true, message: `已导入存档${typeof version === "number" && version < current ? `（由 v${version} 迁移到 v${current}）` : ""}` };
   },
 
@@ -200,7 +200,9 @@ export const OrekiSaveTool = {
     if (!GameStorage.recoverCarryoverBeforeLoad()) return { ok: false, message: "原存档恢复失败，未重置存档" };
     const backup = this.makeBackup("before-reset");
     if (!backup.ok) return backup;
-    GameStorage.hardReset();
+    if (!GameStorage.commitCarryoverReset(() => GameStorage.hardReset(false))) {
+      return { ok: false, message: "存档未重置；请检查存储及当前保存状态后重试" };
+    }
     return { ok: true };
   }
 };

@@ -105,7 +105,13 @@ export default {
       if (this.resetArmed) {
         this.resetArmed = false;
         clearTimeout(this.resetTimer);
-        OrekiSaveTool.resetWithBackup();
+        const result = OrekiSaveTool.resetWithBackup();
+        if (!result.ok) {
+          this.setStatus(result.message, "bad");
+          GameUI.notify.error(result.message);
+          return;
+        }
+        this.setStatus("存档已重置（重置前状态已自动备份）", "ok");
         GameUI.notify.info("存档已重置（重置前状态已自动备份）");
         this.refresh();
         return;

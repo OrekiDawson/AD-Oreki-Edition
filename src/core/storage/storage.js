@@ -169,6 +169,7 @@ export const GameStorage = {
   },
 
   import(saveData) {
+    this.lastImportError = "";
     if (!this.recoverCarryoverBeforeLoad()) return false;
     if (tryImportSecret(saveData) || Theme.tryUnlock(saveData)) {
       return false;
@@ -185,7 +186,17 @@ export const GameStorage = {
     this.loadPlayerObject(newPlayer);
     GlyphAppearanceHandler.clearInvalidCosmetics();
     if (player.speedrun?.isActive) Speedrun.setSegmented(true);
-    this.save(true);
+    let persisted = false;
+    try {
+      persisted = this.save(true);
+    } catch {
+      // 玩家已经载入内存；明确保留未写盘状态，不能声称导入成功。
+    }
+    if (!persisted) {
+      this.lastImportError = "存档已载入内存但尚未写入本地；请等待离线计算结束，确认可以保存后手动保存，刷新前不要关闭页面。";
+      GameUI.notify.error(this.lastImportError, 10000);
+      return false;
+    }
     Cloud.resetTempState();
     this.resetBackupTimer();
 
@@ -272,7 +283,7 @@ export const GameStorage = {
   },
 
   save(silent = true, manual = false) {
-    if (!this.canSave()) return;
+    if (!this.canSave()) return false;
     this.lastSaveTime = Date.now();
     GameIntervals.save.restart();
     if (manual && ++this.saved > 99) SecretAchievement(12).unlock();
@@ -282,6 +293,7 @@ export const GameStorage = {
     };
     localStorage.setItem(this.localStorageKey, GameSaveSerializer.serialize(root));
     if (!silent) GameUI.notify.info("游戏已存档");
+    return true;
   },
 
   // Saves a backup, updates save timers (this is called before nextBackup is updated), and then saves the timers too.

@@ -511,6 +511,18 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(GameSaveSerializer.deserialize(savedBeforeRestore.data).id, "待恢复");
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, true);
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+  // 分批离线补算禁用保存时，实际加载但不能声称写盘成功。
+  const diskBeforeOfflineImport = disk;
+  ui.$viewModel.modal.progressBar = {};
+  const pendingImport = OrekiSaveTool.importText(encodedImport);
+  assert.equal(pendingImport.ok, false);
+  assert.match(pendingImport.message, /载入内存但尚未写入/);
+  assert.equal(disk, diskBeforeOfflineImport);
+  assert.equal(GameStorage.save(true), false);
+  delete ui.$viewModel.modal.progressBar;
+  assert.equal(GameStorage.save(true), true);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
   assert.equal(OrekiSaveTool.restoreBackup().ok, false);
@@ -519,4 +531,21 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   window.localStorage.setItem = () => { throw new Error("备份空间不足"); };
   assert.equal(OrekiSaveTool.restoreBackup().ok, false);
   assert.equal(window.localStorage.getItem(OrekiSaveTool.backupKey), lastBackup);
+});
+
+
+test("重置界面仅在事务成功时报告成功", async t => {
+  const { OrekiSaveTool } = await import("../../src/core/oreki-tools.js");
+  const { default: Modal } = await import("../../src/components/modals/OrekiSaveModal.js");
+  let status, infos = 0, errors = 0, refreshes = 0;
+  globalThis.GameUI = { notify: { info() { infos++; }, error() { errors++; } } };
+  const state = { resetArmed: true, resetTimer: 0, setStatus(message, kind) { status = { message, kind }; }, refresh() { refreshes++; } };
+  const reset = t.mock.method(OrekiSaveTool, "resetWithBackup", () => ({ ok: false, message: "备份写入失败" }));
+  Modal.methods.armReset.call(state);
+  assert.deepEqual(status, { message: "备份写入失败", kind: "bad" });
+  assert.equal(infos, 0); assert.equal(errors, 1); assert.equal(refreshes, 0);
+  reset.mock.mockImplementation(() => ({ ok: true }));
+  state.resetArmed = true;
+  Modal.methods.armReset.call(state);
+  assert.equal(status.kind, "ok"); assert.equal(infos, 1); assert.equal(refreshes, 1);
 });
