@@ -187,7 +187,7 @@ export const GameStorage = {
     GlyphAppearanceHandler.clearInvalidCosmetics();
     if (player.speedrun?.isActive) Speedrun.setSegmented(true);
     // 首次保存及后续重试共用同一玩家与槽位的同步状态。
-    this.pendingImportSteamSync = { player, slot: this.currentSlot };
+    this.pendingImportSteamSync = { player, slot: this.currentSlot, completed: new Set() };
     let persisted = false;
     try {
       persisted = this.save(true);
@@ -299,7 +299,7 @@ export const GameStorage = {
         this.saves[this.currentSlot] === player) {
       pending.inFlight = true;
       try {
-        Promise.resolve(Achievements.updateSteamStatus({ awaitResult: true })).then(() => {
+        Promise.resolve(Achievements.updateSteamStatus({ awaitResult: true, completed: pending.completed })).then(() => {
           if (this.pendingImportSteamSync === pending) this.pendingImportSteamSync = undefined;
         }).catch(() => {
           // 请求失败时保留此玩家的待同步状态，由下次保存重试。

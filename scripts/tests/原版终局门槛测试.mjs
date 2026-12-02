@@ -5,7 +5,7 @@ import Decimal from "../../modules/break_infinity.js";
 import { GameEnd, END_STATE_MARKERS } from "../../src/core/celestials/pelle/game-end.js";
 import { GameStorage } from "../../src/core/storage/storage.js";
 import { GameIntervals as RealGameIntervals } from "../../src/core/intervals.js";
-import { waitForSteamAchievements } from "../../src/core/achievements/steam-sync.js";
+import { waitForSteamAchievements } from "../../src/core/achievements/Steam成就同步.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
@@ -637,26 +637,48 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   GameStorage.loadPlayerObject(makePlayer("另一玩家", now));
 
   // 首次写盘成功也可重试；批次部分失败时不能重发仍在途的请求。
-  let rejectFirst, resolveSecond, syncRequests = 0;
+  let rejectFirst, resolveSecond;
   const first = new Promise((resolve, reject) => { rejectFirst = reject; });
   const second = new Promise(resolve => { resolveSecond = resolve; });
-  Achievements.updateSteamStatus = () => {
-    syncRequests++;
-    return syncRequests === 1 ? waitForSteamAchievements([first, second]) : Promise.resolve();
+  const previousGlobals = {
+    Achievements: globalThis.Achievements, GameDatabase: globalThis.GameDatabase,
+    mapGameData: globalThis.mapGameData, Lazy: globalThis.Lazy,
+    EventHub: globalThis.EventHub, GAME_EVENT: globalThis.GAME_EVENT
   };
-  assert.equal(GameStorage.import(encodedImport), true);
-  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
-  assert.equal(syncRequests, 1);
-  rejectFirst(new Error("Steam unavailable"));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(GameStorage.save(true), true);
-  assert.equal(syncRequests, 1);
-  resolveSecond();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(GameStorage.save(true), true);
-  assert.equal(syncRequests, 2);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(GameStorage.pendingImportSteamSync, undefined);
+  globalThis.GameDatabase = { achievements: { normal: [] } };
+  globalThis.mapGameData = () => ({ compact: () => [] });
+  globalThis.Lazy = class { constructor() {} };
+  globalThis.EventHub = { logic: { on() {} } };
+  globalThis.GAME_EVENT = { PERK_BOUGHT: "perk" };
+  const { Achievements: realAchievements } = await import("../../src/core/achievements/normal-achievement.js");
+  const { SteamRuntime } = await import("../../src/steam/steam-runtime.js");
+  realAchievements.all = [{ id: 11, isUnlocked: true }, { id: 12, isUnlocked: true }];
+  globalThis.Achievements = realAchievements;
+  const calls = [];
+  t.mock.method(SteamRuntime, "activateAchievement", id => {
+    calls.push(id);
+    if (calls.length > 2) return Promise.resolve();
+    return id === 11 ? first : second;
+  });
+  try {
+    assert.equal(GameStorage.import(encodedImport), true);
+    assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [11, 12]);
+    rejectFirst(new Error("Steam unavailable"));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(GameStorage.save(true), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [11, 12]);
+    resolveSecond();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(GameStorage.save(true), true);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [11, 12, 11]);
+    assert.equal(GameStorage.pendingImportSteamSync, undefined);
+  } finally {
+    Object.assign(globalThis, previousGlobals);
+  }
 
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
