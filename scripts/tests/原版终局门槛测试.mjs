@@ -552,10 +552,18 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     assert.equal(disk, diskBeforeOfflineImport);
     assert.equal(pendingWrites, 0);
     ui.$viewModel.modal.progressBar = undefined;
+    const countPendingWrites = localStorage.setItem;
+    localStorage.setItem = () => { throw new Error("storage unavailable"); };
+    assert.throws(() => timerCallback(), /storage unavailable/);
+    assert.equal(cleanup.achievements, 0);
+    localStorage.setItem = countPendingWrites;
     timerCallback();
     assert.equal(pendingWrites, 1);
     assert.notEqual(disk, diskBeforeOfflineImport);
     assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "待保存导入");
+    assert.equal(cleanup.achievements, 1);
+    timerCallback();
+    assert.equal(cleanup.achievements, 1);
   } finally {
     localStorage.setItem = writeBeforePending;
     RealGameIntervals.save.stop();
@@ -580,13 +588,23 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   } finally {
     localStorage.setItem = savedSetItem;
   }
-  assert.deepEqual(cleanup, { cloud: 3, backup: 3, tab: 3, achievements: 0 });
+  assert.deepEqual(cleanup, { cloud: 3, backup: 3, tab: 3, achievements: 1 });
   assert.equal(successes, successesBeforePending);
 
   // 已写入的导入仍会同步 Steam 成就。
   assert.equal(GameStorage.import(encodedImport), true);
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
-  assert.deepEqual(cleanup, { cloud: 4, backup: 4, tab: 4, achievements: 1 });
+  assert.deepEqual(cleanup, { cloud: 4, backup: 4, tab: 4, achievements: 2 });
+
+  // 待同步的导入被另一玩家替换后，不能在该玩家保存时同步旧导入。
+  ui.$viewModel.modal.progressBar = {};
+  assert.equal(GameStorage.import(pendingEncoded), false);
+  assert.equal(cleanup.achievements, 2);
+  GameStorage.loadPlayerObject(makePlayer("另一玩家", now));
+  ui.$viewModel.modal.progressBar = undefined;
+  assert.equal(GameStorage.save(true), true);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "另一玩家");
+  assert.equal(cleanup.achievements, 2);
 
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);

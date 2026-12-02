@@ -202,6 +202,8 @@ export const GameStorage = {
     // is showing
     Tab.options.subtabs[0].show();
     if (!persisted) {
+      // 仅为此玩家及槽位延迟同步，切换玩家时会丢弃。
+      this.pendingImportSteamSync = { player, slot: this.currentSlot };
       this.lastImportError = "存档已载入内存但尚未写入本地；若正在离线计算请等待结束，确认可以保存后手动保存；保存成功前不要刷新或关闭页面。";
       GameUI.notify.error(this.lastImportError, 10000);
       return false;
@@ -294,6 +296,16 @@ export const GameStorage = {
       saves: this.saves
     };
     localStorage.setItem(this.localStorageKey, GameSaveSerializer.serialize(root));
+    const pending = this.pendingImportSteamSync;
+    if (pending && pending.player === player && pending.slot === this.currentSlot &&
+        this.saves[this.currentSlot] === player) {
+      try {
+        Achievements.updateSteamStatus();
+        this.pendingImportSteamSync = undefined;
+      } catch {
+        // 存档已写入；同步失败保留待处理状态，下次保存可重试。
+      }
+    }
     if (!silent) GameUI.notify.info("游戏已存档");
     return true;
   },
@@ -509,6 +521,8 @@ export const GameStorage = {
   },
 
   loadPlayerObject(playerObject, { skipOffline = false } = {}) {
+    // 避免旧导入的延迟同步作用于另一个玩家。
+    this.pendingImportSteamSync = undefined;
     this.saved = 0;
 
     const checkString = this.checkPlayerObject(playerObject);
