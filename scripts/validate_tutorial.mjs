@@ -311,7 +311,7 @@ function main() {
   record("7 终局", doomedChapters.length > 0, "找不到 stageKey = doomed 的章节");
   for (const chapter of doomedChapters) {
     const goal = "9e15";
-    const hasTarget = value => /(?:^|[^\d.])1e9e15(?!\d|\.\d)/u.test(value ?? "");
+    const hasTarget = value => typeof value === "string" && /(?:^|[^\d.])1e9e15(?!\d|\.\d)/u.test(value);
     const criterion = chapter.numbers?.find(item => item.label === "终局判据")?.value || "";
     const target = chapter.numbers?.find(item => item.label === "终局目标")?.value || "";
     const endRow = chapter.table?.rows?.find(row => row[0] === "终局") || [];

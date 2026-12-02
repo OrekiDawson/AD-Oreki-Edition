@@ -137,3 +137,20 @@ test("终局目标校验拒绝指数追加数字或小数", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("终局表格非文本单元格必须被拒绝", () => {
+  const data = JSON.parse(fs.readFileSync("src/core/oreki-tutorial-data.json", "utf8"));
+  const row = data.chapters.find(item => item.stageKey === "doomed").table.rows.find(item => item[0] === "终局");
+  assert.equal(typeof row[1], "string");
+  row[1] = [row[1]];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "教程目标类型测试-"));
+  try {
+    const fixture = path.join(dir, "变异.json");
+    fs.writeFileSync(fixture, JSON.stringify(data));
+    const result = spawnSync(process.execPath, ["scripts/validate_tutorial.mjs", fixture], { encoding: "utf8" });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /FAIL.*7 终局.*完成条件或表格目标错误/u);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
