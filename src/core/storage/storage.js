@@ -81,6 +81,7 @@ export const GameStorage = {
   ignoreBackupTimer: true,
   carryoverResetBlocked: false,
   carryoverResetSnapshot: undefined,
+  carryoverResetEndState: undefined,
 
   // Limit offline tick count using two conditions:
   // - Ticks should never be shorter than 33ms (this would allow offline to exploit tick microstructure)
@@ -142,13 +143,9 @@ export const GameStorage = {
   loadSlot(slot) {
     if (this.carryoverResetBlocked) {
       try {
-        const original = GameSaveSerializer.deserialize(this.carryoverResetSnapshot);
-        if (!original || this.checkPlayerObject(original) !== "") throw new Error("invalid reset snapshot");
-        this.loadPlayerObject(original, { skipOffline: true });
-        this.carryoverResetBlocked = false;
-        this.carryoverResetSnapshot = undefined;
+        this.restoreCarryoverReset();
       } catch {
-        GameUI.notify.error("原存档恢复失败，请重新加载页面后再切换存档。", 10000);
+        GameUI.notify.error("原存档恢复失败，保存仍已暂停；请重试切换存档。", 10000);
         return;
       }
     }
@@ -436,21 +433,56 @@ export const GameStorage = {
     Cloud.resetTempState();
   },
 
-  // 新档和所有携带数据一起提交；失败后切槽前先恢复原玩家，避免保存半成品。
+  restoreCarryoverReset() {
+    const original = GameSaveSerializer.deserialize(this.carryoverResetSnapshot);
+    if (!original || this.checkPlayerObject(original) !== "") throw new Error("invalid reset snapshot");
+    this.loadPlayerObject(original, { skipOffline: true });
+    if (this.carryoverResetEndState) {
+      const state = this.carryoverResetEndState;
+      GameEnd.removeAdditionalEnd = state.removeAdditionalEnd;
+      GameEnd.additionalEnd = state.additionalEnd;
+      GameEnd.creditsClosed = state.creditsClosed;
+      GameEnd.creditsEverClosed = state.creditsEverClosed;
+      GlyphAppearanceHandler.chosenFromModal = state.chosenFromModal;
+    }
+    this.carryoverResetBlocked = false;
+    this.carryoverResetSnapshot = undefined;
+    this.carryoverResetEndState = undefined;
+  },
+
+  // 新档和所有携带数据一起提交；失败后先恢复事务前的内存玩家。
   commitCarryoverReset(prepare) {
     if (this.carryoverResetBlocked) return false;
     this.carryoverResetBlocked = true;
     try {
       this.carryoverResetSnapshot = GameSaveSerializer.serialize(player);
+      this.carryoverResetEndState = {
+        additionalEnd: GameEnd.additionalEnd, removeAdditionalEnd: GameEnd.removeAdditionalEnd,
+        creditsClosed: GameEnd.creditsClosed, creditsEverClosed: GameEnd.creditsEverClosed,
+        chosenFromModal: GlyphAppearanceHandler.chosenFromModal
+      };
+    } catch {
+      this.carryoverResetBlocked = false;
+      this.carryoverResetSnapshot = undefined;
+      GameUI.notify.error("无法备份当前游戏，新游戏未开始。", 10000);
+      return false;
+    }
+    try {
       prepare();
       this.carryoverResetBlocked = false;
       if (!this.canSave()) throw new Error("save unavailable");
       this.save(true);
       this.carryoverResetSnapshot = undefined;
+      this.carryoverResetEndState = undefined;
       return true;
     } catch {
       this.carryoverResetBlocked = true;
-      GameUI.notify.error("新游戏存档失败，自动保存已暂停；请重新加载页面恢复原存档。", 10000);
+      try {
+        this.restoreCarryoverReset();
+        GameUI.notify.error("新游戏存档失败，已恢复重置前的游戏；请检查存储后重试。", 10000);
+      } catch {
+        GameUI.notify.error("新游戏存档失败且恢复未完成，保存已暂停；请重试切换存档。", 10000);
+      }
       return false;
     }
   },

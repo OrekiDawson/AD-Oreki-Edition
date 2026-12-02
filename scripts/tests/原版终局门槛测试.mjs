@@ -7,7 +7,7 @@ import { GameStorage } from "../../src/core/storage/storage.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
 
-test("佩勒终局判据、存档失败恢复和旧通关标记", t => {
+test("佩勒终局判据、存档失败恢复和旧通关标记", async t => {
   let now = 100000;
   t.mock.method(Date, "now", () => now);
   globalThis.player = { isGameEnd: false, celestials: { pelle: { records: {} } } };
@@ -91,6 +91,12 @@ test("佩勒终局判据、存档失败恢复和旧通关标记", t => {
   assert.equal(player.records.fullGameCompletions, 2);
   assert.ok(GameEnd.endState > 1);
   assert.equal(localStorage.values[GameStorage.localStorageKey], undefined);
+  const { evaluateCondition } = await import("../../src/core/oreki-smart-strategy.js");
+  const spec = JSON.parse(readFileSync(new URL("../../src/core/oreki-smart-strategy.json", import.meta.url)));
+  const milestone = spec.goals.find(goal => goal.id === "reach-end-state").done;
+  assert.equal(evaluateCondition(milestone), false);
+  player.celestials.pelle.records.totalAntimatter = Decimal.pow10(9e15);
+  assert.equal(evaluateCondition(milestone), true);
 });
 
 test("旧档片尾不补发剧终成就或通关结算，真实达标仍正常结算", async t => {
@@ -184,6 +190,7 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
   resetScenario();
   const before = disk;
   failBeforeWrite = true;
+  failRestore = true;
   assert.equal(GameStorage.commitCarryoverReset(() => NG.restartWithCarryover()), false);
   assert.equal(writes, 0);
   assert.equal(disk, before);
@@ -213,12 +220,16 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
 
   resetScenario();
   const beforeNewGameFailure = disk;
+  player.secretAchievementBits.push(188); // 这项进度晚于磁盘存档。
   failBeforeWrite = true;
   NG.startNewGame();
   failBeforeWrite = false;
-  GameStorage.save(true);
-  assert.equal(writes, 0);
+  assert.deepEqual(player.secretAchievementBits, [3, 188]);
+  assert.equal(GameStorage.saves[0], player);
+  assert.equal(GameStorage.carryoverResetBlocked, false);
   assert.equal(disk, beforeNewGameFailure);
+  GameStorage.save(true);
+  assert.deepEqual(GameSaveSerializer.deserialize(disk).saves[0].secretAchievementBits, [3, 188]);
 
   resetScenario();
   const beforeFailure = disk;
@@ -229,7 +240,7 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
   assert.equal(player.records.fullGameCompletions, 2);
   failWrite = false;
   GameStorage.save(true);
-  assert.equal(disk, beforeFailure);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].records.fullGameCompletions, 2);
   GameStorage.saves[1] = priorPlayer();
   GameStorage.loadSlot(1);
   player.records.fullGameCompletions = 9;
@@ -262,23 +273,20 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
     }
   }) });
   resetScenario();
-  const beforeInitializationFailure = disk;
   failAchievement = true;
   speedrun.prepareSave("test speedrun");
   failAchievement = false;
   GameStorage.save(true);
-  assert.equal(writes, 0);
-  assert.equal(disk, beforeInitializationFailure);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].speedrun.isActive, undefined);
   resetScenario();
   const beforeSpeedrun = disk;
   failWrite = true;
   speedrun.prepareSave("test speedrun");
   assert.equal(disk, beforeSpeedrun);
-  assert.equal(player.speedrun.isActive, true);
-  assert.equal(player.speedrun.name, "test speedrun");
+  assert.equal(player.speedrun.isActive, undefined);
   failWrite = false;
   GameStorage.save(true);
-  assert.equal(disk, beforeSpeedrun);
+  assert.equal(GameSaveSerializer.deserialize(disk).saves[0].speedrun.isActive, undefined);
   resetScenario();
   speedrun.prepareSave("test speedrun");
   assert.equal(writes, 1);
@@ -368,4 +376,40 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.deepEqual(simulated, ["B"]);
   assert.equal(player.id, "B-离线补算");
   assert.equal(GameStorage.saves[0].id, "A");
+
+  // 磁盘落后于内存时，生产加载入口须原地恢复快照，且不启动旧档补算。
+  simulated = [];
+  const unsaved = makePlayer("A", now - 60000);
+  unsaved.achievementBits = [188];
+  GameStorage.currentSlot = 0;
+  GameStorage.saves = { 0: unsaved };
+  globalThis.player = unsaved;
+  GameStorage.carryoverResetBlocked = false;
+  globalThis.GameEnd.additionalEnd = 13;
+  globalThis.GameEnd.creditsClosed = true;
+  globalThis.GameEnd.creditsEverClosed = true;
+  globalThis.GlyphAppearanceHandler = { chosenFromModal: "旧选择" };
+  const olderDisk = GameSaveSerializer.serialize({ current: 0, saves: { 0: makePlayer("A", now) } });
+  let disk = olderDisk;
+  localStorage.setItem = (_, value) => { disk = value; };
+  assert.equal(GameStorage.commitCarryoverReset(() => {
+    globalThis.GameEnd.creditsClosed = false;
+    globalThis.GameEnd.creditsEverClosed = false;
+    GlyphAppearanceHandler.chosenFromModal = null;
+    player = makePlayer("半成品", now);
+    GameStorage.saves[0] = player;
+    throw new Error("恢复中断");
+  }), false);
+  assert.deepEqual(player.achievementBits, [188]);
+  assert.equal(GameStorage.saves[0], player);
+  assert.equal(globalThis.GameEnd.additionalEnd, 13);
+  assert.equal(globalThis.GameEnd.creditsClosed, true);
+  assert.equal(globalThis.GameEnd.creditsEverClosed, true);
+  assert.equal(GlyphAppearanceHandler.chosenFromModal, "旧选择");
+  assert.equal(GameStorage.carryoverResetBlocked, false);
+  assert.equal(disk, olderDisk);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(simulated, []);
+  GameStorage.save(true);
+  assert.deepEqual(GameSaveSerializer.deserialize(disk).saves[0].achievementBits, [188]);
 });
