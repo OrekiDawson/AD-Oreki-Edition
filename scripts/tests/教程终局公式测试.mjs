@@ -145,7 +145,7 @@ test("终局表格非文本单元格必须被拒绝", () => {
   row[1] = [row[1]];
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "教程目标类型测试-"));
   try {
-    const fixture = path.join(dir, "变异.json");
+    const fixture = path.join(dir, "终局表格非文本单元格.json");
     fs.writeFileSync(fixture, JSON.stringify(data));
     const result = spawnSync(process.execPath, ["scripts/validate_tutorial.mjs", fixture], { encoding: "utf8" });
     assert.equal(result.status, 1, result.stdout + result.stderr);
