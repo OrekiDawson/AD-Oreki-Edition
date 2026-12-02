@@ -134,6 +134,7 @@ test("旧档片尾不补发剧终成就或通关结算，真实达标仍正常�
 test("携带重置只写完整存档，失败后禁止自动保存覆盖原档", async t => {
   const { NG } = await import("../../src/core/new-game.js");
   const priorPlayer = () => ({
+    antimatter: 10,
     options: { confirmations: {}, animations: {}, news: { enabled: false }, notation: "test", notationDigits: { comma: 3, notation: 6 } },
     secretUnlocks: {}, secretAchievementBits: [3],
     reality: { automator: { constants: { k: 1 }, constantSortOrder: [], scripts: { a: "carry" } },
@@ -147,29 +148,35 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
     options: { confirmations: {}, news: {} }, secretUnlocks: {}, secretAchievementBits: [],
     reality: { automator: {}, glyphs: {} }, records: { fullGameCompletions: 0 }, speedrun: {}, timestudy: {}
   });
-  let disk, failWrite = false, failBeforeWrite = false, notices = 0, writes = 0;
+  let disk, failWrite = false, failBeforeWrite = false, failRestore = false, notices = 0, writes = 0;
   Object.assign(globalThis, {
     DEV: false, GameStorage, GameSaveSerializer, Player: { defaultStart: {} },
     Modal: { hideAll() {} }, Quote: { clearAll() {} }, Glyphs: { allGlyphs: [] },
-    Tab: { dimensions: { antimatter: { show() {} } } }, Cloud: { resetTempState() {} },
+    Tab: { dimensions: { show() {}, antimatter: { show() {} } } },
+    Tabs: { findRestorableTab() {} }, Cloud: { resetTempState() {} },
+    Achievements: { updateSteamStatus() {} },
     ui: { view: {}, $viewModel: { modal: {} } },
     Themes: { find: () => ({ set() { if (failBeforeWrite) throw new Error("interrupted"); } }) },
     Theme: { currentName: () => "test" }, Notations: { all: [{ name: "test", setAsCurrent() {} }] },
     GameIntervals: { save: { restart() {} } }, GlyphSelection: { active: false },
     GameEnd: { endState: 0, removeAdditionalEnd: false, hasReachedOriginalEnd: false }, END_STATE_MARKERS,
     GlyphAppearanceHandler: { chosenFromModal: null },
-    GameUI: { notify: { error() { notices++; } } },
+    GameUI: { notify: { error() { notices++; }, info() {} } },
     localStorage: { setItem(key, value) { writes++; if (failWrite) throw new Error("storage unavailable"); disk = value; } }
   });
-  t.mock.method(GameStorage, "loadPlayerObject", () => {
-    globalThis.player = freshPlayer();
-    GameStorage.saves[0] = player;
+  t.mock.method(GameStorage, "loadPlayerObject", value => {
+    if (failRestore && value !== Player.defaultStart) throw new Error("restore failed");
+    globalThis.player = value === Player.defaultStart ? freshPlayer() : value;
+    GameStorage.saves[GameStorage.currentSlot] = player;
   });
+  t.mock.method(GameStorage, "loadBackupTimes", () => {});
+  t.mock.method(GameStorage, "backupOfflineSlots", () => {});
   const resetScenario = () => {
     globalThis.player = priorPlayer();
     GameStorage.currentSlot = 0;
     GameStorage.saves = { 0: player };
     GameStorage.carryoverResetBlocked = false;
+    GameStorage.carryoverResetSnapshot = undefined;
     disk = GameSaveSerializer.serialize({ current: 0, saves: GameStorage.saves });
     writes = 0;
   };
@@ -183,6 +190,25 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
   assert.equal(writes, 0);
   assert.equal(disk, before);
   failBeforeWrite = false;
+
+  // 切槽恢复失败必须继续锁定且留在原槽；恢复成功后保存不得把半成品写入原槽。
+  GameStorage.saves[1] = priorPlayer();
+  GameStorage.saves[1].records.fullGameCompletions = 7;
+  failRestore = true;
+  GameStorage.loadSlot(1);
+  assert.equal(GameStorage.currentSlot, 0);
+  assert.equal(GameStorage.carryoverResetBlocked, true);
+  assert.equal(disk, before);
+  failRestore = false;
+  GameStorage.loadSlot(1);
+  assert.equal(GameStorage.currentSlot, 1);
+  assert.equal(GameStorage.carryoverResetBlocked, false);
+  player.records.fullGameCompletions = 8;
+  GameStorage.save(true);
+  const switched = GameSaveSerializer.deserialize(disk);
+  assert.equal(switched.saves[0].records.fullGameCompletions, 2);
+  assert.equal(switched.saves[0].reality.automator.scripts.a, "carry");
+  assert.equal(switched.saves[1].records.fullGameCompletions, 8);
 
   resetScenario();
   const beforeNewGameFailure = disk;
@@ -198,11 +224,18 @@ test("携带重置只写完整存档，失败后禁止自动保存覆盖原档",
   failWrite = true;
   assert.equal(GameStorage.commitCarryoverReset(() => NG.restartWithCarryover()), false);
   assert.equal(disk, beforeFailure);
-  assert.equal(notices, 3);
+  assert.equal(notices, 4);
   assert.equal(player.records.fullGameCompletions, 2);
   failWrite = false;
   GameStorage.save(true);
   assert.equal(disk, beforeFailure);
+  GameStorage.saves[1] = priorPlayer();
+  GameStorage.loadSlot(1);
+  player.records.fullGameCompletions = 9;
+  GameStorage.save(true);
+  const afterWriteFailure = GameSaveSerializer.deserialize(disk);
+  assert.equal(afterWriteFailure.saves[0].records.fullGameCompletions, 2);
+  assert.equal(afterWriteFailure.saves[1].records.fullGameCompletions, 9);
 
   resetScenario();
   assert.equal(GameStorage.commitCarryoverReset(() => NG.restartWithCarryover()), true);

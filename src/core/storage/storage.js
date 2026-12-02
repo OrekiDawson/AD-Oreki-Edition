@@ -80,6 +80,7 @@ export const GameStorage = {
   oldBackupTimer: 0,
   ignoreBackupTimer: true,
   carryoverResetBlocked: false,
+  carryoverResetSnapshot: undefined,
 
   // Limit offline tick count using two conditions:
   // - Ticks should never be shorter than 33ms (this would allow offline to exploit tick microstructure)
@@ -139,6 +140,18 @@ export const GameStorage = {
   },
 
   loadSlot(slot) {
+    if (this.carryoverResetBlocked) {
+      try {
+        const original = GameSaveSerializer.deserialize(this.carryoverResetSnapshot);
+        if (!original || this.checkPlayerObject(original) !== "") throw new Error("invalid reset snapshot");
+        this.loadPlayerObject(original);
+        this.carryoverResetBlocked = false;
+        this.carryoverResetSnapshot = undefined;
+      } catch {
+        GameUI.notify.error("原存档恢复失败，请重新加载页面后再切换存档。", 10000);
+        return;
+      }
+    }
     this.currentSlot = slot;
     // Save current slot to make sure no changes are lost
     this.save(true);
@@ -423,15 +436,17 @@ export const GameStorage = {
     Cloud.resetTempState();
   },
 
-  // 新档和所有携带数据一起提交；失败时禁止后续自动保存覆盖原档，直到重新加载页面。
+  // 新档和所有携带数据一起提交；失败后切槽前先恢复原玩家，避免保存半成品。
   commitCarryoverReset(prepare) {
     if (this.carryoverResetBlocked) return false;
     this.carryoverResetBlocked = true;
     try {
+      this.carryoverResetSnapshot = GameSaveSerializer.serialize(player);
       prepare();
       this.carryoverResetBlocked = false;
       if (!this.canSave()) throw new Error("save unavailable");
       this.save(true);
+      this.carryoverResetSnapshot = undefined;
       return true;
     } catch {
       this.carryoverResetBlocked = true;
