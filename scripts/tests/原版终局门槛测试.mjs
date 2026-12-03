@@ -23,6 +23,7 @@ test("备份弹窗恢复失败保留槽位及临时标志，重试成功后继�
   const notices = [];
   let hidden = 0;
   let reserveWrites = 0;
+  const saveCalls = [];
   let loaded;
   let failure = true;
   Object.assign(globalThis, {
@@ -41,7 +42,7 @@ test("备份弹窗恢复失败保留槽位及临时标志，重试成功后继�
   t.mock.method(GameStorage, "loadPlayerObject", value => { loaded = value; });
   t.mock.method(GameStorage, "loadBackupTimes", () => {});
   t.mock.method(GameStorage, "resetBackupTimer", () => {});
-  t.mock.method(GameStorage, "save", () => true);
+  t.mock.method(GameStorage, "save", (...args) => { saveCalls.push(args); return true; });
   GameStorage.saves = slots;
   GameStorage.currentSlot = 0;
   GameStorage.carryoverResetBlocked = true;
@@ -53,6 +54,7 @@ test("备份弹窗恢复失败保留槽位及临时标志，重试成功后继�
   BackupEntry.methods.load.call(entry);
   assert.equal(hidden, 0);
   assert.equal(reserveWrites, 0);
+  assert.deepEqual(saveCalls, []);
   assert.equal(loaded, undefined);
   assert.deepEqual(GameStorage.saves, slots);
   assert.deepEqual(GameStorage.saves, { 0: { id: "current" }, 1: { id: "other" } });
@@ -68,6 +70,7 @@ test("备份弹窗恢复失败保留槽位及临时标志，重试成功后继�
   BackupEntry.methods.load.call(entry);
   assert.equal(hidden, 1);
   assert.equal(reserveWrites, 1);
+  assert.deepEqual(saveCalls, [[true]]);
   assert.equal(loaded, backup);
   assert.equal(GameStorage.carryoverResetBlocked, false);
 });
