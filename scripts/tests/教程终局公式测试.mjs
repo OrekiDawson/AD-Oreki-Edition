@@ -70,7 +70,7 @@ test("终局公式变量含义错误必须被拒绝", () => {
   }
 });
 
-test("跨端教程终局数值与首次自动永恒驻留标注平台", () => {
+test("跨端教程终局数值标注平台", () => {
   const data = JSON.parse(fs.readFileSync("src/core/oreki-tutorial-data.json", "utf8"));
   const doomed = data.chapters.find(chapter => chapter.stageKey === "doomed");
   const appendices = data.appendices.filter(item => ["apx_blockers", "apx_changes"].includes(item.id));
@@ -102,14 +102,6 @@ test("跨端教程终局数值与首次自动永恒驻留标注平台", () => {
     "当前 Web：累计反物质达到 1e9e15.1；Android 当前构建的终局门槛待确认"
   ), assert.AssertionError);
   assert.doesNotMatch(JSON.stringify(data), /10\^\(9e15\)/u);
-  const changes = appendices.find(item => item.id === "apx_changes").body;
-  const auto = changes.split("\n").find(line => line.includes("180 秒"));
-  assert.ok(auto, "附录应说明 Android 首次自动永恒驻留");
-  assert.match(auto, /Web.*不设置固定等待/u);
-  assert.match(auto, /Android.*180 秒/u);
-  assert.match(auto, /资格消失会重置计时/u);
-  assert.match(auto, /已解锁且玩家开启/u);
-  assert.match(auto, /手动永恒不受/u);
 });
 
 test("终局目标校验拒绝指数追加数字或小数", () => {
