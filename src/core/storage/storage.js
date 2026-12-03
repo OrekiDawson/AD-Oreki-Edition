@@ -464,6 +464,7 @@ export const GameStorage = {
   },
 
   hardReset(saveImmediately = true) {
+    if (!this.carryoverResetPreparing && !this.recoverCarryoverBeforeLoad()) return;
     this.loadPlayerObject(Player.defaultStart);
     if (saveImmediately) this.save(true);
     Tab.dimensions.antimatter.show();
@@ -505,7 +506,12 @@ export const GameStorage = {
       return false;
     }
     try {
-      prepare();
+      this.carryoverResetPreparing = true;
+      try {
+        prepare();
+      } finally {
+        this.carryoverResetPreparing = false;
+      }
       this.carryoverResetBlocked = false;
       if (!this.save(true)) throw new Error("save unavailable");
       this.carryoverResetSnapshot = undefined;

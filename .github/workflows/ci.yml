@@ -81,6 +81,7 @@ jobs:
           node scripts/check_eternity_gate.mjs
           node --test scripts/tests/test_web_full_run_policy.mjs
           node --test scripts/tests/原版终局门槛测试.mjs
+          node --test scripts/tests/test_hard_reset_recovery.mjs
           node scripts/test-r100-newgame-autobuyers.mjs
           node scripts/test-scheduler-beat.mjs
           node scripts/test-ic1-ready-scheduler.mjs
