@@ -75,6 +75,7 @@ jobs:
       - name: 执行定向游戏规则检查
         run: |
           node scripts/check_stage_gate.mjs
+          node scripts/复制器自动解锁测试.mjs
           node scripts/check_game_pace.mjs
           node scripts/check_speed_stage.mjs
           node scripts/check_eternity_gate.mjs
@@ -82,6 +83,8 @@ jobs:
           node --test scripts/tests/原版终局门槛测试.mjs
           node scripts/test-r100-newgame-autobuyers.mjs
           node scripts/test-scheduler-beat.mjs
+          node scripts/test-ic1-ready-scheduler.mjs
+          node scripts/test-infinity-power-conversion.mjs
           # R104 real fresh-save failures: scheduler starvation, clock throttling,
           # breakthrough/reset priority and ID1 reserve. Keep these in fast CI.
           node scripts/test-r91-early-beat-share.mjs
