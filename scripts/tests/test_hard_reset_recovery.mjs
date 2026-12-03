@@ -8,6 +8,7 @@ test("硬重置等待携带事务恢复，事务内部重置仍可执行", t => 
   const notices = [];
   let loaded = 0;
   let saved = 0;
+  const saveCalls = [];
   let tabs = 0;
   let clouds = 0;
   let failRecovery = true;
@@ -31,7 +32,11 @@ test("硬重置等待携带事务恢复，事务内部重置仍可执行", t => 
     GameStorage.carryoverResetBlocked = false;
   });
   t.mock.method(GameStorage, "loadPlayerObject", p => { loaded++; globalThis.player = p; });
-  t.mock.method(GameStorage, "save", () => { saved++; return true; });
+  t.mock.method(GameStorage, "save", (...args) => {
+    saved++;
+    saveCalls.push({ player, blocked: GameStorage.carryoverResetBlocked, args });
+    return true;
+  });
 
   GameStorage.hardReset();
   assert.equal(player, original);
@@ -40,17 +45,23 @@ test("硬重置等待携带事务恢复，事务内部重置仍可执行", t => 
   assert.equal(GameStorage.carryoverResetBlocked, true);
   assert.equal(GameStorage.carryoverResetSnapshot, "snapshot");
   assert.deepEqual([loaded, saved, tabs, clouds], [0, 0, 0, 0]);
+  assert.deepEqual(saveCalls, []);
   assert.match(notices[0], /原存档恢复失败/);
 
   failRecovery = false;
   GameStorage.hardReset();
   assert.equal(player, defaults);
   assert.deepEqual([loaded, saved, tabs, clouds], [1, 1, 1, 1]);
+  assert.deepEqual(saveCalls, [{ player: defaults, blocked: false, args: [true] }]);
 
   player = original;
   assert.equal(GameStorage.commitCarryoverReset(() => GameStorage.hardReset(false)), true);
   assert.equal(player, defaults);
   assert.deepEqual([loaded, saved, tabs, clouds], [2, 2, 2, 2]);
+  assert.deepEqual(saveCalls, [
+    { player: defaults, blocked: false, args: [true] },
+    { player: defaults, blocked: false, args: [true] }
+  ]);
   assert.equal(GameStorage.carryoverResetBlocked, false);
   failRecovery = true;
   assert.equal(GameStorage.commitCarryoverReset(() => { throw new Error("prepare failed"); }), false);
@@ -58,4 +69,5 @@ test("硬重置等待携带事务恢复，事务内部重置仍可执行", t => 
   assert.equal(GameStorage.carryoverResetBlocked, true);
   GameStorage.hardReset();
   assert.deepEqual([loaded, saved, tabs, clouds], [2, 2, 2, 2]);
+  assert.equal(saveCalls.length, 2);
 });
