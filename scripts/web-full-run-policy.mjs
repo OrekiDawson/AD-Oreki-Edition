@@ -220,11 +220,17 @@ export function overallResult(gates, {
   totalWallSeconds,
   maxWallSeconds,
   errorCount = 0,
+  confirmSeconds,
+  requiredConfirmSeconds,
 }) {
   if (errorCount > 0) return "RUNTIME-ERROR";
   if (gates.postEndgame === "FAIL") return "POST-ENDGAME-FAIL";
   if (gates.firstReality.status === "FAIL") return "PACING-FAIL";
-  if (gameEnd === true) return gates.endgame === "PASS" ? "GAMEEND-PASS" : "GAMEEND-FAIL";
+  if (gameEnd === true) {
+    if (gates.endgame !== "PASS") return "GAMEEND-FAIL";
+    if (!(confirmSeconds >= requiredConfirmSeconds)) return "GAMEEND-CONFIRMATION-INCOMPLETE";
+    return "GAMEEND-PASS";
+  }
   if (maxWallSeconds >= FULL_RUN_SECONDS && totalWallSeconds >= maxWallSeconds) {
     return "TIMEOUT-FAIL";
   }

@@ -606,6 +606,8 @@ async function main() {
     totalWallSeconds: summary.timing.totalWallSeconds,
     maxWallSeconds: MAX_WALL_SEC,
     errorCount: summary.runtimeErrors.length,
+    confirmSeconds: summary.confirm.observedSeconds,
+    requiredConfirmSeconds: summary.confirm.requiredSeconds,
   });
   summary.resultReason ||= summary.gates.firstReality.reason;
   writeSummary();
