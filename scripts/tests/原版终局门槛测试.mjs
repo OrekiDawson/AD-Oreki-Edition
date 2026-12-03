@@ -10,6 +10,68 @@ import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("备份弹窗恢复失败保留槽位及临时标志，重试成功后继续加载", t => {
+  const previousGlobals = { player: globalThis.player, GameStorage: globalThis.GameStorage,
+    GameUI: globalThis.GameUI, Modal: globalThis.Modal, localStorage: globalThis.localStorage,
+    GameSaveSerializer: globalThis.GameSaveSerializer };
+  const previousStorage = Object.fromEntries(["saves", "currentSlot", "carryoverResetBlocked",
+    "ignoreBackupTimer", "offlineEnabled", "oldBackupTimer"].map(key => [key, GameStorage[key]]));
+  t.after(() => { Object.assign(globalThis, previousGlobals); Object.assign(GameStorage, previousStorage); });
+  const backup = { id: "backup" };
+  const slots = { 0: { id: "current" }, 1: { id: "other" } };
+  const disk = new Map([["current", "current disk"], ["backup", "backup disk"]]);
+  const notices = [];
+  let hidden = 0;
+  let reserveWrites = 0;
+  let loaded;
+  let failure = true;
+  Object.assign(globalThis, {
+    GameStorage, GameSaveSerializer,
+    player: { options: { loadBackupWithoutOffline: true }, backupTimer: 42 },
+    GameUI: { notify: { error: message => notices.push(message), info() {} } },
+    Modal: { hide() { hidden++; } },
+    localStorage: { getItem: () => disk.get("backup"), setItem(key, value) { disk.set(key, value); } }
+  });
+  t.mock.method(GameSaveSerializer, "deserialize", () => backup);
+  t.mock.method(GameStorage, "restoreCarryoverReset", () => {
+    if (failure) throw new Error("rollback failed");
+    GameStorage.carryoverResetBlocked = false;
+  });
+  t.mock.method(GameStorage, "saveToReserveSlot", () => { reserveWrites++; });
+  t.mock.method(GameStorage, "loadPlayerObject", value => { loaded = value; });
+  t.mock.method(GameStorage, "loadBackupTimes", () => {});
+  t.mock.method(GameStorage, "resetBackupTimer", () => {});
+  t.mock.method(GameStorage, "save", () => true);
+  GameStorage.saves = slots;
+  GameStorage.currentSlot = 0;
+  GameStorage.carryoverResetBlocked = true;
+  GameStorage.ignoreBackupTimer = false;
+  GameStorage.offlineEnabled = true;
+  GameStorage.oldBackupTimer = 999;
+  const entry = { slotData: { id: 1 }, get save() { return BackupEntry.computed.save.call(this); } };
+
+  BackupEntry.methods.load.call(entry);
+  assert.equal(hidden, 0);
+  assert.equal(reserveWrites, 0);
+  assert.equal(loaded, undefined);
+  assert.deepEqual(GameStorage.saves, slots);
+  assert.deepEqual(GameStorage.saves, { 0: { id: "current" }, 1: { id: "other" } });
+  assert.equal(GameStorage.currentSlot, 0);
+  assert.equal(GameStorage.ignoreBackupTimer, false);
+  assert.equal(GameStorage.offlineEnabled, true);
+  assert.equal(GameStorage.oldBackupTimer, 999);
+  assert.equal(GameStorage.carryoverResetBlocked, true);
+  assert.match(notices[0], /原存档恢复失败/);
+  assert.deepEqual([...disk], [["current", "current disk"], ["backup", "backup disk"]]);
+
+  failure = false;
+  BackupEntry.methods.load.call(entry);
+  assert.equal(hidden, 1);
+  assert.equal(reserveWrites, 1);
+  assert.equal(loaded, backup);
+  assert.equal(GameStorage.carryoverResetBlocked, false);
+});
+
 test("佩勒终局判据、存档失败恢复和旧通关标记", async t => {
   let now = 100000;
   t.mock.method(Date, "now", () => now);
