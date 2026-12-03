@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import {
   buildGateSummary,
+  confirmationElapsedSeconds,
   MAX_CONTINUITY_GAP_SECONDS,
   overallResult,
   recordCheckpointExport,
@@ -575,7 +576,7 @@ async function main() {
     }
     if (!stopping && gameEndAt !== null) {
       if (confirmStartedAt === null) confirmStartedAt = performance.now();
-      summary.confirm.observedSeconds = Math.round((performance.now() - confirmStartedAt) / 1000);
+      summary.confirm.observedSeconds = confirmationElapsedSeconds(confirmStartedAt, performance.now());
       const stillEnded = await page.evaluate(() => window.player?.isGameEnd === true);
       if (!stillEnded) summary.confirm.regressions += 1;
       if (summary.confirm.observedSeconds >= CONFIRM_SEC) stopping = true;
