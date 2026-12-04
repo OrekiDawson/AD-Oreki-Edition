@@ -71,3 +71,27 @@ test("硬重置等待携带事务恢复，事务内部重置仍可执行", t => 
   assert.deepEqual([loaded, saved, tabs, clouds], [2, 2, 2, 2]);
   assert.equal(saveCalls.length, 2);
 });
+
+test("save export restores the live speedrun flag even if serialization fails", t => {
+  const old = { player: globalThis.player, Speedrun: globalThis.Speedrun, GameSaveSerializer: globalThis.GameSaveSerializer };
+  t.after(() => Object.assign(globalThis, old));
+  const live = { speedrun: { isSegmented: false } };
+  const error = new Error("serialization failed");
+  let fails = true;
+  Object.assign(globalThis, {
+    player: live,
+    Speedrun: { setSegmented(value) { live.speedrun.isSegmented = value; } },
+    GameSaveSerializer: { serialize(value) {
+      assert.equal(value, live);
+      assert.equal(value.speedrun.isSegmented, true);
+      if (fails) throw error;
+      return "exported-save";
+    } }
+  });
+
+  assert.throws(() => GameStorage.exportModifiedSave(), thrown => thrown === error);
+  assert.equal(live.speedrun.isSegmented, false);
+  fails = false;
+  assert.equal(GameStorage.exportModifiedSave(), "exported-save");
+  assert.equal(live.speedrun.isSegmented, false);
+});

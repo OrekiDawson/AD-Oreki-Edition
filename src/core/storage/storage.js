@@ -457,10 +457,12 @@ export const GameStorage = {
     const segmented = player.speedrun.isSegmented;
     Speedrun.setSegmented(true);
 
-    // Serialize the altered data, then restore the old prop values afterwards and return
-    const save = GameSaveSerializer.serialize(player);
-    Speedrun.setSegmented(segmented);
-    return save;
+    // Restore the live flag even when serialization fails.
+    try {
+      return GameSaveSerializer.serialize(player);
+    } finally {
+      Speedrun.setSegmented(segmented);
+    }
   },
 
   hardReset(saveImmediately = true) {
