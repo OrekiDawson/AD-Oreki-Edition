@@ -52,6 +52,7 @@
 - 所有项目的 AGENTS.md 是现行执行规范，不是历史指令或开发流水账。根文件目标 ≤100 行且 ≤8 KiB；按职责使用连续的 1、1.1、1.1.1 层级，只保留有效、可执行且不能直接由源码获知的规则。新增约束直接合并或替换所属条款，删除过时和重复措辞，不按日期或轮次追加，不保留具体任务编号、PR、阶段进度或已失效的指令；必要事实入 FACTS，当前任务入 Issue/任务书，详细流程入专项文档/Skill，历史由 Git 或档案保存。跨仓共性由 Workspace 统一维护；本仓只补充适用差异。整理必须保全有效授权、安全、质量、预算、审查和发布门禁；能自动验证的约束逐步入 CI。
 - 活跃会话启动/恢复、60 分钟刷新规则；关键动作前超 10 分钟须刷新，合并即时核对 HEAD/Owner。fetch 不等于同步；仅干净且可快进 main 才安全同步，不覆盖 WIP。
 - Android 每 4 小时交付一个合格 Stable 或 Pre-release（迁移期沿用实际合格交付时间，无法安全发布如实 BLOCKED）；安全门禁优先，未达如实 BLOCKED。四渠道 GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP 同一 APK/SHA-256 与必要 idsig；Linux 云盘使用已授权 rclone；GitHub 归档，其余固定路径滚动替换，稳定与预发布隔离。
+- AD MOD 游戏发行统一 SemVer 2.0.0（MAJOR.MINOR.PATCH，预发行 alpha/beta/rc.N），与原版基线、存档格式、Android versionCode 独立；主仓唯一版本源，各平台产物/Tag/Release/页面显示一致，正式稳定版与预发行隔离，不覆盖历史版本，不为纯治理/Wiki 内容变更发新游戏版。细则见 §5.1。
 - CI 与 CD 同等重要：Push/PR/CI PASS 不等于交付；已授权发布复用同一经验证不可变制品，绑定源 SHA、版本、哈希与运行 ID；发布前校验权限、目标和恢复点，按渠道幂等分发、有限重试，发布后核验实际可安装/访问与版本一致性，保留脱敏回执及失败证据。部分失败不得计完整交付；优先修复 CD 根因，仅在既有授权、签名/存档兼容和安全门禁内恢复上个合格版本，不擅自发布或回滚、不重建已验证制品、不覆盖历史 GitHub Release；逐步用实际工作流强制执行，缺失能力如实记 BLOCKED/NOT RUN。
 - 六仓 CD 统一由 GitHub Actions 编排。构建、验收、签名与分发、Pages/Wiki 部署、线上验证及 JSON 回执优先使用 GitHub-hosted Runner。确需实体设备、局域网或本机签名的步骤使用受控 Self-hosted Runner，仅允许指定可信仓库、工作流、分支及任务，遵守全局资源准入和后台运行规则。复用现有 Actions、Environments 和制品，本地脚本只作为执行组件。
 - 常规合格发布全程无人值守。保留账号 2FA，交互限于首次授权、凭据失效、安全事件及明确保留的高风险审批。本仓使用最小权限 `GITHUB_TOKEN`，跨仓优先短期 GitHub App Installation Token，长期 PAT 仅在 App 不可用时降级使用；云盘使用自动刷新 OAuth，SSH/SFTP 使用最小权限专用密钥。凭据仅存 Secrets、Environments 或受控本机存储，禁止进入仓库、日志及制品；不可信 PR 禁止接触生产凭据和本机 Runner。凭据异常报告根因，禁止反复要求登录。
