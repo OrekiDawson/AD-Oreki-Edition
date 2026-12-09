@@ -10,6 +10,7 @@ gradle.beforeSettings { settings ->
             }
             filter {
                 includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]21")
+                includeVersion("org.jetbrains", "annotations", "13.0")
             }
         }
         gradlePluginPortal()
