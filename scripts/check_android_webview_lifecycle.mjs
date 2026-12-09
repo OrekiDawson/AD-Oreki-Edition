@@ -29,8 +29,11 @@ assert.deepEqual(devices.map(device => device.serial()), [serial]);
 const [device] = devices;
 const receipt = { sourceSha: sha, apkSha256, background: "NOT RUN", offlineProgress: "NOT RUN", processRestart: "NOT RUN" };
 
-async function gamePage() {
-  const webView = await device.webView({ pkg: app }, { timeout: 45_000 });
+async function gamePage(processId) {
+  // 按进程选 WebView，避免设备列表尚未移除刚被停止的旧页面。
+  const webView = await device.webView({ socketName: `webview_devtools_remote_${processId}` }, { timeout: 45_000 });
+  assert.equal(webView.pid(), Number(processId));
+  assert.equal(webView.pkg(), app);
   const page = await webView.page();
   await page.waitForURL(/^https?:\/\/tauri\.localhost(?:\/|$)/, { timeout: 30_000 });
   await page.waitForFunction(() => window.GameUI?.initialized &&
@@ -40,14 +43,14 @@ async function gamePage() {
 }
 
 try {
-  const page = await gamePage();
+  const pid = adb("pidof", app);
+  assert.match(pid, /^\d+$/);
+  const page = await gamePage(pid);
   const initial = await page.evaluate(() => ({
     savedAt: GameStorage.lastSaveTime,
     playMs: player.records.realTimePlayed,
     offlineMs: player.speedrun.offlineTimeUsed,
   }));
-  const pid = adb("pidof", app);
-  assert.match(pid, /^\d+$/);
 
   const backgroundAt = performance.now();
   adb("input", "keyevent", "KEYCODE_HOME");
@@ -91,7 +94,7 @@ try {
   const restartedPid = adb("pidof", app);
   assert.match(restartedPid, /^\d+$/);
   assert.notEqual(restartedPid, pid, "进程应重新创建");
-  const restored = await (await gamePage()).evaluate(() => ({
+  const restored = await (await gamePage(restartedPid)).evaluate(() => ({
     id: player.records.gameCreatedTime, playMs: player.records.realTimePlayed,
   }));
   assert.equal(restored.id, resumed.storedId);

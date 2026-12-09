@@ -36,7 +36,7 @@ cleanup() {
   trap - EXIT
   if [[ -n "$emulator_pid" ]]; then
     adb logcat -b crash -d > "$evidence/crash.log" 2>&1 || true
-    if [[ "$mode" == full ]]; then
+    if [[ "$mode" == full || "$rc" != 0 ]]; then
       adb logcat -d -t 300 > "$evidence/android-tail.log" 2>&1 || true
     fi
     kill "$emulator_pid" 2>/dev/null || true
