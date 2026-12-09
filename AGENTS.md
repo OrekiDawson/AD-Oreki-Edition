@@ -60,7 +60,7 @@
 - 六仓 CD 统一由 GitHub Actions 编排。构建、验收、签名与分发、Pages/Wiki 部署、线上验证及 JSON 回执优先使用 GitHub-hosted Runner。确需实体设备、局域网或本机签名的步骤使用受控 Self-hosted Runner，仅允许指定可信仓库、工作流、分支及任务，遵守全局资源准入和后台运行规则。复用现有 Actions、Environments 和制品，本地脚本只作为执行组件。
 - 常规合格发布全程无人值守。保留账号 2FA，交互限于首次授权、凭据失效、安全事件及明确保留的高风险审批。本仓使用最小权限 `GITHUB_TOKEN`，跨仓优先短期 GitHub App Installation Token，长期 PAT 仅在 App 不可用时降级使用；云盘使用自动刷新 OAuth，SSH/SFTP 使用最小权限专用密钥。凭据仅存 Secrets、Environments 或受控本机存储，禁止进入仓库、日志及制品；不可信 PR 禁止接触生产凭据和本机 Runner。凭据异常报告根因，禁止反复要求登录。
 - 在既有发布授权内，以可信主干、可验证的合格验收回执或已授权事件触发，逐步替代人工发起及重复确认。保留 CI、Kody、游戏验收、签名、制品完整性及安全门禁，变更强制审批须授权并留痕。JSON 回执记录版本、提交、哈希、渠道、运行 ID、耗时、失败根因及恢复入口，并区分 CI PASS、CD PASS、FAIL、BLOCKED、NOT RUN。
-- Wiki 以 Material Design 3（MD3）为长期视觉目标，在现有 Quartz/Markdown/Pages 上渐进迁移，优先手机端、保留紧凑百科阅读密度；旧 MediaWiki 式外观目标逐步退役，现有信息架构、内容、URL、公式、许可、搜索、SPA、无障碍和独立部署契约不变。统一语义设计 token、深浅主题、组件状态和响应式布局；不强制重写框架、不引入无收益重型依赖。
+- Wiki 以 Material Design 3（MD3）为长期视觉目标，在现有 Quartz/Markdown/Pages 上渐进迁移，优先手机端、保留紧凑百科阅读密度；旧 MediaWiki 式外观目标逐步退役，现有信息架构、内容、URL、公式、许可、搜索、SPA、无障碍和独立部署契约不变。统一语义化设计令牌、深浅主题、组件状态和响应式布局；不强制重写框架、不引入无收益重型依赖。
 - Wiki 成熟一批、审查一批、上线一批；发布前完整复审正文，公开内容不写机器核验流水账，Kody/CI/线上分别验收。
 - 合并即发布：可信 PR 通过独立 Kody Review Gate、Required Checks、审批、Ruleset 及线程门禁后优先使用 GitHub Auto-merge。Kody 只用 Balanced，Android/Web 共享每日 100 次、80 次预警，Wiki 独立；同 HEAD、配置及范围复用有效结果。审查未完成、异常、额度不足或真实阻断均关闭门禁，Skipped 仅沿用纯 AGENTS.md 官方例外。合并后以实际主干 SHA、成功 CI Run 和适用 PR 审查证据自动进入独立 CD，按各产品资格、制品身份及线上门禁交付；规则合并即时生效。按需合并候选批次，禁止旧任务覆盖新版本或重复交付同一制品。
 - [交付、工作树、日志与环境细则](项目管理/Agent规则/05-执行与交付.md)。
