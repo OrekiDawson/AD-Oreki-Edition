@@ -125,7 +125,20 @@ jobs:
           cargo fetch --locked --manifest-path src-tauri/Cargo.toml \
             --target aarch64-linux-android --target x86_64-linux-android
           cargo tauri android init --ci --skip-targets-install
-          cargo tauri android build --ci --debug --apk --target aarch64 x86_64
+          # Maven Central 在冷 Runner 上可能短暂限流。只重试已识别的依赖下载 429。
+          build_log="$RUNNER_TEMP/oreki-android-build.log"
+          for attempt in 1 2; do
+            if cargo tauri android build --ci --debug --apk --target aarch64 x86_64 2>&1 | tee "$build_log"; then
+              break
+            fi
+            if [[ "$attempt" -eq 2 ]] ||
+              ! grep -Fq 'https://repo.maven.apache.org/maven2/' "$build_log" ||
+              ! grep -Fq 'Received status code 429 from server' "$build_log"; then
+              exit 1
+            fi
+            echo '::warning::Maven Central 429，30 秒后对同一候选重试一次'
+            sleep 30
+          done
           git diff --name-status --exit-code HEAD --
           find src-tauri/gen/android/app/build/outputs/apk -type f -name '*-debug.apk' -print0 > "$RUNNER_TEMP/oreki-debug-apks"
           mapfile -d '' -t apks < "$RUNNER_TEMP/oreki-debug-apks"
