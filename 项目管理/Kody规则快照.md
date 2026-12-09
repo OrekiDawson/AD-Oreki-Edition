@@ -12,14 +12,14 @@
 | Android | 1437322870 | `af60d039-82bc-4c5e-9df1-28cdebc10dd2` Tauri Android 兼容与原版数据保护 | 回读 2 条 Active，未回读到 Pending |
 | Wiki | 1458464737 | `1eeb2a73-8158-470d-a0a4-25345ad918b2` Quartz 内容兼容与渐进式 MD3 | 回读 7 条 Active、41 条 Pending、4 条 Rejected；新规则 UUID 已单独回读并确认 Active |
 
-四条新专项规则通过 Kodus CLI 直接创建，返回结果没有 `prUrl` 或中央配置 PR 元数据，故记录为远端 Active，而非 Pending。Active/Pending/Rejected 是 Kodus 规则自身状态；Pending 规则不作为本次已启用政策，也未批量删除历史条目。
+五条新专项规则通过 Kodus CLI 直接创建并回读为 Active，回执没有集中配置 PR。Pending/Rejected 不属于已启用规则。Workspace 中旧反编译输出提案 `5c9bdb82-6bdb-483a-8014-aeed5385c9a3` 仍为 Pending，不能据此要求迁移 Kotlin 或接管旧 DEX；保留提案供追溯。通用并发、CI/CD 门禁可达性及 PR 原子化沿用全局规则，不再按仓复制。
 
 全局 `afafa277-9563-423c-aa1c-a73c99420e67`「全局-任务编号单层化」已含以下 AD MOD 仓库排除：Workspace、Web、Android、Wiki、`OrekiDawson.github.io`、`frame-observer`。其余仓库继续适用 R 编号规则。六个 AD MOD 仓库的 `businessLogic.requireTask` 已逐仓设置为 `false` 并回读为仓库级生效；不再要求 R 任务或任务编号匹配。
 
 ## 审查配置
 
 - Workspace：`automatedReviewActive=false` 与 `summary.generatePRSummary=false` 均为仓库级；`summary.behaviourForNewCommits=none`。自动审查和 PR Summary 均关闭。
-- Web、Android、Wiki：`automatedReviewActive=true`，继承默认；未关闭既有自动审查。
+- Web、Android、Wiki：回读 `automatedReviewActive=true`，生效值来自默认；Wiki 保留仓库级 `reviewCadence.type=automatic` 和 `baseBranches=["main"]`。
 - 四仓均回读 `model.level=default`、`model.value=""`，显示 Review model 为默认 BYOK main model。CLI 回读不能证明平台内部的 Balanced 档位执行结果；规则明确要求 Balanced、不使用 Heavy，也没有调用 review 命令。
 - 四仓 `businessLogic.requireTask=false` 为仓库级。Wiki 审查额度仍独立；Android/Web 共享每日额度与总预算没有更改。
 - 四仓级 `v2PromptOverrides.generation.main` 与 `v2PromptOverrides.severity.flags.critical` 已设置并回读，指导工具中立、按差异审查、统一 Rust/WASM/Tauri、真实玩法与数据保护、最小充分验证，以及 Critical 单一严重影响即可成立且必须有证据；不将风格或非必要测试升级为阻断。
