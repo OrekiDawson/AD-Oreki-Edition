@@ -336,6 +336,30 @@ export function runCrunchPolicyChecks(check) {
         result.reason !== "eternity-challenge-goal", d(result));
     }
   }
+  {
+    const ec2 = { id: 2, config: {}, isGoalReached: false, currentGoal: dec(1150) };
+    const checkpoint = {
+      eternityPointsExponent: 63,
+      ipExponent: 842,
+      gainedExponent: 900,
+      eternityChallenge: ec2,
+    };
+    const h = makeHarness(checkpoint);
+    const before = h.decide();
+    check("EC2：收益低于挑战目标时，即使超过十倍 IP 也保护成长窗口",
+      !before.allow && before.reason === "eternity-grow", d(before));
+    h.clock.t = 361000;
+    h.cfg.gainedExponent = 1150;
+    const ready = h.decide();
+    check("EC2：收益达到实际挑战目标即放行原版坍缩", ready.reason === "eternity-challenge-goal", d(ready));
+    const stalled = makeHarness(checkpoint);
+    stalled.decide();
+    stalled.clock.t = 600000;
+    const fallback = stalled.decide();
+    check("EC2：到既有停滞上限仍保留结算兜底", fallback.reason === "stall-eternity-grow", d(fallback));
+    const other = makeHarness({ ...checkpoint, eternityChallenge: { ...ec2, id: 3 } }).decide();
+    check("其他永恒挑战保持现有倍数放行规则", other.reason === "eternity-ip-jump", d(other));
+  }
   // ---- [R96 第四轮] 永恒层（首次永恒后、膨胀前）：收益驱动，不再无条件放行 ----
   {
     // [R96 第四轮·反向断言] 永恒层里 canEternity 长期为真（maxIP 早已 ≥ 1.797e308），

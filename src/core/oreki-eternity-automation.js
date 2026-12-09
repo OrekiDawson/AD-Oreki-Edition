@@ -388,7 +388,10 @@ export const OrekiEternityAutomation = {
         if (globalThis.OrekiIu15Sprint?.freezeResets === true) {
           return "IU15 冲刺期间禁止永恒（永恒会把反物质指数打回 0）";
         }
-        if (!Player.canEternity) return "还没到可永恒门槛（IP 需 1.797e308）";
+        if (!Player.canEternity) {
+          const goal = Player.eternityGoal.toString();
+          return `本次永恒的无限点数峰值尚未达到 ${goal}`;
+        }
         if (this.holdForRealityUpgrade10()) {
           return "为拿现实升级 10 暂压本现实里的第一次永恒（IP 指数需 ≥400），最多压 10 秒";
         }

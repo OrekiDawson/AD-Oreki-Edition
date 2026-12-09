@@ -273,6 +273,13 @@ function initPageProbe(startOffsetMs = 0) {
           }
         })(),
         autobuyersOn: p.auto?.autobuyersOn === true,
+        crunchAutobuyer: {
+          isActive: p.auto?.bigCrunch?.isActive === true,
+          mode: number(p.auto?.bigCrunch?.mode),
+          time: number(p.auto?.bigCrunch?.time),
+          canCrunch: window.Player?.canCrunch === true,
+          infinityRealTimeSeconds: number(window.Time?.thisInfinityRealTime?.totalSeconds),
+        },
         eternityAutobuyer: (() => {
           try {
             const buyer = p.auto?.eternity;

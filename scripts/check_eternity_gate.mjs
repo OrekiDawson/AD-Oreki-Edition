@@ -70,7 +70,10 @@ globalThis.player = {
   records: {},
   break: true,
 };
-globalThis.Player = { get canEternity() { return env.canEternity; } };
+globalThis.Player = {
+  get canEternity() { return env.canEternity; },
+  get eternityGoal() { return env.ecRunning ? "1e1150" : "1.797e308"; },
+};
 globalThis.NormalChallenge = { isRunning: false };
 globalThis.InfinityChallenge = { isRunning: false };
 {
@@ -343,6 +346,10 @@ env.gained = 1e100;
 env.ep = 1;
 check("永恒资格不足时不发起", A.tickEternity() === false);
 check("资格不足时 eternity 调用 0 次", env.eternityCalls.length === 0);
+check("普通永恒提示读取实际门槛", A.noopReason("eternity").includes("1.797e308"));
+env.ecRunning = true;
+check("永恒挑战提示显示本次挑战的实际门槛", A.noopReason("eternity").includes("1e1150"));
+env.ecRunning = false;
 
 // ---------------- ③ 现实升级 10 保护期内不发起 ----------------
 reset();

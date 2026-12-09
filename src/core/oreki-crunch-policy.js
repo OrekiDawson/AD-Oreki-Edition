@@ -370,6 +370,12 @@ export class OrekiCrunchPolicy {
         epHighGrowBaseMaxAMLog10 = null;
         return { allow: true, reason: "eternity-challenge-goal" };
       }
+      // EC2 禁用无限维度。过早坍缩会重置反物质维度，打断最主要的增长来源。
+      // 等真实收益将 IP 推到挑战目标，保留既有停滞上限和原版结算入口。
+      if (challenge?.id === 2 && challenge.config.restriction === undefined &&
+        !challenge.isFullyCompleted && !challenge.isGoalReached) {
+        return this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS);
+      }
       // [R104 P1] EP 高位 + 无法永恒：先压住坍缩让反物质峰值长大（见文件模块状态注释）。
       const epLog10 = Currency.eternityPoints.value.log10();
       if (!Player.canEternity && epLog10 >= EP_HIGH_GROW_MIN_EXPONENT) {
