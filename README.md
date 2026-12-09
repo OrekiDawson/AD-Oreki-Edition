@@ -2,7 +2,7 @@
 
 **从一点反物质开始，走过无限、永恒与现实。**
 
-[在线游玩](https://oreki.net/) · [下载 Android 版](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/releases) · [阅读中文 Wiki](https://wiki.oreki.net/)
+[在线游玩](https://oreki.net/) · [Android 安装与升级](https://wiki.oreki.net/player/download-and-version/android) · [阅读中文 Wiki](https://wiki.oreki.net/)
 
 《反物质维度》（Antimatter Dimensions）是一款关于数字增长、重置与探索的增量游戏。当一个数量级已经远远不够，新的机制便会改变你理解增长的方式。
 
