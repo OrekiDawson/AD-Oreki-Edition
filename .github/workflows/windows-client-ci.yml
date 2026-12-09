@@ -6,6 +6,7 @@ on:
     paths: &client_paths
       - '.github/workflows/windows-client-ci.yml'
       - 'src-tauri/**'
+      - '!src-tauri/gen/android/**'
       - 'crates/oreki-core/**'
       - 'src/**'
       - 'index.html'
