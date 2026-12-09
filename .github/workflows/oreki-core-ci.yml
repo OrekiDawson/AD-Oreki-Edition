@@ -1,0 +1,127 @@
+name: 共享游戏核心验证
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'VERSION'
+      - 'crates/oreki-core/**'
+      - 'src/**'
+      - 'index.html'
+      - 'modules/**'
+      - 'public/**'
+      - 'LICENSE'
+      - 'MOD-LICENSE'
+      - 'NOTICE.md'
+      - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/Cargo.lock'
+      - 'scripts/check_mod_version.py'
+      - 'scripts/tests/test_mod_version.py'
+      - 'scripts/prepare_tauri_assets.py'
+      - 'scripts/tests/test_prepare_tauri_assets.py'
+      - 'scripts/test-hosting-clock-wasm-parity.mjs'
+      - 'scripts/test-hosting-clock-wasm-adapter.mjs'
+      - 'scripts/hosting-clock-playwright.config.mjs'
+      - 'scripts/tests/hosting-clock-browser.spec.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'serve.mjs'
+      - '.github/workflows/oreki-core-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'VERSION'
+      - 'crates/oreki-core/**'
+      - 'src/**'
+      - 'index.html'
+      - 'modules/**'
+      - 'public/**'
+      - 'LICENSE'
+      - 'MOD-LICENSE'
+      - 'NOTICE.md'
+      - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/Cargo.lock'
+      - 'scripts/check_mod_version.py'
+      - 'scripts/tests/test_mod_version.py'
+      - 'scripts/prepare_tauri_assets.py'
+      - 'scripts/tests/test_prepare_tauri_assets.py'
+      - 'scripts/test-hosting-clock-wasm-parity.mjs'
+      - 'scripts/test-hosting-clock-wasm-adapter.mjs'
+      - 'scripts/hosting-clock-playwright.config.mjs'
+      - 'scripts/tests/hosting-clock-browser.spec.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'serve.mjs'
+      - '.github/workflows/oreki-core-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oreki-core-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    name: 原生与 WASM 托管节拍验证
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: 核对统一版本与各平台构建清单
+        run: |
+          python3 scripts/check_mod_version.py
+          python3 -m unittest discover -s scripts/tests -p test_mod_version.py -v
+      - name: 安装指定 Rust 工具链及 WASM 目标
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown
+      - name: 原生核心测试
+        run: cargo +1.92.0 test --manifest-path crates/oreki-core/Cargo.toml --locked --offline --jobs 1
+      - name: 构建 WASM 并核对现有生产实现
+        run: |
+          cargo +1.92.0 build --manifest-path crates/oreki-core/Cargo.toml --locked --offline --release --target wasm32-unknown-unknown --jobs 1
+          node scripts/test-hosting-clock-wasm-parity.mjs
+          node scripts/test-hosting-clock-wasm-adapter.mjs
+      - name: 验证 Tauri 资源准备与 WASM 身份
+        env:
+          RUSTUP_TOOLCHAIN: '1.92.0'
+        run: |
+          python3 -m unittest discover -s scripts/tests -p test_prepare_tauri_assets.py -v
+          python3 scripts/prepare_tauri_assets.py
+          cmp crates/oreki-core/target/wasm32-unknown-unknown/release/oreki_core.wasm .tauri-assets/public/oreki-core.wasm
+      - name: 安装锁定的浏览器测试依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 安装 Chromium 及其运行依赖
+        run: npx playwright install --with-deps chromium
+      - name: 在手机浏览器中验证 HTTP 加载
+        run: npx playwright test --config=scripts/hosting-clock-playwright.config.mjs
+      - name: 绑定已验证的 WASM 产物身份
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$RUN_ID" =~ ^[0-9]+$ && "$RUN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          mkdir -p "$RUNNER_TEMP/oreki-core-artifact"
+          cp crates/oreki-core/target/wasm32-unknown-unknown/release/oreki_core.wasm "$RUNNER_TEMP/oreki-core-artifact/oreki-core.wasm"
+          digest="$(cd "$RUNNER_TEMP/oreki-core-artifact" && sha256sum oreki-core.wasm | cut -d ' ' -f 1)"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          mod_version="$(python3 scripts/check_mod_version.py)"
+          jq -n --arg sha "$SOURCE_SHA" --arg digest "$digest" --arg version "$mod_version" --argjson run "$RUN_ID" --argjson attempt "$RUN_ATTEMPT" \
+            '{source_sha:$sha,wasm_sha256:$digest,mod_version:$version,run_id:$run,run_attempt:$attempt,rust_toolchain:"1.92.0",target:"wasm32-unknown-unknown"}' \
+            > "$RUNNER_TEMP/oreki-core-artifact/manifest.json"
+      - name: 保存已验证的共享核心产物
+        uses: actions/upload-artifact@v7
+        with:
+          name: oreki-core-wasm-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/oreki-core-artifact/
+          if-no-files-found: error
+          retention-days: 30

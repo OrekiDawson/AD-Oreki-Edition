@@ -1,0 +1,336 @@
+import { MatterScale } from "./matter-scale.js";
+import PrimaryButton from "../../PrimaryButton.js";
+
+export default {
+  name: "StatisticsTab",
+  components: {
+    PrimaryButton
+  },
+  data() {
+    return {
+      isDoomed: false,
+      realTimeDoomed: TimeSpan.zero,
+      totalAntimatter: new Decimal(0),
+      realTimePlayed: TimeSpan.zero,
+      timeSinceCreation: 0,
+      uniqueNews: 0,
+      totalNews: 0,
+      secretAchievementCount: 0,
+      infinity: {
+        isUnlocked: false,
+        count: new Decimal(0),
+        banked: new Decimal(0),
+        projectedBanked: new Decimal(0),
+        bankRate: new Decimal(0),
+        hasBest: false,
+        best: TimeSpan.zero,
+        bestReal: TimeSpan.zero,
+        this: TimeSpan.zero,
+        thisReal: TimeSpan.zero,
+        bestRate: new Decimal(0),
+      },
+      eternity: {
+        isUnlocked: false,
+        count: new Decimal(0),
+        hasBest: false,
+        best: TimeSpan.zero,
+        bestReal: TimeSpan.zero,
+        this: TimeSpan.zero,
+        thisReal: TimeSpan.zero,
+        bestRate: new Decimal(0),
+      },
+      reality: {
+        isUnlocked: false,
+        count: 0,
+        best: TimeSpan.zero,
+        bestReal: TimeSpan.zero,
+        // 哨兵值（未解锁现实、或旧存档从未写入）时不显示成「3 万年」
+        bestValid: false,
+        bestRealValid: false,
+        this: TimeSpan.zero,
+        thisReal: TimeSpan.zero,
+        bestRate: new Decimal(0),
+        bestRarity: 0,
+      },
+      totalInGameTime: TimeSpan.zero,
+      matterScale: [],
+      lastMatterTime: 0,
+      paperclips: 0,
+      fullTimePlayed: 0,
+    };
+  },
+  computed: {
+    fullGameCompletions() {
+      return player.records.fullGameCompletions;
+    },
+    startDate() {
+      return Time.toDateTimeString(player.records.gameCreatedTime);
+    },
+    saveAge() {
+      return TimeSpan.fromMilliseconds(this.timeSinceCreation);
+    },
+  },
+  methods: {
+    // 统一时间统计文案：现实时间优先并明确标注，游戏内时间仅在数据可确认时并列
+    timeStat(realMs, inGameMs) {
+      return timeStatText(realMs, inGameMs);
+    },
+    update() {
+      const records = player.records;
+      this.totalAntimatter.copyFrom(records.totalAntimatter);
+      this.realTimePlayed.setFrom(records.realTimePlayed);
+      // totalTimePlayed 是游戏循环累计的游戏时间，需剥离本 Mod 的全局速度倍率后才等于“游戏内时间”
+      this.totalInGameTime.setFrom(totalInGameTimeMs());
+      this.fullTimePlayed = TimeSpan.fromMilliseconds(records.previousRunRealTime + records.realTimePlayed);
+      this.uniqueNews = NewsHandler.uniqueTickersSeen;
+      this.totalNews = player.news.totalSeen;
+      this.secretAchievementCount = SecretAchievements.all.filter(a => a.isUnlocked).length;
+      this.timeSinceCreation = Date.now() - player.records.gameCreatedTime;
+
+      const progress = PlayerProgress.current;
+      const isInfinityUnlocked = progress.isInfinityUnlocked;
+      const infinity = this.infinity;
+      const bestInfinity = records.bestInfinity;
+      infinity.isUnlocked = isInfinityUnlocked;
+      if (isInfinityUnlocked) {
+        infinity.count.copyFrom(Currency.infinities);
+        infinity.banked.copyFrom(Currency.infinitiesBanked);
+        infinity.projectedBanked = new Decimal(0).plusEffectsOf(
+          Achievement(131).effects.bankedInfinitiesGain,
+          TimeStudy(191)
+        );
+        infinity.bankRate = infinity.projectedBanked.div(Math.clampMin(33, records.thisEternity.realTime)).times(60000);
+        infinity.hasBest = bestInfinity.time < 999999999999;
+        // bestInfinity.time 写入时已剥离全局速度倍率，可直接作为游戏内时间显示
+        infinity.best.setFrom(bestInfinity.time);
+        infinity.bestReal.setFrom(bestInfinity.realTime);
+        // thisInfinity.time 是原始游戏时间，显示前需换算
+        infinity.this.setFrom(inGameTimeOf(records.thisInfinity));
+        infinity.thisReal.setFrom(records.thisInfinity.realTime);
+        infinity.bestRate.copyFrom(bestInfinity.bestIPminEternity);
+      }
+
+      const isEternityUnlocked = progress.isEternityUnlocked;
+      const eternity = this.eternity;
+      const bestEternity = records.bestEternity;
+      eternity.isUnlocked = isEternityUnlocked;
+      if (isEternityUnlocked) {
+        eternity.count.copyFrom(Currency.eternities);
+        eternity.hasBest = bestEternity.time < 999999999999;
+        eternity.best.setFrom(bestEternity.time);
+        eternity.bestReal.setFrom(bestEternity.realTime);
+        eternity.this.setFrom(inGameTimeOf(records.thisEternity));
+        eternity.thisReal.setFrom(records.thisEternity.realTime);
+        eternity.bestRate.copyFrom(bestEternity.bestEPminReality);
+      }
+
+      const isRealityUnlocked = progress.isRealityUnlocked;
+      const reality = this.reality;
+      const bestReality = records.bestReality;
+      reality.isUnlocked = isRealityUnlocked;
+
+      if (isRealityUnlocked) {
+        reality.count = Math.floor(Currency.realities.value);
+        reality.best.setFrom(bestReality.time);
+        reality.bestReal.setFrom(bestReality.realTime);
+        reality.bestValid = isValidTimeRecord(bestReality.time);
+        reality.bestRealValid = isValidTimeRecord(bestReality.realTime);
+        reality.this.setFrom(inGameTimeOf(records.thisReality));
+        reality.thisReal.setFrom(records.thisReality.realTime);
+        reality.bestRate.copyFrom(bestReality.RMmin);
+        reality.bestRarity = Math.max(strengthToRarity(bestReality.glyphStrength), 0);
+      }
+      this.updateMatterScale();
+
+      this.isDoomed = Pelle.isDoomed;
+      this.realTimeDoomed.setFrom(player.records.realTimeDoomed);
+      this.paperclips = player.news.specialTickerData.paperclips;
+    },
+    formatDecimalAmount(value) {
+      return value.gt(1e9) ? format(value, 3) : formatInt(Math.floor(value.toNumber()));
+    },
+    // Only updates once per second to reduce jitter
+    updateMatterScale() {
+      if (Date.now() - this.lastMatterTime > 1000) {
+        this.matterScale = MatterScale.estimate(Currency.antimatter.value);
+        this.lastMatterTime = Date.now();
+      }
+    },
+    realityClassObject() {
+      return {
+        "c-stats-tab-title": true,
+        "c-stats-tab-reality": !this.isDoomed,
+        "c-stats-tab-doomed": this.isDoomed,
+      };
+    }
+  },
+  template: `
+  <div
+    class="c-stats-tab"
+    data-v-statistics-tab
+  >
+    <div>
+      <PrimaryButton onclick="Modal.catchup.show(0)">
+        查看内容摘要
+      </PrimaryButton>
+      <div
+        class="c-stats-tab-title c-stats-tab-general"
+        data-v-statistics-tab
+      >
+        概况
+      </div>
+      <div
+        class="c-stats-tab-general"
+        data-v-statistics-tab
+      >
+        <div>您总共制造了 {{ format(totalAntimatter, 2, 1) }} 个反物质。</div>
+        <div>你已经玩了 {{ realTimePlayed }}（现实时间）。</div>
+        <div v-if="reality.isUnlocked">
+          游戏中的你经历了 {{ totalInGameTime }}（游戏内时间，已扣除本模组的全局速度倍率）。
+        </div>
+        <div>
+          你的存档创建于 {{ startDate }}（{{ saveAge }}之前）。
+        </div>
+        <br>
+        <div>
+          你已阅读 {{ formatInt(totalNews) }} 条新闻。
+        </div>
+        <div>
+          你已发现 {{ formatInt(uniqueNews) }} 条不同的新闻消息。
+        </div>
+        <div>
+          你已解锁 {{ formatInt(secretAchievementCount) }} 个隐藏成就。
+        </div>
+        <div v-if="paperclips">
+          你拥有 {{ formatInt(paperclips) }} 个无用回形针。
+        </div>
+        <div v-if="fullGameCompletions">
+          <br>
+          <b>
+            您已通关游戏 {{ formatInt(fullGameCompletions) }} 次。
+            <br>
+            总计游玩了 {{ fullTimePlayed }}（现实时间）。
+          </b>
+        </div>
+      </div>
+      <div>
+        <br>
+        <div
+          class="c-matter-scale-container c-stats-tab-general"
+          data-v-statistics-tab
+        >
+          <div
+            v-for="(line, i) in matterScale"
+            :key="i"
+          >
+            {{ line }}
+          </div>
+          <br v-if="matterScale.length < 2">
+          <br v-if="matterScale.length < 3">
+        </div>
+      </div>
+      <br>
+    </div>
+    <div
+      v-if="infinity.isUnlocked"
+      class="c-stats-tab-subheader c-stats-tab-general"
+      data-v-statistics-tab
+    >
+      <div
+        class="c-stats-tab-title c-stats-tab-infinity"
+        data-v-statistics-tab
+      >
+        无限
+      </div>
+      <div>
+        你的无限次数是 {{ formatDecimalAmount(infinity.count) }}。
+      </div>
+      <div v-if="infinity.banked.gt(0)">
+        你有 {{ formatDecimalAmount(infinity.banked.floor()) }} 储存的无限次数。
+      </div>
+      <div v-if="infinity.hasBest">
+        你最快的无限用时 {{ timeStat(infinity.bestReal, infinity.best) }}。
+      </div>
+      <div v-else>
+        你本次永恒中不存在最快的无限用时。
+      </div>
+      <div>
+        你已在本次无限中花费 {{ timeStat(infinity.thisReal, infinity.this) }}。
+      </div>
+      <div>
+        <span v-if="eternity.count.gt(0)">在本次永恒中，</span>
+        你获得无限点数的最快速度是每分钟 {{ format(infinity.bestRate, 2, 2) }} 无限点数。
+      </div>
+      <br>
+    </div>
+    <div
+      v-if="eternity.isUnlocked"
+      class="c-stats-tab-subheader c-stats-tab-general"
+      data-v-statistics-tab
+    >
+      <div
+        class="c-stats-tab-title c-stats-tab-eternity"
+        data-v-statistics-tab
+      >
+        永恒
+      </div>
+      <div>
+        你的永恒次数是 {{ formatDecimalAmount(eternity.count) }}。
+      </div>
+      <div v-if="infinity.projectedBanked.gt(0)">
+        永恒后储存的无限次数增加 {{ formatDecimalAmount(infinity.projectedBanked.floor()) }} （ {{ formatDecimalAmount(infinity.bankRate) }} /分钟）。
+      </div>
+      <div v-else-if="infinity.banked.gt(0)">
+        永恒后不能获得储存的无限次数。
+      </div>
+      <div v-if="eternity.hasBest">
+        你的最快永恒用时 {{ timeStat(eternity.bestReal, eternity.best) }}。
+      </div>
+      <div v-else>
+        你<span v-if="reality.isUnlocked">本次现实中</span>不存在最快的永恒用时。
+      </div>
+      <div>
+        你已在本次永恒中花费 {{ timeStat(eternity.thisReal, eternity.this) }}。
+      </div>
+      <div>
+        <span v-if="reality.isUnlocked">在本次现实中，</span>
+        你获得永恒点数的最快速度是每分钟 {{ format(eternity.bestRate, 2, 2) }} 永恒点数。
+      </div>
+      <br>
+    </div>
+    <div
+      v-if="reality.isUnlocked"
+      class="c-stats-tab-subheader c-stats-tab-general"
+      data-v-statistics-tab
+    >
+      <div
+        :class="realityClassObject()"
+        data-v-statistics-tab
+      >
+        {{ isDoomed ? "被毁灭的现实" : "现实" }}
+      </div>
+      <div>你进行了 {{ formatInt(reality.count) }} 次现实。</div>
+      <div>按游戏内时间计算，你最快的现实用时为 {{ reality.bestValid ? reality.best.toStringShort() : "暂无记录" }}（游戏内时间）。</div>
+      <div>按现实时间计算，你最快的现实用时为 {{ reality.bestRealValid ? reality.bestReal.toStringShort() : "暂无记录" }}（现实时间）。</div>
+      <div
+        :class="{ 'c-stats-tab-doomed' : isDoomed }"
+        data-v-statistics-tab
+      >
+        你已在本次{{ isDoomed ? "末日" : "现实" }}中花费 {{ timeStat(reality.thisReal, reality.this) }}。
+      </div>
+      <div
+        v-if="isDoomed"
+        class="c-stats-tab-doomed"
+        data-v-statistics-tab
+      >
+        从毁灭你的现实至今， 你经历了 {{ realTimeDoomed.toStringShort() }}的现实时间。
+      </div>
+      <div>
+        在一次现实中获得现实机器的最大速度：{{ format(reality.bestRate, 2, 2) }}/分
+      </div>
+      <div>符文稀有度的最大值为 {{ formatRarity(reality.bestRarity) }}。</div>
+      <br>
+    </div>
+  </div>
+  `
+};
