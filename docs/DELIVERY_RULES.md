@@ -144,3 +144,10 @@
 - 主工程受保护工作流以限定仓库权限的 GitHub App 发出交付请求。发布仓复查发送身份、经过验收的主工程提交、CI 与制品来源。部署后核对线上 `release.json`、WASM 摘要与实际移动浏览器行为。域名切换前保全旧部署及回滚入口。
 - 仅在已经存在的发布授权、Required Checks、关键审查、需要的人工/环境批准和线上安全门禁全部满足时才能自动合并/发布。不得关闭 Ruleset、强推、泄露 Token、绕过 Web CI/Pages Deploy、直接手工覆盖 oreki.net 或未经用户授权改变冻结上游基线。
 - 交付记录包含源 SHA、构建和发布 Run ID、制品与 WASM 摘要、Playwright 结果及线上版本。以真实验证标记 PASS、FAIL、BLOCKED 或 NOT RUN。
+
+### 7.3 Web 交接与回滚
+
+1. 保全当前线上部署、Pages 配置、版本身份和完整静态资源。恢复点同时记录旧仓提交、游戏源码 SHA、部署 Run ID、制品 SHA-256 与回读的线上清单。Actions 临时产物过期前将合格制品存入受控的长期发行归档。
+2. 主工程 `web-production` 只接受 `main`，使用限定 Web 发布仓的 App，短期令牌只具备 Contents 写入（发送发布请求）与 Actions 读取（回执）。Web 发布仓 `github-pages` 只接受 `main`，使用限定主工程的只读 App 下载验收制品。密钥分别保存在各自环境；`PAGES_RELEASE_DISPATCH_APP_BOT_ID` 作为 Web 发布仓变量供作业启动前校验请求身份。
+3. 域名切换前实测新链路的制品预览、确认当前 Pages 域名归属、有权恢复旧站，并演练使用旧制品重新部署。GitHub Actions 发布模式的域名由 Pages 设置管理。切换后核对 GitHub Pages 设置、HTTPS、线上清单、WASM 摘要和移动 Chromium。旧路径在证据齐备前继续服务。
+4. 线上回读失败时保留两端运行日志及摘要。若已有获准的可部署旧制品，使用其确切版本、源 SHA 与哈希通过受保护流程恢复，再核对线上清单和浏览器。迁移期若要返回旧 Pages 仓，先确认恢复站点可部署且域名归属可信，再按实际设置进行回切。不得删除有效回滚点或用重新生成的文件冒充原制品。
