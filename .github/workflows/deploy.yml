@@ -149,7 +149,7 @@ jobs:
     if: needs.gate.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment: web-production
-    timeout-minutes: 48
+    timeout-minutes: 55
     permissions:
       contents: read
     steps:
@@ -165,6 +165,7 @@ jobs:
           permission-contents: write
           permission-actions: read
       - name: 提交精确制品的部署请求
+        id: delivery
         env:
           GH_TOKEN: ${{ steps.pages_token.outputs.token }}
           PAGES_REPO: OrekiDawson/AD-Oreki-Edition-Web
@@ -217,4 +218,24 @@ jobs:
               .version == $version and .pages_run_id == $run and .pages_run_attempt == $attempt and
               (.wasm_sha256 | test("^[a-f0-9]{64}$")) and .site == "https://oreki.net/" and .cd_status == "PASS"
             ' "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json" >/dev/null
-          echo '- CD PASS · 已核对本次线上交付回执' >> "$GITHUB_STEP_SUMMARY"
+          wasm_digest="$(jq -er .wasm_sha256 "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json")"
+          echo "wasm_digest=$wasm_digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: 验收线上移动浏览器和 WASM
+        timeout-minutes: 6
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+          VERSION: ${{ needs.gate.outputs.version }}
+          WASM_DIGEST: ${{ steps.delivery.outputs.wasm_digest }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+          node scripts/check_web_release_browser.mjs https://oreki.net/ "$SHA" "$VERSION" "$WASM_DIGEST"
+          echo '- CD PASS · 已核对本次线上交付回执与实际浏览器启动' >> "$GITHUB_STEP_SUMMARY"
