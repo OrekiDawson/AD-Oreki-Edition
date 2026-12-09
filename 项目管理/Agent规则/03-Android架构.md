@@ -9,7 +9,7 @@
 ### 3.1 统一核心与原生适配
 
 - Web GUI 与共享 Rust 游戏核心为目标；现有 Web JavaScript 游戏核心为迁移基线，逐步将纯游戏业务迁入共享 Rust crate；浏览器通过 WebAssembly 调用，Tauri 客户端复用同一 Rust 核心（可先共用 WASM，按实测需要接入原生桥），前端 JS 仅保留界面、事件及适配等必要职责。按模块分批迁移、逐项等价验证，每项切换后仅保留一套权威生产逻辑；旧 JS 只作临时兼容、对照及可控回滚，不长期双写。 Tauri 2 负责原生生命周期、存储、系统集成及必要桥接，统一存档和状态入口。旧 Android 原生源码、DEX、Smali、Kotlin 强制迁移及全量反编译目标退役，历史成果保留，不再扩大独立引擎。
-- 旧 Android 仅必要安全维护、存档格式研究及签名/发布兼容。迁移必要且有合法再分发权限的资产、有效修复和兼容能力，不迁入第二套游戏业务。冻结基线、历史证据与旧发布保留。
+- 旧 Android 仓维持归档，原址保留冻结基线、历史证据及旧发布。主工程承接必要的安全修复、存档兼容、签名与发行能力，按合法再分发权限迁移资产，保持统一游戏业务。
 - WebView 后台、暂停、恢复、离线收益和进程回收必须真实验证。浏览器不依赖 Tauri；Windows 优先，Linux/macOS 后续，iOS 仅扩展。
 
 ### 3.2 构建和交付
@@ -21,15 +21,15 @@
 ### 3.3 64 位 ABI 与测试设备
 
 - **支持矩阵正式变更**：Android MOD 正式生产仅支持 `arm64-v8a` 与 `x86_64`；取消 `armeabi-v7a`、`x86` 32 位 JNI/NDK 兼容。标准根级 `:app` AGP NDK ABI 过滤、`jniLibs`、实际 APK `lib/<abi>/`、CI/发行和文档必须一致，禁止发布后手工重包或以删除文件掩盖缺失的 ARM64 原生库。冻结基线、研究档案/DEX 与 Java/Kotlin 方法签名、反射和存档兼容不得为“去掉 ARMv7”误删。原版必要 JNI 必须真实取得对应 64 位实现后才能称 PASS。
-- **测试设备默认**：日常开发和大多数定向回归使用用户 **x86_64 Linux 电脑上的唯一 Android AVD**（目前目标 API 37），由 AVD Owner 独占；不要求每个普通 PR 都占用用户手机。用户 **Android 真机**（历史设备 Xiaomi 23113RKC6C / Android 16，以实时 ADB 验证为准）仅在可用且用户授权时**偶尔**进行 ARM64 安装、冷启动、原生库/性能、存档与设备差异抽样测试；不默认当成长期 CI 或自动调用设备。
+- **测试设备默认**：Android 安装及定向回归优先复用托管 API 37 x86_64 模拟器。本机仅在远端覆盖不足、确需交互定位时使用由 Owner 独占的 AVD。ARM64 真机仅在设备可用且获授权时进行安装、冷启动、原生库、存档与设备差异验收。完整新档长跑按主工程统一资源规则执行。
 - **退役任务特殊验收**：需核查原版/生产 `.so` ABI 及必要 64 位替代、`adb shell getprop ro.product.cpu.abilist`，生产 APK 只含两种允许 ABI 的 JNI、无 32 位原生库，x86_64 AVD 安装/启动/Tick/存档 PASS。ARM64 真机证据必须单列 PASS/FAIL/NOT RUN；没测试不得冒充已验证，真机暂不可用不能阻断其他独立工作。Release/签名/Kody/CI/合法结算/存档门禁仍有效。
-- **优先级与协作**：ABI 支持矩阵及验收要求保持不变；非阻断迁移为 P1，直接阻断玩家安全、核心业务或必要交付的最小范围按实际风险升级，避免与源码恢复争用资源。权威 Issue：[Android #285](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/285)、[#52](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/52)、[#61](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/61)、[Workspace #47](https://github.com/OrekiDawson/AD-Oreki-Edition-Workspace/issues/47)。
+- **优先级与协作**：ABI 核验按主工程 Tauri 构建与设备证据执行。直接阻断玩家安全、核心业务或必要交付的问题按实际风险处理。[归档 Android #285](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/issues/285)保留原 ABI 决策与证据，[主工程 #47](https://github.com/OrekiDawson/AD-Oreki-Edition/issues/47)记录当前运行。
 
-- **跨仓分工**：Workspace 追踪 Android #285 的 ABI/测试证据和相关 PR，Web/Wiki/Pages 仅修正受影响链接与支持说明，不能冒充 Android 构建验收。
+- **跨仓分工**：主工程管理 Android 安装、测试与发行证据。Web 发布仓和独立 Wiki 更新受影响的链接及支持说明。
 
 ### 3.4 应用包名及存档迁移
 
-- 用户明确以自有域名 `oreki.net` 作为 Android 反向域名：正式 `applicationId = "net.oreki.antimatterdimensions"`、Debug `net.oreki.antimatterdimensions.debug`。**P0**，由 现行迁移任务实施，Workspace #20 统筹 Owner/PR/证据。旧版 `com.oreki.antimatterdimensions` 为迁移兼容标识；原版 `kajfosz.antimatterdimensions` 与必要的 `namespace`/ABI 不得机械替换。
-- **跨仓影响最小闭环**：Android 负责 AGP Variant、Manifest/Provider/stable IDs/shortcut/签名/安装/存档的真实改动；Web/Wiki/Pages 只对确实引用 Android APK 包名、App Links、下载/安装说明、发布元数据或共享自动化的地方做定点修复，不擅自更改 Web 游戏存档身份或独立部署。默认无须新增各仓业务改造。
+- 用户明确以自有域名 `oreki.net` 作为 Android 反向域名：正式 `applicationId = "net.oreki.antimatterdimensions"`、Debug `net.oreki.antimatterdimensions.debug`。**P0**，由 现行迁移任务实施，主工程 #20 统筹 Owner、PR 与证据。旧版 `com.oreki.antimatterdimensions` 为迁移兼容标识；原版 `kajfosz.antimatterdimensions` 与必要的 `namespace`/ABI 不得机械替换。
+- **跨仓影响最小闭环**：主工程负责 Tauri Android 的 Gradle 变体、Manifest、原生标识、签名、安装及存档兼容。Web 发布仓和独立 Wiki 按实际影响更新 App Links、下载说明和发布元数据，保护 Web 存档身份与独立部署。
 - **迁移可用性**：包名改变不能覆盖安装旧 Android 版本，旧版私有数据不会自动转移；必须验证旧版存档导出→新版导入与双应用共存，禁止代用户卸载旧版/清理数据。五渠道同一 APK/SHA-256、原版合法结算、Android/Web 存档互通及 CI/Kody/签名门禁保持，真实玩家 P0/P1、安全、预算优先。合并规则后立即安全同步各本机工作树，记录 Merge Commit 和 `LOCAL_SYNC_VERIFIED` 或 `LOCAL_SYNC_BLOCKED`，不以合并替代本机验证。继承现有持续 Goal，不重启。
 
