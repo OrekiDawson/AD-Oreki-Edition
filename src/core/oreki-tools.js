@@ -170,6 +170,8 @@ export const OrekiSaveTool = {
   importText(text) {
     const trimmed = String(text || "").trim();
     if (trimmed.length < 10) return { ok: false, message: "内容太短，不像是有效存档" };
+    const legacyAndroidMessage = GameStorage.legacyAndroidImportMessage(trimmed);
+    if (legacyAndroidMessage) return { ok: false, message: legacyAndroidMessage };
     let parsed;
     try {
       parsed = GameSaveSerializer.deserialize(trimmed);

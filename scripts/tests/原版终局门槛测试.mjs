@@ -8,7 +8,34 @@ import { GameIntervals as RealGameIntervals } from "../../src/core/intervals.js"
 import { waitForSteamAchievements } from "../../src/core/achievements/Steam成就同步.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
+import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
+
+test("旧 Android 原生备份得到可操作的提示且不触碰当前存档", async t => {
+  const previous = { Modal: globalThis.Modal, GameStorage: globalThis.GameStorage, window: globalThis.window };
+  const previousError = GameStorage.lastImportError;
+  t.after(() => {
+    Object.assign(globalThis, previous);
+    GameStorage.lastImportError = previousError;
+  });
+  globalThis.window = {};
+  const { OrekiSaveTool } = await import("../../src/core/oreki-tools.js");
+  const messages = [];
+  globalThis.Modal = { message: { show: message => messages.push(message) } };
+  globalThis.GameStorage = GameStorage;
+  const recovery = t.mock.method(GameStorage, "recoverCarryoverBeforeLoad", () => true);
+  const save = t.mock.method(GameStorage, "save", () => true);
+  const nativeExport = "\uFEFF AntimatterDimensionsAndroidSaveFormatAAA\n";
+  const guidance = ImportSaveModal.computed.saveCheckString.call({ input: nativeExport });
+
+  assert.match(guidance, /导出到网页或Steam版/);
+  assert.equal(GameStorage.import(nativeExport), false);
+  assert.deepEqual(messages, [guidance]);
+  assert.deepEqual(OrekiSaveTool.importText(nativeExport), { ok: false, message: guidance });
+  assert.equal(GameStorage.legacyAndroidImportMessage(GameSaveSerializer.serialize({ antimatter: "10" })), "");
+  assert.equal(recovery.mock.callCount(), 0);
+  assert.equal(save.mock.callCount(), 0);
+});
 
 test("备份弹窗恢复失败保留槽位及临时标志，重试成功后继续加载", t => {
   const previousGlobals = { player: globalThis.player, GameStorage: globalThis.GameStorage,

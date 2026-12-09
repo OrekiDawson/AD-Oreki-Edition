@@ -169,8 +169,20 @@ export const GameStorage = {
     Achievements.updateSteamStatus();
   },
 
+  legacyAndroidImportMessage(saveData) {
+    if (typeof saveData !== "string" || !saveData.trimStart().startsWith("AntimatterDimensionsAndroidSaveFormat")) {
+      return "";
+    }
+    return "这是旧版 Android 的原生存档。请保留备份，在旧版的「选项 → 保存与加载」中选择" +
+      "「导出到网页或Steam版」，然后导入新的导出内容。";
+  },
+
   import(saveData) {
-    this.lastImportError = "";
+    this.lastImportError = this.legacyAndroidImportMessage(saveData);
+    if (this.lastImportError) {
+      Modal.message.show(this.lastImportError);
+      return false;
+    }
     if (!this.recoverCarryoverBeforeLoad()) return false;
     if (tryImportSecret(saveData) || Theme.tryUnlock(saveData)) {
       return false;

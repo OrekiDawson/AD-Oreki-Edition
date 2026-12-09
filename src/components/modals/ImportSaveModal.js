@@ -21,6 +21,8 @@ export default {
   },
   computed: {
     saveCheckString() {
+      const legacyAndroidMessage = GameStorage.legacyAndroidImportMessage(this.input);
+      if (legacyAndroidMessage) return legacyAndroidMessage;
       const save = GameSaveSerializer.deserialize(this.input);
       const rawString = GameStorage.checkPlayerObject(save);
       // Keep the length bounded; we don't want the modal to be too big for the screen for particularly bad errors
