@@ -360,6 +360,16 @@ export class OrekiCrunchPolicy {
     //    1e593 依旧、galaxies/dimensionBoosts 依旧不涨）。真正决定能否结算永恒的是
     //    `OrekiEternity` 的「gainedEP ≥ 10×EP」门槛，与坍缩无关，交给它自己判断。
     if (this.isInEternityLayer()) {
+      // 挑战已能靠实际坍缩收益达到目标时，优先交给原版坍缩入口。
+      // 有次数或限时约束的挑战继续用原来的策略，避免多一次重置导致失败。
+      const challenge = globalThis.EternityChallenge?.current;
+      if (challenge && challenge.config.restriction === undefined &&
+        !challenge.isFullyCompleted && !challenge.isGoalReached &&
+        Player.canCrunch && Currency.infinityPoints.value.plus(gainedInfinityPoints()).gte(challenge.currentGoal)) {
+        epHighGrowStartedAt = null;
+        epHighGrowBaseMaxAMLog10 = null;
+        return { allow: true, reason: "eternity-challenge-goal" };
+      }
       // [R104 P1] EP 高位 + 无法永恒：先压住坍缩让反物质峰值长大（见文件模块状态注释）。
       const epLog10 = Currency.eternityPoints.value.log10();
       if (!Player.canEternity && epLog10 >= EP_HIGH_GROW_MIN_EXPONENT) {

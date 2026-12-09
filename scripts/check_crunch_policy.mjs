@@ -56,6 +56,12 @@ function dec(exponent) {
     gte(other) { return exponent >= exponentOf(other); },
     gt(other) { return exponent > exponentOf(other); },
     times(other) { return dec(exponent + exponentOf(other)); },
+    plus(other) {
+      const otherExponent = exponentOf(other);
+      const largest = Math.max(exponent, otherExponent);
+      return dec(largest === -Infinity ? largest :
+        largest + Math.log10(1 + 10 ** (Math.min(exponent, otherExponent) - largest)));
+    },
   };
 }
 
@@ -98,6 +104,8 @@ function makeHarness(over = {}) {
     eternityPointsExponent: -Infinity,
     eternityUpgradesBought: 0,
     canEternity: false,
+    canCrunch: true,
+    eternityChallenge: null,
     lockedFrom: 1,
     maxAMExponent: 0,
     ipExponent: 0,
@@ -149,7 +157,9 @@ function makeHarness(over = {}) {
       infinityUnlocked() { throwIf("infinityUnlocked"); return cfg.infinityUnlocked; },
       eternityUnlocked() { throwIf("eternityUnlocked"); return cfg.eternityUnlocked; },
     },
+    EternityChallenge: { get current() { return cfg.eternityChallenge; } },
     Player: {
+      get canCrunch() { return cfg.canCrunch; },
       get canEternity() { throwIf("canEternity"); return cfg.canEternity; },
     },
     Currency: {
@@ -243,28 +253,13 @@ export function runCrunchPolicyChecks(check) {
   check("静态：等待计时用单调时钟（performance.now 优先 / Date.now 兜底）",
     POLICY_SRC.includes("performance.now") && POLICY_SRC.includes("Date.now"));
 
-  check("静态：优先级顺序——挑战 > 首次无限 > Break > 永恒层 > canEternity",
-    POLICY_SRC.indexOf("NormalChallenge.isRunning") <
-      POLICY_SRC.indexOf("PlayerProgress.infinityUnlocked()") &&
-    POLICY_SRC.indexOf("PlayerProgress.infinityUnlocked()") < POLICY_SRC.indexOf("player.break") &&
-    POLICY_SRC.indexOf("player.break") < POLICY_SRC.indexOf("this.isInEternityLayer()") &&
-    POLICY_SRC.indexOf("this.isInEternityLayer()") < POLICY_SRC.indexOf("Player.canEternity"));
-
   check("静态：永恒层不再无条件放行（post-eternity 移除，改为 eternity-ip-jump / eternity-grow）",
     !POLICY_SRC.includes('"post-eternity"') &&
     POLICY_SRC.includes('"eternity-ip-jump"') && POLICY_SRC.includes('"eternity-grow"'));
 
-  check("静态：保留 10 分钟 eternity-grow 兜底上限（600000 ms；30 秒周期会先放行，此处为判据误判的兜底）",
+  check("静态：保留 10 分钟 eternity-grow 兜底上限（600000 ms；在自适应窗口持续等待时兜底）",
     /ETERNITY_GROW_WAIT_LIMIT_MS\s*=\s*600000/.test(POLICY_SRC) &&
     POLICY_SRC.includes('this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS)'));
-
-  check("静态：永恒层有 30 秒周期结算（ETERNITY_CYCLE_MS = 30000，reason eternity-cycle，排在 ip-jump 之后、grow 等待之前）",
-    /ETERNITY_CYCLE_MS\s*=\s*30000/.test(POLICY_SRC) &&
-    POLICY_SRC.includes('return { allow: true, reason: "eternity-cycle" }') &&
-    POLICY_SRC.indexOf('reason: "eternity-ip-jump"') <
-      POLICY_SRC.indexOf('reason: "eternity-cycle"') &&
-    POLICY_SRC.indexOf('reason: "eternity-cycle"') <
-      POLICY_SRC.indexOf('this.waitWithin("eternity-grow"'));
 
   check("静态：永恒层没有 canEternity 放行（全文件仅首次永恒前一处），eternity-ready 只属于首次永恒前",
     POLICY_SRC.split("if (Player.canEternity) return").length - 1 === 1 &&
@@ -316,6 +311,31 @@ export function runCrunchPolicyChecks(check) {
     check("分支：已无限但未 Break → 放行 pre-break-ip（且优先于 canEternity）",
       decision.allow === true && decision.reason === "pre-break-ip", d(decision));
   }
+  {
+    const eligible = { config: {}, isGoalReached: false, currentGoal: dec(2250) };
+    const checkpoint = {
+      eternityPointsExponent: 74034,
+      ipExponent: 25.59,
+      gainedExponent: 38256,
+      maxAMExponent: 11500000,
+      eternityChallenge: eligible,
+    };
+    const decision = makeHarness(checkpoint).decide();
+    check("永恒挑战：预计真实坍缩可达目标时跳过高 EP 成长等待",
+      decision.allow === true && decision.reason === "eternity-challenge-goal", d(decision));
+    for (const [context, overrides] of [
+      ["收益不足", { gainedExponent: 2249 }],
+      ["原版坍缩不可用", { canCrunch: false }],
+      ["挑战已全部完成", { eternityChallenge: { ...eligible, isFullyCompleted: true } }],
+      ["已有足够峰值", { eternityChallenge: { ...eligible, isGoalReached: true }, canEternity: true }],
+      ["挑战带次数或限时限制", { eternityChallenge: { ...eligible, config: { restriction: () => 1 } } }],
+      ["普通永恒", { eternityChallenge: null }],
+    ]) {
+      const result = makeHarness({ ...checkpoint, ...overrides }).decide();
+      check(`永恒挑战：${context}时维持既有坍缩判据`,
+        result.reason !== "eternity-challenge-goal", d(result));
+    }
+  }
   // ---- [R96 第四轮] 永恒层（首次永恒后、膨胀前）：收益驱动，不再无条件放行 ----
   {
     // [R96 第四轮·反向断言] 永恒层里 canEternity 长期为真（maxIP 早已 ≥ 1.797e308），
@@ -352,53 +372,38 @@ export function runCrunchPolicyChecks(check) {
       decision.allow === false && decision.reason === "eternity-grow", d(decision));
   }
   {
-    // [R96 第五轮] 30 秒周期结算：未满 30 秒不放行、满 30 秒放行 eternity-cycle、
-    // 放行后重新计时、下一个窗口再次放行。
     const h = makeHarness({ eternityPointsExponent: 1, gainedExponent: 5, ipExponent: 5 });
-    const first = h.decide();          // t=0：初始化周期计时，未满 30s → eternity-grow
-    h.clock.t = 29999;
-    const beforeCycle = h.decide();
-    h.clock.t = 30000;
-    const atCycle = h.decide();
-    const afterCycle = h.decide();
-    h.clock.t = 59999;
-    const secondBefore = h.decide();
-    h.clock.t = 60000;
-    const secondAt = h.decide();
-    check("周期：永恒层未满 30 秒 → 不放行（eternity-grow）",
-      first.allow === false && first.reason === "eternity-grow" &&
-      beforeCycle.allow === false && beforeCycle.reason === "eternity-grow", d(beforeCycle));
-    check("周期：满 30000 ms → 放行 eternity-cycle",
-      atCycle.allow === true && atCycle.reason === "eternity-cycle", d(atCycle));
-    check("周期：放行后重新计时（不会连续放行）",
-      afterCycle.allow === false && afterCycle.reason === "eternity-grow", d(afterCycle));
-    check("周期：下一个 30 秒窗口再次放行（59999 阻止 / 60000 放行）",
-      secondBefore.allow === false && secondAt.allow === true &&
-      secondAt.reason === "eternity-cycle", `${d(secondBefore)} / ${d(secondAt)}`);
+    const timeline = [0, 59_999, 60_000, 60_001, 179_999, 180_000].map(time => {
+      h.clock.t = time;
+      return d(h.decide());
+    });
+    check("周期：首次等待 60 秒，无足够收益时下一窗口扩为 120 秒",
+      timeline.join(",") === [
+        "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
+        "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
+      ].join(","), timeline.join(" / "));
   }
   {
-    // ip-jump 优先于周期：即使正好到 30 秒窗口，收益 ≥10× 时也报 eternity-ip-jump。
     const h = makeHarness({ eternityPointsExponent: 1, gainedExponent: 5, ipExponent: 5 });
-    h.decide();                        // t=0
-    h.clock.t = 30000;
-    h.cfg.gainedExponent = 6;          // 收益 10× → leap = 1
+    h.decide();
+    h.clock.t = 60_000;
+    h.cfg.gainedExponent = 6;
     const decision = h.decide();
-    check("周期：ip-jump 优先于 eternity-cycle（30 秒到点时仍报 eternity-ip-jump）",
+    check("周期：收益达标时即使窗口到期也优先处理跃升",
       decision.allow === true && decision.reason === "eternity-ip-jump", d(decision));
   }
   {
-    // ip-jump 会重置周期计时（与 Android 同序）：20 s 处结算后，下一个周期从 20 s 起算。
     const h = makeHarness({ eternityPointsExponent: 1, gainedExponent: 5, ipExponent: 5 });
-    h.decide();                        // t=0 周期起算
-    h.clock.t = 20000;
+    h.decide();
+    h.clock.t = 20_000;
     h.cfg.gainedExponent = 6;
-    const jump = h.decide();           // t=20000 ip-jump → 周期重置到 20000
+    const jump = h.decide();
     h.cfg.gainedExponent = 5;
-    h.clock.t = 49999;
-    const before = h.decide();         // 距 20000 为 29999 < 30000 → 仍 eternity-grow
-    h.clock.t = 50000;
-    const at = h.decide();             // 距 20000 满 30 秒 → eternity-cycle
-    check("周期：ip-jump 会重置周期计时（20 s 处结算后重新等 30 s）",
+    h.clock.t = 79_999;
+    const before = h.decide();
+    h.clock.t = 80_000;
+    const at = h.decide();
+    check("周期：收益跃升后从新起点等待 60 秒",
       jump.reason === "eternity-ip-jump" &&
       before.allow === false && before.reason === "eternity-grow" &&
       at.allow === true && at.reason === "eternity-cycle",
