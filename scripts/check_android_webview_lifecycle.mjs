@@ -51,9 +51,16 @@ try {
 
   const backgroundAt = performance.now();
   adb("input", "keyevent", "KEYCODE_HOME");
+  const visibilityDeadline = backgroundAt + 15_000;
+  while (adb("dumpsys", "activity", "activities").split("\n").some(
+    line => line.includes("topResumedActivity") && line.includes(` ${app}/`)
+  )) {
+    assert.ok(performance.now() < visibilityDeadline, "Android 未离开候选 Activity");
+    await delay(250);
+  }
   await page.waitForFunction(({ savedAt, playMs }) => {
     const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
-    return document.visibilityState === "hidden" && !GameIntervals.gameLoop.isStarted &&
+    return !GameIntervals.gameLoop.isStarted &&
       GameStorage.lastSaveTime > savedAt && root?.saves?.[root.current]?.records?.realTimePlayed >= playMs;
   }, initial, { polling: 250, timeout: 15_000 });
   receipt.background = "PASS";

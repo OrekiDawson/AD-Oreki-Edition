@@ -38,7 +38,7 @@ function makeLifecycle(initialVisibility = "visible") {
   };
   const hide = () => pageTarget.dispatchEvent(new Event("pagehide"));
   const show = () => pageTarget.dispatchEvent(new Event("pageshow"));
-  return { state, remove, visibility, hide, show, documentTarget };
+  return { state, remove, visibility, hide, show, documentTarget, pageTarget };
 }
 
 test("后台与退出事件不重复保存，回到前台后允许下一次检查点", () => {
@@ -106,6 +106,33 @@ test("页面从缓存回到可见时可再次保存，解除监听后无写入",
   hide();
   assert.equal(state.writes, 2);
   assert.deepEqual(state.lifecycle, ["suspend", "offline", "resume", "suspend"]);
+});
+
+test("Activity 暂停可保存可见的 WebView，原生和页面恢复各到达一次后才继续", () => {
+  const { state, remove, visibility, pageTarget } = makeLifecycle();
+  const pause = () => pageTarget.dispatchEvent(new Event("oreki-client-pause"));
+  const resume = () => pageTarget.dispatchEvent(new Event("oreki-client-resume"));
+
+  pause();
+  visibility("hidden");
+  visibility("visible");
+  assert.equal(state.writes, 1);
+  assert.deepEqual(state.lifecycle, ["suspend"]);
+  resume();
+  resume();
+  assert.deepEqual(state.lifecycle, ["suspend", "offline", "resume"]);
+
+  visibility("hidden");
+  pause();
+  resume();
+  assert.equal(state.writes, 2);
+  assert.equal(state.lifecycle.at(-1), "suspend");
+  visibility("visible");
+  assert.deepEqual(state.lifecycle.slice(-2), ["offline", "resume"]);
+
+  remove();
+  pause();
+  assert.equal(state.writes, 2);
 });
 
 function makeGame() {

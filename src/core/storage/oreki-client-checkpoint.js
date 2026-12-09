@@ -11,6 +11,7 @@ export function installClientCheckpoint({
 } = {}) {
   let savedWhileHidden = false;
   let background = false;
+  let nativePaused = false;
 
   function checkpoint() {
     if (savedWhileHidden || getIntervals()?.gameLoop?.isRequested !== true) return;
@@ -32,7 +33,7 @@ export function installClientCheckpoint({
   }
 
   function resumeWhenVisible() {
-    if (documentTarget.visibilityState !== "visible" || !background) return;
+    if (nativePaused || documentTarget.visibilityState !== "visible" || !background) return;
     background = false;
     savedWhileHidden = false;
     getStorage()?.resumeClientAfterBackground();
@@ -44,13 +45,27 @@ export function installClientCheckpoint({
     else resumeWhenVisible();
   }
 
+  function onNativePause() {
+    nativePaused = true;
+    enterBackground();
+  }
+
+  function onNativeResume() {
+    nativePaused = false;
+    resumeWhenVisible();
+  }
+
   documentTarget.addEventListener("visibilitychange", onVisibilityChange);
   pageTarget.addEventListener("pagehide", enterBackground);
   pageTarget.addEventListener("pageshow", resumeWhenVisible);
+  pageTarget.addEventListener("oreki-client-pause", onNativePause);
+  pageTarget.addEventListener("oreki-client-resume", onNativeResume);
   if (documentTarget.visibilityState === "hidden") enterBackground();
   return () => {
     documentTarget.removeEventListener("visibilitychange", onVisibilityChange);
     pageTarget.removeEventListener("pagehide", enterBackground);
     pageTarget.removeEventListener("pageshow", resumeWhenVisible);
+    pageTarget.removeEventListener("oreki-client-pause", onNativePause);
+    pageTarget.removeEventListener("oreki-client-resume", onNativeResume);
   };
 }
