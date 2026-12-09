@@ -5,8 +5,13 @@ run-name: Web 真实新档 ${{ inputs.backend || 'wasm' }} ${{ github.sha }}
   push:
     branches:
       - codex/reality-pacing-candidate
+      - codex/monorepo-main-migration
       - 'codex/gameplay-long-run/**'
     paths:
+      - '.github/workflows/gameplay-long-run.yml'
+      - 'scripts/web-long-run-observer.mjs'
+      - 'scripts/run-r124-full-web.mjs'
+      - 'scripts/build_web_release.py'
       - 'crates/oreki-core/**'
       - 'src/**'
       - 'javascripts/**'
