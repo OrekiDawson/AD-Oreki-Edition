@@ -27,3 +27,6 @@ check_paths push true true wiki/content/index.md README.md
 check_paths pull_request true true wiki/content/index.md src/game.js
 check_paths pull_request true true crates/oreki-core/Cargo.toml
 check_paths pull_request true true 'wiki-old/index.html'
+check_paths pull_request false false scripts/check_android_webview_lifecycle.mjs scripts/test_android_candidate_emulator.sh
+check_paths push false false scripts/check_android_webview_lifecycle.mjs
+check_paths pull_request true true scripts/check_android_webview_lifecycle.mjs src/game.js

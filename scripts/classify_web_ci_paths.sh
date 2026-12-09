@@ -11,7 +11,8 @@ while IFS= read -r -d '' path; do
     wiki/*|.github/workflows/wiki-ci.yml|.github/workflows/windows-client-ci.yml|.github/workflows/android-client-ci.yml|\
     src-tauri/src/*|src-tauri/capabilities/*|src-tauri/icons/*|src-tauri/build.rs|src-tauri/README.md|\
     scripts/package_windows_candidate.ps1|scripts/test_windows_installer.ps1|scripts/verify_android_candidate.py|\
-    scripts/tests/test_android_candidate.py) continue ;;
+    scripts/tests/test_android_candidate.py|scripts/test_android_candidate_emulator.sh|\
+    scripts/check_android_webview_lifecycle.mjs) continue ;;
   esac
   run_game=true
   if [[ "$event" != pull_request ]]; then
