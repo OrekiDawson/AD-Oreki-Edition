@@ -36,6 +36,7 @@ const SAMPLE_MS = Number(arg("sample-ms", 10_000));
 const SHOT_MS = Number(arg("shot-ms", 60_000));
 const CONFIRM_SEC = Number(arg("confirm-sec", 120));
 const HOSTING_BACKEND = arg("hosting-backend", "default");
+const WEB_ROOT = path.resolve(arg("web-root", REPO));
 const ANDROID_RECEIPT = arg("android-receipt", null);
 const MAX_WALL_SEC = MAX_MIN * 60;
 const STOP_FILE_ARG = arg("stop-file", null);
@@ -592,15 +593,23 @@ async function main() {
       return devices;
     });
   } else if (HOSTING_BACKEND === "wasm") {
-    const wasm = fs.readFileSync(path.join(REPO, "public", "oreki-core.wasm"));
+    const wasm = fs.readFileSync(path.join(WEB_ROOT, "public", "oreki-core.wasm"));
     summary.runConfiguration.wasmSha256 = createHash("sha256").update(wasm).digest("hex");
+    // 与发布构建共用阶段包时，验收默认入口，并绑定同一个源码和 WASM 摘要。
+    if (WEB_ROOT !== REPO) {
+      const receipt = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, "release.json"), "utf8"));
+      if (receipt.source_sha !== summary.source.sha ||
+          receipt.wasm_sha256 !== summary.runConfiguration.wasmSha256) {
+        throw new Error("静态制品的源码或 WASM 摘要与长跑配置不符");
+      }
+    }
   }
   log("启动 Web 完整运行器", JSON.stringify({ REPO, OUT, MAX_MIN, SAMPLE_MS, HOSTING_BACKEND }));
   let base;
   if (!androidDevice) {
-    server = await startServer(REPO);
+    server = await startServer(WEB_ROOT);
     base = new URL(`http://127.0.0.1:${server.address().port}/index.html`);
-    if (HOSTING_BACKEND === "wasm") base.searchParams.set("oreki-hosting-clock", "wasm");
+    if (HOSTING_BACKEND === "wasm" && WEB_ROOT === REPO) base.searchParams.set("oreki-hosting-clock", "wasm");
 
     browser = await chromium.launch({
       headless: true,

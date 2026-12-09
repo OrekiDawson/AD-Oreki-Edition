@@ -19,12 +19,16 @@ export async function run({ core, github, context }) {
   if (!isAndroid) await mkdir(out);
   const checkpointDir = path.join(out, "存档快照");
   const uploaded = new Set();
-  const issue = { ...context.repo, issue_number: 158 };
+  const issueNumber = Number(process.env.OREKI_LONG_RUN_ISSUE);
+  const issue = Number.isSafeInteger(issueNumber) && issueNumber > 0
+    ? { ...context.repo, issue_number: issueNumber }
+    : null;
   const marker = `<!-- web-gameplay-run:${context.runId} -->`;
   let commentId;
   let nextCommentAt = 0;
   let lastMilestoneCount = 0;
-  let reportingAvailable = true;
+  let reportingAvailable = issue !== null;
+  if (!reportingAvailable) core.warning("尚未配置长跑跟踪 Issue，进度继续写入 Actions 与制品");
   let checkpointUploadAvailable = true;
 
   const webCommand = ["timeout",
@@ -32,6 +36,9 @@ export async function run({ core, github, context }) {
     "--out", out, "--max-min", "180", "--sample-ms", "10000", "--shot-ms", "300000",
     "--confirm-sec", "120", "--hosting-backend", RUN_BACKEND,
   ];
+  if (process.env.OREKI_WEB_STATIC_ROOT) {
+    webCommand.push("--web-root", process.env.OREKI_WEB_STATIC_ROOT);
+  }
   const androidCommand = ["bash", "scripts/test_android_candidate_emulator.sh",
     path.join(RUNNER_TEMP, "oreki-android-debug"), evidence, "full"];
   const [command, ...args] = isAndroid ? androidCommand : webCommand;

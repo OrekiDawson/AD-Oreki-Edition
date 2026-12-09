@@ -130,6 +130,7 @@ jobs:
       - name: 验证发布验收回执
         if: needs.classify.outputs.run_game == 'true'
         run: |
+          node scripts/check_deploy_workflow.mjs
           bash -n scripts/check_web_release_acceptance.sh
       # Source JSON, generated tutorial, and player-visible terminology are
       # release-critical. The latest real CI already passed all 2189 checks.

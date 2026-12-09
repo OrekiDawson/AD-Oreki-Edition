@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const deploy = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
 assert.match(deploy, /approved_sha:/);
-assert.match(deploy, /workflow_run:\s+workflows: \[Web 持续集成\]\s+branches: \[main\]/);
+assert.match(deploy, /workflow_run:\s+workflows: \[Web 持续集成, Web 静态制品验证\]\s+branches: \[main\]/);
 assert.match(deploy, /github\.event\.workflow_run\.event == 'push'/);
 assert.match(deploy, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \|\| inputs\.approved_sha \}\}/);
 assert.match(deploy, /git rev-parse HEAD/);
@@ -18,16 +18,16 @@ assert.match(deploy, /actions\/workflows\/ci\.yml\/runs\?head_sha=/);
 assert.match(deploy, /event=push/);
 assert.match(deploy, /jq -er -f scripts\/web_ci_release_scope\.jq/);
 assert.match(deploy, /if \[\[ "\$scope" == non-web \]\]; then[\s\S]*?exit 0[\s\S]*?fi/);
-assert.match(deploy, /^      ready: \$\{\{ steps\.acceptance\.outputs\.ready \}\}$/m);
+assert.match(deploy, /^      ready: \$\{\{ steps\.artifact\.outputs\.ready \}\}$/m);
 assert.match(deploy, /^  dispatch:\n    name: [^\n]+\n    needs: gate\n    if: needs\.gate\.outputs\.ready == 'true'$/m);
 assert.match(deploy, /environment: web-production/);
 assert.match(deploy, /^        id: acceptance\n        if: steps\.ci\.outputs\.sha != ''\n        run: bash scripts\/check_web_release_acceptance\.sh$/m);
 assert.match(deploy, /actions\/create-github-app-token@/);
-assert.match(deploy, /approved-web-deployment/);
-assert.match(deploy, /\.display_title == \$title/);
-assert.match(deploy, /\.request_id == \$request/);
-assert.match(deploy, /\.cd_status == "PASS"/);
-assert.match(deploy, /web_ci_run_id/);
+assert.match(deploy, /approved-static-deployment/);
+assert.match(deploy, /artifact_digest:\$digest/);
+assert.match(deploy, /build_run_id:\$build/);
+assert.match(deploy, /ci_run_id:\$ci/);
+assert.match(deploy, /repositories: AD-Oreki-Edition-Web/);
 assert.doesNotMatch(deploy, /per_page=1\b|PAGES_DEPLOY_TOKEN/);
 assert.doesNotMatch(deploy, /git -C pages-site push|rsync -a --delete .*pages-site/);
 
@@ -129,7 +129,7 @@ try {
   // 共享核心或其构建验证工作流变更后，旧游戏验收不能覆盖新 WASM。
   writeReceipt(tested);
   for (const changedPath of ["crates/oreki-core/src/lib.rs", "scripts/prepare_tauri_assets.py", "scripts/check_mod_version.py",
-    ".github/workflows/oreki-core-ci.yml"]) {
+    "scripts/build_web_release.py", ".github/workflows/oreki-core-ci.yml", ".github/workflows/web-static-candidate.yml"]) {
     const file = join(workspace, changedPath);
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(file, "changed\n");

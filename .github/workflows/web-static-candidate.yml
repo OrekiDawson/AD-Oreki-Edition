@@ -5,6 +5,7 @@ on:
     branches: [main, codex/monorepo-main-migration]
     paths: &web_paths
       - '.github/workflows/web-static-candidate.yml'
+      - '.github/web-release.json'
       - 'src/**'
       - 'crates/oreki-core/**'
       - 'src-tauri/Cargo.*'
@@ -21,6 +22,7 @@ on:
       - 'scripts/check_pages_staging.py'
       - 'scripts/prepare_tauri_assets.py'
       - 'scripts/check_mod_version.py'
+      - 'scripts/test-hosting-clock-wasm-parity.mjs'
   pull_request:
     branches: [main]
     paths: *web_paths
@@ -53,4 +55,4 @@ jobs:
           name: oreki-web-static-${{ github.sha }}
           path: ${{ runner.temp }}/oreki-site.tar.gz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30

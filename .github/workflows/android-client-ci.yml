@@ -189,6 +189,7 @@ jobs:
         env:
           RUN_BACKEND: wasm
           RUN_PLATFORM: android
+          OREKI_LONG_RUN_ISSUE: ${{ vars.OREKI_LONG_RUN_ISSUE || '47' }}
         with:
           script: |
             const { pathToFileURL } = require('node:url');
