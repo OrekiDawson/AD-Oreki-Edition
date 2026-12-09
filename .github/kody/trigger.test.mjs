@@ -44,21 +44,16 @@ import {
 } from "./skip-reconcile.mjs";
 
 const repository = "OrekiDawson/AD-Oreki-Edition-Android";
-const workflow = readFileSync(
-  new URL("../workflows/kody-trigger.yml", import.meta.url),
-  "utf8",
-);
-
-test("Kody 工作流只使用合法并发键，并按事件身份隔离", () => {
+test("主工程仅核验现有 Kody 审查并从可信主线运行", () => {
+  const workflow = readFileSync(
+    new URL("../workflows/kody-review-gate.yml", import.meta.url),
+    "utf8",
+  );
   assert.doesNotMatch(workflow, /^\s+queue:\s*/m);
-  assert.match(workflow,
-    /group: kody-skip-reconcile-\$\{\{ github\.repository \}\}-\$\{\{ github\.event\.check_run\.id \}\}/);
-  assert.match(workflow,
-    /group: kody-trigger-budget-\$\{\{ github\.repository \}\}-\$\{\{ github\.event\.pull_request\.number \|\| inputs\.pr_number \}\}/);
-  const reconcileJob = workflow.split("reconcile_skipped:")[1].split("steps:")[0];
-  assert.match(reconcileJob, /contents: read/);
-  assert.match(reconcileJob, /issues: read/);
-  assert.match(reconcileJob, /pull-requests: read/);
+  assert.match(workflow, /ref: refs\/heads\/main/);
+  assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /bash scripts\/check_kody_review\.sh "\$sha" "\$number"/);
+  assert.doesNotMatch(workflow, /start-review|KODY_TRIGGER_PAT/);
 });
 
 test("评论证据超过分页上限时失败关闭", async () => {
