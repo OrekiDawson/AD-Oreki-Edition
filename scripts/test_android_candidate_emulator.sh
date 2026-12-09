@@ -17,6 +17,7 @@ serial='emulator-5554'
 mkdir -- "$evidence"
 apk_hash="$(sha256sum "$apk" | cut -d ' ' -f 1)"
 apk_bytes="$(stat -c %s "$apk")"
+wasm_hash="$(jq -er '.wasm_sha256 | strings | select(test("^[a-f0-9]{64}$"))' "$candidate/manifest.json")"
 jq -e --arg sha "$sha" --arg app "$app" --arg hash "$apk_hash" --argjson bytes "$apk_bytes" '
   .source_sha == $sha and .application_id == $app and .apk == "oreki-android-debug.apk"
   and .sha256 == $hash and .bytes == $bytes and .min_sdk == 32 and .abis == ["arm64-v8a","x86_64"]
@@ -107,8 +108,8 @@ if [[ "$mode" == full ]]; then
   adb shell wm dismiss-keyguard
   receipt="$evidence/android-fresh-install.json"
   jq -n --arg sourceSha "$sha" --arg apkSha256 "$apk_hash" --arg serial "$serial" \
-    --arg applicationId "$app" --arg activity "$activity" \
-    '{$sourceSha, $apkSha256, $serial, $applicationId, $activity, freshInstall:true}' > "$receipt"
+    --arg applicationId "$app" --arg activity "$activity" --arg wasmSha256 "$wasm_hash" \
+    '{$sourceSha, $apkSha256, $wasmSha256, $serial, $applicationId, $activity, freshInstall:true}' > "$receipt"
   state='RUNNER_ACTIVE'
   timeout --kill-after=30s 195m node scripts/run-r124-full-web.mjs \
     --android-receipt "$receipt" --hosting-backend wasm --out "$evidence/gameplay" \
@@ -118,6 +119,6 @@ if [[ "$mode" == full ]]; then
 fi
 start_activity cold-start
 state='WEBVIEW_LIFECYCLE'
-node scripts/check_android_webview_lifecycle.mjs "$activity" "$evidence/webview-lifecycle.json" "$apk_hash"
+node scripts/check_android_webview_lifecycle.mjs "$activity" "$evidence/webview-lifecycle.json" "$apk_hash" "$wasm_hash"
 adb shell dumpsys activity activities > "$evidence/resumed-activity.log"
 state='RESUMED'

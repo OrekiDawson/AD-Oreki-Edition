@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { verifyAndroidWebViewWasm } from "./verify_android_webview_wasm.mjs";
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { _android } from "@playwright/test";
 
-const [activity, output, apkSha256] = process.argv.slice(2);
+const [activity, output, apkSha256, wasmSha256] = process.argv.slice(2);
 const serial = "emulator-5554";
 const app = "net.oreki.antimatterdimensions.debug";
 const sha = process.env.GITHUB_SHA;
@@ -46,6 +47,7 @@ try {
   const pid = adb("pidof", app);
   assert.match(pid, /^\d+$/);
   const page = await gamePage(pid);
+  receipt.wasmSha256 = await verifyAndroidWebViewWasm(page, wasmSha256);
   const initial = await page.evaluate(() => ({
     savedAt: GameStorage.lastSaveTime,
     playMs: player.records.realTimePlayed,

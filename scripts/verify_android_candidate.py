@@ -11,6 +11,7 @@ import subprocess
 from zipfile import ZipFile
 
 from check_mod_version import ROOT, verify_mod_version
+from prepare_tauri_assets import DESTINATION, WASM_HEADER, WASM_NAME
 
 
 EXPECTED_APPLICATION = "net.oreki.antimatterdimensions.debug"
@@ -69,6 +70,11 @@ def main() -> None:
     command("git", "diff", "--quiet", "HEAD", "--")
     version = verify_mod_version(ROOT)
     metadata = apk_metadata(apk, args.apkanalyzer, args.apksigner, version)
+    # Tauri 嵌入的资源由实际 WebView 回读。此处保留同次构建准备的预期字节摘要。
+    wasm = (DESTINATION / "public" / WASM_NAME).read_bytes()
+    if not wasm.startswith(WASM_HEADER):
+        raise ValueError("Android 构建准备的 WASM 文件头无效")
+    metadata["wasm_sha256"] = hashlib.sha256(wasm).hexdigest()
     args.output.mkdir(exist_ok=False)
     packaged = args.output / "oreki-android-debug.apk"
     shutil.copyfile(apk, packaged)

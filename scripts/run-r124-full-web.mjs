@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { _android, chromium } from "@playwright/test";
+import { verifyAndroidWebViewWasm } from "./verify_android_webview_wasm.mjs";
 import {
   buildGateSummary,
   CHECKPOINT_INTERVAL_SECONDS,
@@ -588,6 +589,7 @@ async function main() {
     const receipt = JSON.parse(fs.readFileSync(ANDROID_RECEIPT, "utf8"));
     const applicationId = "net.oreki.antimatterdimensions.debug";
     if (receipt.sourceSha !== summary.source.sha || !/^[a-f0-9]{64}$/.test(receipt.apkSha256)
+        || !/^[a-f0-9]{64}$/.test(receipt.wasmSha256)
         || receipt.applicationId !== applicationId || receipt.serial !== "emulator-5554"
         || receipt.freshInstall !== true || !receipt.activity.startsWith(`${applicationId}/`)) {
       throw new Error("Android 新装回执不符合当前源码及候选契约");
@@ -675,6 +677,9 @@ async function main() {
     null,
     { timeout: 120_000 },
   );
+  if (androidDevice) {
+    summary.runConfiguration.wasmSha256 = await verifyAndroidWebViewWasm(page, summary.android.wasmSha256);
+  }
   if (context) {
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
@@ -798,7 +803,7 @@ async function cleanup() {
   try { await androidDevice?.close(); } catch { /* ignore */ }
   try { await context?.close(); } catch { /* ignore */ }
   try { await browser?.close(); } catch { /* ignore */ }
-  try { await new Promise(resolve => server?.close(resolve)); } catch { /* ignore */ }
+  if (server) await new Promise(resolve => server.close(resolve));
 }
 
 process.on("SIGINT", () => { stopping = true; });

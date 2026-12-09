@@ -22,6 +22,7 @@ on:
       - 'scripts/tests/test_android_candidate.py'
       - 'scripts/test_android_candidate_emulator.sh'
       - 'scripts/check_android_webview_lifecycle.mjs'
+      - 'scripts/verify_android_webview_wasm.mjs'
       - 'package-lock.json'
       - 'package.json'
   push:
@@ -232,12 +233,13 @@ jobs:
           manifest="$RUNNER_TEMP/oreki-android-debug/manifest.json"
           [[ -s "$summary" && -s "$manifest" ]] || exit 0
           artifact_sha="$(jq -er '.sha256' "$manifest")"
+          wasm_sha="$(jq -er '.wasm_sha256 | strings | select(test("^[a-f0-9]{64}$"))' "$manifest")"
           jq -r '"结果：\(.result) · \(.resultReason)\n源码：\(.source.sha)\n墙钟秒数：\(.timing.totalWallSeconds)"' \
             "$summary" >> "$GITHUB_STEP_SUMMARY"
-          if jq -e --arg sha "$GITHUB_SHA" --arg apk "$artifact_sha" '
+          if jq -e --arg sha "$GITHUB_SHA" --arg apk "$artifact_sha" --arg wasm "$wasm_sha" '
             .source.sha == $sha and .source.dirtyTracked == "" and .android.apkSha256 == $apk and
             .environment.platform == "android-webview" and .runConfiguration.hostingBackend == "wasm" and
-            .freshness.verified and .timing.endIso != null and
+            .runConfiguration.wasmSha256 == $wasm and .freshness.verified and .timing.endIso != null and
             (.result | IN("GAMEEND-PASS", "PACING-FAIL", "TIMEOUT-FAIL", "GAMEEND-FAIL", "POST-ENDGAME-FAIL"))
           ' "$summary" >/dev/null; then
             echo 'valid=true' >> "$GITHUB_OUTPUT"
