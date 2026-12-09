@@ -117,21 +117,7 @@ if [[ "$mode" == full ]]; then
   exit 0
 fi
 start_activity cold-start
-pid_before="$(adb shell pidof "$app" | tr -d '\r')"
-[[ "$pid_before" =~ ^[0-9]+$ ]]
-state='BACKGROUND'
-adb shell input keyevent KEYCODE_HOME
-home_deadline=$((SECONDS + 15))
-while true; do
-  if foreground; then rc=0; else rc=$?; fi
-  [[ "$rc" -ne 2 ]]
-  if [[ "$rc" == 1 ]]; then break; fi
-  (( SECONDS < home_deadline ))
-  sleep 1
-done
-
-state='RETURN'
-start_activity return
-[[ "$(adb shell pidof "$app" | tr -d '\r')" == "$pid_before" ]]
+state='WEBVIEW_LIFECYCLE'
+node scripts/check_android_webview_lifecycle.mjs "$activity" "$evidence/webview-lifecycle.json" "$apk_hash"
 adb shell dumpsys activity activities > "$evidence/resumed-activity.log"
 state='RESUMED'

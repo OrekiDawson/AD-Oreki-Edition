@@ -20,6 +20,9 @@ on:
       - 'scripts/verify_android_candidate.py'
       - 'scripts/tests/test_android_candidate.py'
       - 'scripts/test_android_candidate_emulator.sh'
+      - 'scripts/check_android_webview_lifecycle.mjs'
+      - 'package-lock.json'
+      - 'package.json'
   push:
     branches: [main]
     paths: *android_paths
@@ -168,21 +171,20 @@ jobs:
           sudo setfacl -m "u:$(id -u):rw" /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           sdkmanager "emulator" "platform-tools" "system-images;android-37.0;google_apis;x86_64"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: 安装锁定的 WebView 验收依赖
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: 安装并验证精确的候选 APK
         if: inputs.mode != 'full'
         shell: bash
         run: |
           bash scripts/test_android_candidate_emulator.sh \
             "$RUNNER_TEMP/oreki-android-debug" "$RUNNER_TEMP/oreki-android-device-evidence"
-      - uses: actions/setup-node@v7
+      - name: 安装长跑检查点上传依赖
         if: inputs.mode == 'full'
-        with:
-          node-version: '26'
-      - name: 安装锁定的长跑依赖
-        if: inputs.mode == 'full'
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm install --prefix "$RUNNER_TEMP/web-observer" --ignore-scripts --no-audit --no-fund @actions/artifact@6.3.1
+        run: npm install --prefix "$RUNNER_TEMP/web-observer" --ignore-scripts --no-audit --no-fund @actions/artifact@6.3.1
       - name: 在同次构建 APK 的 WebView 运行真实新档
         if: inputs.mode == 'full'
         uses: actions/github-script@v8
