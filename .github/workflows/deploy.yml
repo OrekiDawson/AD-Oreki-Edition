@@ -149,7 +149,7 @@ jobs:
     if: needs.gate.outputs.ready == 'true'
     runs-on: ubuntu-latest
     environment: web-production
-    timeout-minutes: 10
+    timeout-minutes: 48
     permissions:
       contents: read
     steps:
@@ -163,9 +163,11 @@ jobs:
           owner: OrekiDawson
           repositories: AD-Oreki-Edition-Web
           permission-contents: write
+          permission-actions: read
       - name: 提交精确制品的部署请求
         env:
           GH_TOKEN: ${{ steps.pages_token.outputs.token }}
+          PAGES_REPO: OrekiDawson/AD-Oreki-Edition-Web
           SOURCE_TOKEN: ${{ github.token }}
           SHA: ${{ needs.gate.outputs.sha }}
           CI_RUN: ${{ needs.gate.outputs.ci_run_id }}
@@ -186,4 +188,33 @@ jobs:
             gh api --method POST repos/OrekiDawson/AD-Oreki-Edition-Web/dispatches --input -
           printf '### 已发送静态部署请求 %s\n\n- 主工程 %s\n- 制品 %s (%s)\n' \
             "$request" "$SHA" "$ARTIFACT_ID" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
-          echo '[查看 Web 发布仓的部署结果](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/actions/workflows/deploy-static-release.yml)' >> "$GITHUB_STEP_SUMMARY"
+          pages_run=''
+          for attempt in $(seq 1 30); do
+            if ! response="$(gh api "repos/$PAGES_REPO/actions/workflows/deploy-static-release.yml/runs?branch=main&event=repository_dispatch&per_page=50")"; then
+              sleep 5
+              continue
+            fi
+            matches="$(jq -c --arg title "静态交付 $request" \
+              '[.workflow_runs[] | select(.display_title == $title)]' <<< "$response")"
+            case "$(jq -r length <<< "$matches")" in
+              0) sleep 5 ;;
+              1) pages_run="$(jq -r '.[0].id' <<< "$matches")"; break ;;
+              *) echo '::error::同一交付请求匹配多个部署运行'; exit 1 ;;
+            esac
+          done
+          [[ "$pages_run" =~ ^[1-9][0-9]*$ ]] || { echo '::error::未找到本次部署运行'; exit 1; }
+          echo "- [发布回执](https://github.com/$PAGES_REPO/actions/runs/$pages_run)" >> "$GITHUB_STEP_SUMMARY"
+          timeout 42m gh run watch "$pages_run" --repo "$PAGES_REPO" --interval 30 --exit-status
+          pages_attempt="$(gh api "repos/$PAGES_REPO/actions/runs/$pages_run" --jq .run_attempt)"
+          [[ "$pages_attempt" =~ ^[1-9][0-9]*$ ]]
+          gh run download "$pages_run" --repo "$PAGES_REPO" --name "pages-delivery-receipt-$pages_attempt" \
+            --dir "$RUNNER_TEMP/pages-delivery-receipt"
+          jq -e --arg request "$request" --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
+            --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
+            --arg run "$pages_run" --arg attempt "$pages_attempt" '
+              .request_id == $request and .source_sha == $sha and .ci_run_id == $ci and
+              .build_run_id == $build and .artifact_id == $artifact and .artifact_digest == $digest and
+              .version == $version and .pages_run_id == $run and .pages_run_attempt == $attempt and
+              (.wasm_sha256 | test("^[a-f0-9]{64}$")) and .site == "https://oreki.net/" and .cd_status == "PASS"
+            ' "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json" >/dev/null
+          echo '- CD PASS · 已核对本次线上交付回执' >> "$GITHUB_STEP_SUMMARY"
