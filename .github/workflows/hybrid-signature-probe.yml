@@ -1,0 +1,57 @@
+name: Android 混合签名工具链验证
+
+'on':
+  pull_request:
+    branches: [main]
+    paths: &signing_paths
+      - 'scripts/sign_apk_hybrid.py'
+      - '.github/workflows/hybrid-signature-probe.yml'
+      - 'scripts/android_apk_signature_blocks.py'
+      - 'scripts/tests/test_sign_apk_hybrid.py'
+      - 'scripts/ci/probe_hybrid_signature.sh'
+      - 'scripts/apksig/**'
+  push:
+    branches: [codex/android-hybrid-signing]
+    paths: *signing_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hybrid-signature-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    if: github.repository_id == '1457557422'
+    name: 实测 V3.0 + V3.2 + V4
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 配置 JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: 配置 Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - name: 安装 API 37 与 Build Tools 37.0.0
+        run: sdkmanager --install 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: 临时密钥真实签名及双文件验签
+        shell: bash
+        run: |
+          python3 -m unittest scripts.tests.test_sign_apk_hybrid
+          bash scripts/ci/probe_hybrid_signature.sh hybrid-evidence
+      - name: 上传工具链实测证据（不含密钥和 APK）
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: hybrid-signature-probe
+          path: hybrid-evidence/
+          retention-days: 14
