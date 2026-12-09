@@ -19,7 +19,7 @@
 ## 审查配置
 
 - 主工程（仓库 ID 1457557422，Kodus 元数据显示旧称 Workspace）：`automatedReviewActive=false` 与 `summary.generatePRSummary=false` 均为仓库级；`summary.behaviourForNewCommits=none`。自动审查和 PR Summary 均关闭。
-- Web、Android、Wiki：回读 `automatedReviewActive=true`，生效值来自默认；Wiki 保留仓库级 `reviewCadence.type=automatic` 和 `baseBranches=["main"]`。
+- 全局 `reviewCadence.type=auto_pause`，主工程、Web 及 Android 继承该节奏设置。Web、Android、Wiki 回读 `automatedReviewActive=true`（默认值），Wiki 有仓库级 `reviewCadence.type=automatic` 和 `baseBranches=["main"]`。主工程仓库级自动审查关闭优先于继承的节奏设置。
 - Wiki 回读 `runOnDraft=false`（全局继承）。Wiki #183/#184 的官方回执为 `User Not Licensed`，必需的 `Kody Review Gate` 失败；构建成功和规则 Active 均无法提供这两项依赖更新的审查通过证据。
 - 四仓均回读 `model.level=default`、`model.value=""`，显示 Review model 为默认 BYOK main model。CLI 回读不能证明平台内部的 Balanced 档位执行结果；规则明确要求 Balanced、不使用 Heavy，也没有调用 review 命令。
 - 四仓 `businessLogic.requireTask=false` 为仓库级。Wiki 审查额度仍独立；Android/Web 共享每日额度与总预算没有更改。
