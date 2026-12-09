@@ -1,0 +1,17 @@
+/* 仅供 Android CI 遇到 Maven Central 限流后的单次重试。 */
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "OrekiKotlinCentralMirror"
+                    url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                }
+            }
+            filter {
+                includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]21")
+            }
+        }
+        gradlePluginPortal()
+    }
+}
