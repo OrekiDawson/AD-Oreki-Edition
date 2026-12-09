@@ -4,7 +4,7 @@
 
 ## 3. Android 架构与工程协作
 
-- **P0 正式 APK V3.0 + V3.2 混合签名及 V4**：minSdk 保持 32，目标为同一 APK 内 V3.0（原 K0 经典密钥，API 32–36）和 V3.2（API 37+，独立新经典 C_K1 与新 ML-DSA PQC_K1 双签名者），外加与该 APK 字节精确绑定的 V4 `.apk.idsig`；禁用 V1/V2/V3.1。K0 保留为经典 fallback 和可信签名谱系根，两把新密钥必须独立生成并共享经 K0 授权的完整前序谱系；不得复用 K0 为混合经典密钥。保留包名、存档、历史 APK，单指纹门禁演进为严格固定的 K0/C_K1/PQC_K1 身份、合法谱系、SDK 范围、抗剥离属性与官方密码学验签；不能任意接受多个证书。优先 Google 官方 AGP/apksig/apksigner；若 AGP 无完整混合 DSL，只允许验证后的官方工具对 AGP 未签名产物一次正式签名并生成 V4 sidecar，禁止重签已签 APK 或手工拼接签名块。先用临时密钥实测 V3.2+V4 组合是否由实际工具及平台支持，验证 API 32/36/37 安装、同包覆盖升级、正常与增量安装、篡改拒绝和经授权的安全回退，再在受保护签名环境迁移生产密钥；不能宣称现有工具已支持该组合。V4 若需官方扩展格式则按真实工具输出核实，不自行编造。GitHub Releases、OneDrive、Google Drive、本地 SSH/SFTP 各发布渠道必须交付同一 APK 及配套同一 idsig，各自 SHA-256、原子关联与校验；普通 APK 安装不依赖 idsig。历史资产不改写。Kody、CI、预算与存档门禁不变；原 V3.0-only 路径仅为过渡，不能作为 P0 完成或最终签名策略。
+- **P0 正式 APK V3.0 + V3.2 混合签名及 V4**：minSdk 保持 32，目标为同一 APK 内 V3.0（原 K0 经典密钥，API 32–36）和 V3.2（API 37+，独立新经典 C_K1 与新 ML-DSA PQC_K1 双签名者），外加与该 APK 字节精确绑定的 V4 `.apk.idsig`；禁用 V1/V2/V3.1。K0 保留为经典 fallback 和可信签名谱系根，两把新密钥必须独立生成并共享经 K0 授权的完整前序谱系；不得复用 K0 为混合经典密钥。保留包名、存档、历史 APK，单指纹门禁演进为严格固定的 K0/C_K1/PQC_K1 身份、合法谱系、SDK 范围、抗剥离属性与官方密码学验签；不能任意接受多个证书。优先 Google 官方 AGP/apksig/apksigner；若 AGP 无完整混合 DSL，只允许验证后的官方工具对 AGP 未签名产物一次正式签名并生成 V4 sidecar，禁止重签已签 APK 或手工拼接签名块。先用临时密钥实测 V3.2+V4 组合是否由实际工具及平台支持，验证 API 32/36/37 安装、同包覆盖升级、正常与增量安装、篡改拒绝和经授权的安全回退，再在受保护签名环境迁移生产密钥；不能宣称现有工具已支持该组合。V4 若需官方扩展格式则按真实工具输出核实，不自行编造。GitHub Releases、OneDrive、Google Drive、小米云盘、本地 SSH/SFTP 五个渠道必须交付同一 APK 及配套同一 idsig，各自 SHA-256、原子关联与校验；Windows 云盘使用官方客户端，不以 rclone 为依赖；普通 APK 安装不依赖 idsig。历史资产不改写。Kody、CI、预算与存档门禁不变；原 V3.0-only 路径仅为过渡，不能作为 P0 完成或最终签名策略。
 
 ### 3.1 统一核心与原生适配
 
@@ -16,7 +16,7 @@
 
 - **Android 版本兼容**：`versionName` 使用统一 MOD SemVer；原版版本单独记录，不冒充 MOD 版本。`versionCode` 为 Android 独立单调递增整数，先核对已发布 APK、渠道及设备实际最高值，保证同包名、同签名谱系下预发行/稳定候选覆盖升级不因 SemVer 新起点、预发行计数或跨分支碰撞降级；同一正式发行不得重复占用旧代码值或用绕过降级保护的方式安装。迁移前验证 versionName/versionCode、包名、ABI、签名、数据和失败恢复，保留旧发布历史。
 - Tauri 生成的 Android 工程采用适用官方 Android 工具链；候选 APK 安装、启动、签名及存档真实验证，保护原有正式版本直到新架构合格。不以构建成功代替业务验收。
-- 每替换旧链，核实实际消费者与回滚点；保留原有签名、发布渠道、安全以及适用 CI/Kody 门禁。无授权不删除或归档旧仓库。四渠道同一 APK 与 SHA-256，必要 idsig 同步，历史版本不可覆盖。
+- 每替换旧链，核实实际消费者与回滚点；保留原有签名、发布渠道、安全以及适用 CI/Kody 门禁。无授权不删除或归档旧仓库。五渠道同一 APK 与 SHA-256，必要 idsig 同步，历史版本不可覆盖。
 
 ### 3.3 64 位 ABI 与测试设备
 
@@ -31,5 +31,5 @@
 
 - 用户明确以自有域名 `oreki.net` 作为 Android 反向域名：正式 `applicationId = "net.oreki.antimatterdimensions"`、Debug `net.oreki.antimatterdimensions.debug`。**P0**，由 现行迁移任务实施，Workspace #20 统筹 Owner/PR/证据。旧版 `com.oreki.antimatterdimensions` 为迁移兼容标识；原版 `kajfosz.antimatterdimensions` 与必要的 `namespace`/ABI 不得机械替换。
 - **跨仓影响最小闭环**：Android 负责 AGP Variant、Manifest/Provider/stable IDs/shortcut/签名/安装/存档的真实改动；Web/Wiki/Pages 只对确实引用 Android APK 包名、App Links、下载/安装说明、发布元数据或共享自动化的地方做定点修复，不擅自更改 Web 游戏存档身份或独立部署。默认无须新增各仓业务改造。
-- **迁移可用性**：包名改变不能覆盖安装旧 Android 版本，旧版私有数据不会自动转移；必须验证旧版存档导出→新版导入与双应用共存，禁止代用户卸载旧版/清理数据。四渠道同一 APK/SHA-256、原版合法结算、Android/Web 存档互通及 CI/Kody/签名门禁保持，真实玩家 P0/P1、安全、预算优先。合并规则后立即安全同步各本机工作树，记录 Merge Commit 和 `LOCAL_SYNC_VERIFIED` 或 `LOCAL_SYNC_BLOCKED`，不以合并替代本机验证。继承现有持续 Goal，不重启。
+- **迁移可用性**：包名改变不能覆盖安装旧 Android 版本，旧版私有数据不会自动转移；必须验证旧版存档导出→新版导入与双应用共存，禁止代用户卸载旧版/清理数据。五渠道同一 APK/SHA-256、原版合法结算、Android/Web 存档互通及 CI/Kody/签名门禁保持，真实玩家 P0/P1、安全、预算优先。合并规则后立即安全同步各本机工作树，记录 Merge Commit 和 `LOCAL_SYNC_VERIFIED` 或 `LOCAL_SYNC_BLOCKED`，不以合并替代本机验证。继承现有持续 Goal，不重启。
 
