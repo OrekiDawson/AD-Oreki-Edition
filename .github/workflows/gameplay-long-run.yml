@@ -37,8 +37,8 @@ concurrency:
 jobs:
   gameplay:
     if: >-
-      github.repository == 'OrekiDawson/AD-Oreki-Edition-Web' &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/oreki-monorepo-migration' ||
+      github.repository_id == '1457557422' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/monorepo-main-migration' ||
        github.ref == 'refs/heads/codex/reality-pacing-candidate' ||
        startsWith(github.ref, 'refs/heads/codex/gameplay-long-run/'))
     runs-on: ubuntu-latest

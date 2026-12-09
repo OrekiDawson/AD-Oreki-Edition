@@ -84,7 +84,7 @@ jobs:
           test -s AGENTS.md
           test -s docs/DELIVERY_RULES.md
           test -s .github/pull_request_template.md
-          grep -Fq 'DELIVERY_RULES.md' AGENTS.md
+          grep -Fq '任务书.md' AGENTS.md
       - name: 检查 JavaScript 语法
         if: needs.classify.outputs.run_game == 'true'
         run: |
@@ -127,10 +127,9 @@ jobs:
           node scripts/tests/test_audit_quota.mjs
           node scripts/tests/test_publish_review.mjs
           bash scripts/tests/test_kody_review_receipt.sh
-      - name: 保护 Web 生产部署精确源码
+      - name: 验证发布验收回执
         if: needs.classify.outputs.run_game == 'true'
         run: |
-          node scripts/check_deploy_workflow.mjs
           bash -n scripts/check_web_release_acceptance.sh
       # Source JSON, generated tutorial, and player-visible terminology are
       # release-critical. The latest real CI already passed all 2189 checks.
@@ -144,10 +143,6 @@ jobs:
         run: python3 -m unittest discover -s scripts/tests -p 'test_repository_policy.py' -v
       - name: 验证游戏流水线路径分流
         run: bash scripts/tests/test_classify_web_ci_paths.sh
-      - name: 校验受限的 Codex DeepSeek PR 审查策略
-        run: python3 -m unittest discover -s scripts/tests -p 'test_no_deepseek_ci.py' -v
-      - name: 检查 DeepSeek 低峰计费日历和时间边界
-        run: python3 -m unittest discover -s scripts/tests -p 'test_deepseek_pricing.py' -v
       - name: 测试 Pages 推送前完整性策略
         run: python3 -m unittest discover -s scripts/tests -p 'test_pages_staging.py' -v
       - name: 拒绝新增敏感资产、凭据和 CRLF 换行

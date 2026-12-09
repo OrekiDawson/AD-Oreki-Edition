@@ -57,14 +57,15 @@ jobs:
       - id: identity
         env:
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY_ID: ${{ github.repository_id }}
           RUN_MODE: ${{ inputs.mode || 'launch' }}
           EXPECTED_SHA: ${{ inputs.source_sha }}
         shell: bash
         run: |
           set -euo pipefail
           if [[ "$RUN_MODE" == full ]]; then
-            [[ "$GITHUB_REPOSITORY" == 'OrekiDawson/AD-Oreki-Edition-Web' &&
-               "$GITHUB_REF" =~ ^refs/heads/(main|codex/oreki-monorepo-migration|codex/native-lifecycle-resume)$ &&
+            [[ "$REPOSITORY_ID" == '1457557422' &&
+               "$GITHUB_REF" =~ ^refs/heads/(main|codex/monorepo-main-migration)$ &&
                "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
             prior="$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
               -f name="android-long-run-verdict-$GITHUB_SHA" -F per_page=100 \

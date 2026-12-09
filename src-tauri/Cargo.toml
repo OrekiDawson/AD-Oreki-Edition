@@ -3,7 +3,7 @@ name = "oreki-client"
 version = "0.1.0"
 description = "AD Oreki Edition 多平台客户端"
 license = "MIT"
-repository = "https://github.com/OrekiDawson/AD-Oreki-Edition-Web"
+repository = "https://github.com/OrekiDawson/AD-Oreki-Edition"
 edition = "2024"
 rust-version = "1.92"
 
