@@ -1,10 +1,10 @@
 # Web 开发、移动浏览器验收及 Pages 发布长期增量规则
 
-> 生效日期：2026-11-12。本文件由 [AGENTS.md](../AGENTS.md) 引用，与现行 Web Playwright、DeepSeek 峰谷和真实存档规定一同生效。已归档旧规则只供追溯。
+> 本文件细化[主工程长期规则](../AGENTS.md)和[常驻任务书](../任务书.md)的 Web 验收与发布要求。历史仓库与部署记录继续作为证据。
 
 ## 1. 项目目标与工作流程
 
-- Android/Web 同步推进，玩家可见 MOD 行为等价；新档真实墙钟不超过 180 分钟通关（含通关后维持确认），减少无意义等待和重复切页，保留有趣手动操作。严禁伪造资源、存档、阶段、挑战完成和成就。
+- Web 与 Android 共享同一游戏业务和界面，分平台核对玩家可见行为。真实新档须在 180 分钟内合法通关，通关后继续确认存档和运行稳定性。减少无意义等待和重复切页，保留手动玩法。禁止伪造资源、存档、阶段、挑战完成和成就。
 - 长期五阶段玩家体验目标：
 
   | 真实墙钟 | 玩家体验目标（同时作为 `PACING` 阶段—机制映射） |
@@ -17,9 +17,9 @@
 
   上表同时是 `PACING` 的唯一阶段—机制内容判据，`AGENTS.md` 与 `docs/SHARED_GAMEPLAY_STANDARD.md` 引用同一映射。阶段边界允许 ±5 分钟审查容差；边界 ±5 分钟内不得仅凭秒数判失败，超出后仍须结合目标机制是否被压缩判断。首个 Reality 早于 70 分钟进入即触发 `PACING FAIL` 阻断审查。五阶段必须由真实玩法自然形成，不得按墙钟锁阶段，不得用固定等待、降低调度频率、故意降低性能或伪造进度凑时长。
 - **五项独立验收**：`GAMEPLAY LEGALITY`、`PACING`、`ENDGAME`、`POST-ENDGAME STABILITY`、`SAVE COMPATIBILITY` 分别记录 `PASS / FAIL / BLOCKED / NOT RUN`。ENDGAME PASS 不代表 PACING PASS；五项均须为 `PASS` 才允许晋升稳定版，任一为 `FAIL / BLOCKED / NOT RUN` 即阻断晋升（后两者须列出缺失证据与补测计划）。真实新档确认 PACING FAIL 时先保存证据并停止无效长跑，修复直接根因，定向验证后才重新完整验收。
-- 新轮开发 Prompt 原样以 `/goal 基于原版https://github.com/IvarK/AntimatterDimensionsSourceCode和/home/oreki/Antimatter+Dimensions_3.21.0_APKPure.xapk制作反物质维度MOD。` 开头。轮内追加/修改不再用 /goal，不重置计时或历史编号；编号由 ChatGPT 按台账决定。Agent 读取当前有效 AGENTS、FACTS、tasks、最新状态及相关源码，Prompt 每轮重申适用规则。
+- 延续常驻 Goal 和实际计时。按[唯一任务书](../任务书.md)、AGENTS.md、FACTS 及相关证据执行。历史编号、旧任务和早期验收记录原址保留。
 - P0 优先处理崩溃、不可达/错误可达阶段、存档损坏与核心功能失效；P1 处理通关瓶颈、自动化、实时 GUI 与跨端偏差；P2 才是非阻断迁移、体验/代码质量。避免只为凑工作量审计、重构或修改业务代码。
-- Web 保持 ACTIVE 且独立开发、独立 CI 和发布；Android APK/AVD 阻断不应阻碍 Web 自身已合格版本上线。Web 上游固定 **2026-07-17 冻结基线** `IvarK/AntimatterDimensionsSourceCode` @ `5409e320`（见第 5 节）；允许只读监测上游安全/重大缺陷，禁止未经用户授权自动升级、自动合并、修改冻结基线或部署；不能因 Android 版本不同就伪称原版行为一致。
+- Web 与客户端开发集中在主工程，浏览器可独立运行，各产品按实际依赖触发 CI 与交付。Web 冻结上游为 `IvarK/AntimatterDimensionsSourceCode` @ `5409e320`，变更冻结基线遵循第 5 节授权与验收要求。
 
 ## 2. 玩法、界面与定位
 
@@ -36,12 +36,12 @@
 
 ## 4. GitHub、CI/CD 和交付
 
-- GitHub 源码仓 `OrekiDawson/AD-Oreki-Edition-Web` 与 Pages 仓 `OrekiDawson/OrekiDawson.github.io` 职责独立；`web/_deploy/site/` 不能变成第二份功能源码。**DeepSeek Lead 统一管理 Web/Pages CI/CD 与 oreki.net 的正式部署协调**，在有效授权与审批内操作；每轮根据实际改动核对 Actions 与部署证据。
-- Web main 上的 Node/Playwright CI 与生产部署分离：正式部署必须具备实际移动端验收、教程源/生成物一致、受信任主干 SHA、受控发布 Token 和线上加载核验。CI 绿灯不能自动代表生产已上线，Deploy 失败不等于 Web 版本已发布。
-- 成果无论成功或失败均以中文 Commit/Push 保存；普通已验证改动可推 main，高风险、CI/CD、生产部署或未过门禁的改动走分支/PR，CI 合格再合并。禁止强推/丢改动，Push ≠ 生产发布。
-- 两小时至少交付一个**合格**稳定版为节奏目标，服从真实验收门禁和现行 DeepSeek 峰谷安全规则；未合格时如实标记超期及阻碍，不能伪报 PASS。Web 验收合格即可部署 oreki.net，无需等待 Android 四渠道。
-- 可并行开发独立文件，真实浏览器会话及正式部署采用可追溯的独占控制。维护相关 FACTS/tasks/README/教程与 Android 差异记录，不无差别重写历史文档。授权轮次真正完成后停止，不擅自开启下一轮；高峰或阻碍导致未完成时保留 `blocked/paused`，不得虚报 `complete`。
-- **Lead 与峰谷优先级（当前授权优先）**：在已授权且未暂停的工作时间内，Lead 不应因局部 `BLOCKED`、CI/PR 冲突或子 Agent 失败而无故停工，可协调或执行不冲突的任务。原有“经核实的 DeepSeek 高峰时全员停止开发、构建、测试、Git/CI/CD 与发布，不通过换模型规避”的停工约束仍有效，除非用户明确修改；**具体峰谷时间、时区与提前收尾窗口须在每轮开始前按最新官方费率与用户现行授权核对**，记录在 `tasks/`，不得把 2026-11-14 的固定时段当成永久官方定价。尚未确认当前窗口时不得自行判定为低谷或启动新的付费调用；峰前保存代码/证据，未完成任务保持 `paused/blocked`，不假报完成，恢复时沿用同一 Goal。此规则与 [AGENTS.md](../AGENTS.md) 的动态授权和预算门禁一致，优先于持续推进及交付节奏。
+- `AD-Oreki-Edition` 维护唯一源码、版本、游戏验收和构建工作流。过渡期现网由原 Pages 仓承载。完成发布预演、域名与回滚验收后，`AD-Oreki-Edition-Web` 接管 oreki.net，仅维护静态制品和部署配置。Wiki 保持独立部署。
+- 正式部署须具备主工程精确主线 SHA 的 Node 与 Playwright CI、教程同步、实际独立审查和五项游戏验收。受保护工作流交接不可变制品，绑定 SemVer、源码 SHA、构建 Run ID、制品摘要与 WASM 摘要。上线后核对 HTTPS、版本、静态资源、WASM 与移动浏览器启动。
+- 变更用简体中文提交并推独立分支，经 PR 与实际门禁合并。源码历史迁移用合并提交保留祖先关系，禁止强推。
+- 小批量交付合格 Web 制品，按实际 CI、审查、游戏验收及发布授权推进。客户端与 Web 保留各自的安装、存档和发行验收。
+- 独立文件可并行开发。兼容协议、发布环境与域名切换按实际 Owner 串行处理。运行证据及阻断写入唯一任务书或关联 Issue。
+- 已授权工作按实际权限、安全、资源与预算持续执行。待审查、CI 或单渠道阻断期间，优先推进无冲突的现有交付项。
 
 
 ## 5. 上游基线冻结与独立 MOD 版本体系（2026-11-13，用户决定）
@@ -69,14 +69,14 @@
 
 ### 5.3 独立 MOD 版本体系
 
-- 产品版本名 **Oreki Edition**，从 `1.0.0` 起：`1.0.1` = patch、`1.1.0` = 向后兼容增强、`2.0.0` = 重大/不兼容变更。
+- 产品版本名为 Oreki Edition，主工程根 `VERSION` 是唯一 SemVer 来源。Cargo、Tauri、Android 和 Web 制品核对该版本，Android versionCode、上游基线和存档版本独立管理。
 - Web 部署记录必须绑定：MOD 版本、Web 上游基线 commit `5409e320`、部署源码 commit、构建/部署时间、线上加载核验结果；不得用相同版本号掩盖不同上游基线。
 - 部署回滚路径必须保留；不得破坏浏览器存档兼容（旧存档可读）与已部署版本回退能力。
 - 历史部署记录与 Git 标签不改写；迁移 versionName/文件名/发布说明时需在实施轮次记录映射（MOD 版本 ↔ 上游基线）。
 
-### 5.4 反混淆 / Kotlin 与双端一致性目标
+### 5.4 平台行为与旧版兼容
 
-- Android 反混淆/Kotlin 重建目标固定为 3.21.0 基线；Web 以 `5409e320` 为行为参照，复用 `docs/SHARED_GAMEPLAY_STANDARD.md`、`WEB_ANDROID_DIFFERENCES.md` 与既有测试数据，不因上游发版重置。
+- 旧 Android 3.21.0 用于包名、存档、签名与升级兼容对照。新 Android 客户端复用 Web 界面与共享核心。使用 `docs/SHARED_GAMEPLAY_STANDARD.md` 和适用旧版证据核对可见行为。
 - Web 生产修改仍按 Playwright 真实移动端验收；Node 静态检查不能代替行为验收。
 
 ### 5.5 完整 Web 上游升级的边界（研究评估 / 用户授权 / 正式发布门禁）
@@ -129,18 +129,18 @@
 - 历史 PR #43 与其他已合并数据不强推、不重写；任何清理都必须先核对证据引用、长期备份可取回与回滚路径，然后通过独立可追溯变更实施。
 - Lead 在后续授权轮次自主管理规模和证据，保持快速迭代。本次仅提交长期规则，不修改现有 /goal/计时、Web 冻结上游、教程、构建或 Pages 生产部署。
 
-## 7. DeepSeek Lead 自主管理 Web/Pages CI/CD（2026-11-14，长期强制）
+## 7. Web 交付权限与验收
 
 > 细化 [AGENTS.md](../AGENTS.md) 的授权、执行效率与交付约束。本条为既有轮次的持续授权，不等于已经配置无人值守监控、自动部署或为 GitHub Actions 新增 AI 服务。
 
 ### 7.1 负责范围与修复闭环
 
-- 在非峰时和当前开发授权范围内，Lead 主动检查 Web Node、Playwright/Android Chrome 默认视口、教程生成一致性、受保护 Pages 发布依赖的 Web CI。每轮定位具体仓库、源码 SHA、Actions Run/Job、失败日志，分类为业务错误、构建依赖、网络平台、权限或部署验证问题。
+- 在当前授权范围内，检查 Node、Playwright 移动端、教程同步及受保护发布依赖。记录源码 SHA、Actions Run/Job、失败日志与具体阻断。
 - 采取“发现 → 复现与根因 → 最小修复 → 中文提交 → PR → Required Checks → 合规合并 → 新 SHA 复验”的闭环。不删测试、不屏蔽未知 console/pageerror、不改预期制造 PASS；偶发平台故障可做有上限的重试，确定性失败应修复源码/工作流。静态 Node 成功不能替代真实 Chromium/Playwright 或线上发布验收。
-- Lead 可维护和优化缓存、依赖、工作流与失败重试策略。普通 CI 仍不得自动调用 DeepSeek；唯一例外是内部 PR 专用、只读、非阻断、单次去重的 `codex-deepseek-review.yml`，固定使用 `deepseek-flash` 与可信 Action SHA。变更遵守独立分支、PR、工作树与发布环境互斥，不能覆盖其他 Agent 进展。
+- 按 HEAD、工作树与资源锁维护依赖、构建缓存和有限重试。普通 CI 不调用收费审查或模型，Kody 费用与审查配置按主工程长期规则执行。
 
 ### 7.2 发布权限与平台隔离
 
-- Web 保持与 Android AGP/AVD/四渠道完全独立的测试和发布决策。受保护 Pages 工作流只能部署已经批准的 Web `main` SHA、对应成功的 CI Run 与不可变 Artifact；部署后核对 `deployment.json`、线上资源、实际移动浏览器行为。**Pages 生产管理由 DeepSeek Lead 负责**，包括获授权的部署触发、线上验收、故障修复与必要回滚；不能取代既有批准、Required Checks 或受保护工作流，也不得直接手工覆盖生产。
+- 主工程受保护工作流以限定仓库权限的 GitHub App 发出交付请求。发布仓复查发送身份、经过验收的主工程提交、CI 与制品来源。部署后核对线上 `release.json`、WASM 摘要与实际移动浏览器行为。域名切换前保全旧部署及回滚入口。
 - 仅在已经存在的发布授权、Required Checks、关键审查、需要的人工/环境批准和线上安全门禁全部满足时才能自动合并/发布。不得关闭 Ruleset、强推、泄露 Token、绕过 Web CI/Pages Deploy、直接手工覆盖 oreki.net 或未经用户授权改变冻结上游基线。
-- 遵守既有 DeepSeek 高峰全员停工和同轮次 `/goal` 状态，不凭这份长期规则自行启动常驻后台 Agent；未执行明确 `NOT RUN`，被真实权限/环境阻塞明确 `BLOCKED`。交付记录至少含 Web SHA/Run、Playwright 结果、Pages 发布 Run/线上 SHA（如果实际部署）、具体问题和下一步。
+- 交付记录包含源 SHA、构建和发布 Run ID、制品与 WASM 摘要、Playwright 结果及线上版本。以真实验证标记 PASS、FAIL、BLOCKED 或 NOT RUN。
