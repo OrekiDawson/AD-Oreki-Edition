@@ -34,6 +34,7 @@
     ],
     "android": {
       "minSdkVersion": 32,
+      "versionCode": 30210004,
       "debugApplicationIdSuffix": ".debug"
     }
   }

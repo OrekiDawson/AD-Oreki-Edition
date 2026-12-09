@@ -4,7 +4,7 @@
 
 安装 Tauri 2、Rust、平台构建工具及 Python 后，在仓库根目录执行 `cargo tauri dev` 可尝试开发运行，`cargo tauri build` 可尝试构建。资源准备脚本会替换带自身标记的 `.tauri-assets` 生成目录，不要在其中存放个人文件。
 
-根目录 `VERSION` 记录统一仓候选版本；当前沿用未发行的脚手架版本 `0.1.0`。`python scripts/check_mod_version.py` 会拒绝 Cargo 清单、锁文件及 Tauri 配置不一致的候选，资源准备也会先运行同一检查。`public/version.txt` 仍是冻结原版的更新提示版本，Android `versionCode` 和存档格式各自独立。
+根目录 `VERSION` 记录统一仓候选版本；当前沿用未发行的脚手架版本 `0.1.0`。`python scripts/check_mod_version.py` 会拒绝 Cargo 清单、锁文件及 Tauri 配置不一致的候选，资源准备也会先运行同一检查。`public/version.txt` 仍是冻结原版的更新提示版本，Android `versionCode` 与存档格式各自独立。Tauri 显式配置的候选版本码 `30210004` 高于已实测的旧同包预发布 `30210003`，Debug APK 验收回读实际 Manifest。正式发行前仍须核对所有已发布渠道的最高版本码与签名升级。
 
 客户端暂存资源默认加载 Rust/WASM 托管节拍，仍使用同一 Web 入口和游戏界面。普通 Web 源码继续默认使用 JavaScript；在浏览器打开暂存站点时可用 `?oreki-hosting-clock=javascript` 做对照。加载或运行失败时保留 JavaScript 回退，直至对应平台的行为等价验收完成。
 
