@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           if [[ "$RUN_MODE" == full ]]; then
             [[ "$REPOSITORY_ID" == '1457557422' &&
-               "$GITHUB_REF" =~ ^refs/heads/(main|codex/monorepo-main-migration)$ &&
+               "$GITHUB_REF" =~ ^refs/heads/(main|codex/monorepo-main-migration|codex/gameplay-long-run/first-reality-pacing)$ &&
                "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
             prior="$(python3 scripts/find_long_run_result.py "$GITHUB_SHA" android-webview wasm)"
             if [[ -n "$prior" ]]; then
