@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------
 
 import { OrekiCrunchPolicy, eternityWaitMs } from "./oreki-crunch-policy.js";
-import { isUniqueLegacySave, managedSaveKey } from "./storage/oreki-managed-save-identity.js";
+import { createDeferredReleaseCleanup, isUniqueLegacySave, managedSaveKey } from "./storage/oreki-managed-save-identity.js";
 
 /** 与 Android 常量同名同值（PRE_BREAK / POST_BREAK / ETERNITY_GROW / PAUSE）。 */
 export const CRUNCH_PRE_BREAK_SECONDS = 60;
@@ -175,7 +175,7 @@ function markerReadable(marker) {
  * 才采用 originalTime。
  */
 const MANAGED_TIME_STORAGE_PREFIX = "oreki.crunchInterval.managed";
-let pendingReleaseByConfig = new WeakMap();
+let releasedRecords = createDeferredReleaseCleanup();
 /** 仅用于区分“本会话写入”与“上一次会话遗留”，刷新后必须变化。 */
 function createSessionId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -243,9 +243,12 @@ function writePersistedManagedTime(record) {
 function retainReleasedRecord(saveKey, config) {
   if (saveKey === null || !config) return;
   try {
-    const keys = [managedTimeStorageKey(saveKey), legacyManagedTimeStorageKey(saveKey)].filter(Boolean);
-    const storedValues = keys.map(key => [key, localStorage.getItem(key)]).filter(([, raw]) => raw !== null);
-    if (storedValues.length > 0) pendingReleaseByConfig.set(config, { saveKey, storedValues });
+    const scoped = managedTimeStorageKey(saveKey);
+    const legacy = legacyManagedTimeStorageKey(saveKey);
+    releasedRecords.remember(config, saveKey, [
+      { key: scoped, raw: localStorage.getItem(scoped), legacy: false },
+      { key: legacy, raw: legacy === null ? null : localStorage.getItem(legacy), legacy: true },
+    ]);
   } catch (e) { /* 无法读取时保留持久化记录 */ }
 }
 
@@ -378,7 +381,7 @@ export class OrekiManagedCrunchInterval {
       // 最近/紧邻上一次托管写出值，且原值与写出值不同，才复用它。
       const persistedBefore = readPersistedManagedTime(saveKey);
       const persistedBaseUsable = saveKey !== null &&
-        persistedBefore !== null && !pendingReleaseByConfig.has(config) &&
+        persistedBefore !== null && !releasedRecords.has(config, saveKey) &&
         (persistedBefore.sessionId !== MANAGED_TIME_SESSION_ID ||
           STATE.originalSaveKey !== saveKey);
       const timeRecordUsable = persistedBaseUsable &&
@@ -406,7 +409,7 @@ export class OrekiManagedCrunchInterval {
     if (actualMode !== desiredMode) writeActualMode(desiredMode);
     if (!sameInterval(actual, desiredSeconds)) writeActualInterval(desiredSeconds);
     // 重新接管后，旧快照的迟到落盘回执不能删除本轮恢复记录。
-    pendingReleaseByConfig.delete(config);
+    releasedRecords.forget(config);
     STATE.released = false;
     STATE.releasedSaveKey = null;
     STATE.releasedConfig = null;
@@ -438,19 +441,7 @@ export class OrekiManagedCrunchInterval {
   }
 
   static captureReleasedSave(config) {
-    const pending = pendingReleaseByConfig.get(config);
-    if (!pending || pending.saveKey !== managedSaveKey()) return null;
-    return () => {
-      if (pendingReleaseByConfig.get(config) !== pending) return;
-      try {
-        const scoped = managedTimeStorageKey(pending.saveKey);
-        for (const [key, captured] of pending.storedValues) {
-          if (key !== scoped && !isUniqueLegacySave(pending.saveKey)) continue;
-          if (localStorage.getItem(key) === captured) localStorage.removeItem(key);
-        }
-        pendingReleaseByConfig.delete(config);
-      } catch (e) { /* 删除失败时留给下一次成功保存重试 */ }
-    };
+    return releasedRecords.capture(config);
   }
 
   /**
@@ -741,7 +732,7 @@ export class OrekiManagedCrunchInterval {
   }
 
   static resetForTest() {
-    pendingReleaseByConfig = new WeakMap();
+    releasedRecords = createDeferredReleaseCleanup();
     STATE.lastTick = 0;
     STATE.writes = 0;
     STATE.skips = 0;

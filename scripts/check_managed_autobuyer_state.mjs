@@ -543,6 +543,8 @@ test("仅同一创建时间唯一归属的存档可恢复旧格式记录", () =>
   Managed.resetForTest();
   assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
   assert.equal(registry.tickspeed.mode, 100);
+  assert.notEqual(globalThis.localStorage.getItem(legacyKey), null);
+  Managed.captureReleasedAutobuyersSave(player.auto)();
   assert.equal(globalThis.localStorage.getItem(legacyKey), null);
 });
 
@@ -614,11 +616,32 @@ test("旧记录损坏不影响清理已释放的槽位记录", () => {
   apply(1);
   localStorage.setItem("oreki.managedAutobuyerOriginals", '{"half"');
   assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
-  assert.equal(localStorage.getItem("oreki.managedAutobuyerOriginals:0:111"), null);
+  const scoped = "oreki.managedAutobuyerOriginals:0:111";
+  assert.notEqual(localStorage.getItem(scoped), null);
+  Managed.captureReleasedAutobuyersSave(player.auto)();
+  assert.equal(localStorage.getItem(scoped), null);
   registry.tickspeed.mode = 80;
   apply(2);
   Managed.releaseAll({ autobuyers: registry });
   assert.equal(registry.tickspeed.mode, 80);
+});
+
+test("迟到的旧保存回执不删除重新接管的回滚记录", () => {
+  registry.tickspeed.mode = 100;
+  apply(1);
+  Managed.releaseAll({ autobuyers: registry });
+  const acknowledgeOlderSave = Managed.captureReleasedAutobuyersSave(player.auto);
+  assert.equal(typeof acknowledgeOlderSave, "function");
+
+  registry.tickspeed.mode = 80;
+  apply(2);
+  acknowledgeOlderSave();
+  assert.equal(registry.tickspeed.mode, 1);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 80);
+  assert.notEqual(localStorage.getItem("oreki.managedAutobuyerOriginals:0:111"), null);
+  Managed.captureReleasedAutobuyersSave(player.auto)();
+  assert.equal(localStorage.getItem("oreki.managedAutobuyerOriginals:0:111"), null);
 });
 
 console.log(`\nR116-02 托管自动购买器夹具：${passed} PASS / ${failed} FAIL`);
