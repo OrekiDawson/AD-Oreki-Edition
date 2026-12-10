@@ -1366,23 +1366,37 @@ try {
   reset();
 }
 
-// ---------------- [R118-01 #69] EC 入口等待期间的永恒阈值 hold ----------------
+// ---------------- EC 入口等待期间的自动永恒执行门禁 ----------------
 {
   reset();
-  player.auto.eternity.mode = 2;
+  const { EternityAutobuyerState } = await import("../src/core/autobuyers/eternity-autobuyer.js");
+  const autobuyer = new EternityAutobuyerState();
+  const previousExecutor = globalThis.OrekiSmartExecutor;
+  const previousModes = globalThis.AUTO_ETERNITY_MODE;
+  const previousGained = globalThis.gainedEternityPoints;
+  globalThis.OrekiSmartExecutor = { enabled: true };
+  globalThis.AUTO_ETERNITY_MODE = { AMOUNT: 0, TIME: 1, X_HIGHEST: 2 };
+  globalThis.gainedEternityPoints = () => new Decimal(10);
+  player.auto.eternity.mode = AUTO_ETERNITY_MODE.AMOUNT;
   player.auto.eternity.xHighest = new Decimal(10);
   player.auto.eternity.amount = new Decimal(1);
-  A.ecEntryPending = () => true;
-  A._ecEntryEternityHoldActive = false;
-  A._manageEternityHoldForEcEntry();
-  const held = A._ecEntryEternityHoldActive === true &&
-    player.auto.eternity.xHighest.eq(new Decimal("1e1000000"));
-  A.ecEntryPending = () => false;
-  A._manageEternityHoldForEcEntry();
-  const restored = A._ecEntryEternityHoldActive === false &&
-    player.auto.eternity.xHighest.eq(10);
-  check("EC 入口等待时抬高 X_HIGHEST，达成后恢复（#69）", held && restored);
-  reset();
+  const previousConfig = JSON.stringify(player.auto.eternity);
+  try {
+    check("入口未等待时允许达到阈值的正常自动永恒", autobuyer.willEternity);
+    A.ecEntryPending = () => true;
+    A._manageEternityHoldForEcEntry();
+    check("EC 入口等待时暂缓自动永恒并保留配置",
+      !autobuyer.willEternity && JSON.stringify(player.auto.eternity) === previousConfig);
+    A.ecEntryPending = () => false;
+    A._manageEternityHoldForEcEntry();
+    check("EC 入口等待结束后恢复自动永恒",
+      autobuyer.willEternity && JSON.stringify(player.auto.eternity) === previousConfig);
+  } finally {
+    globalThis.OrekiSmartExecutor = previousExecutor;
+    globalThis.AUTO_ETERNITY_MODE = previousModes;
+    globalThis.gainedEternityPoints = previousGained;
+    reset();
+  }
 }
 
 // ---------------- 汇总 ----------------
