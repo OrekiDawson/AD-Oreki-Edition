@@ -18,15 +18,15 @@
 
 ## 审查配置
 
-- 主工程（仓库 ID 1457557422，Kodus 元数据显示旧称 Workspace）：`automatedReviewActive=false` 与 `summary.generatePRSummary=false` 均为仓库级；`summary.behaviourForNewCommits=none`。自动审查和 PR Summary 均关闭。
-- 全局 `reviewCadence.type=auto_pause`，主工程、Web 及 Android 继承该节奏设置。Web、Android、Wiki 回读 `automatedReviewActive=true`（默认值），Wiki 有仓库级 `reviewCadence.type=automatic` 和 `baseBranches=["main"]`。主工程仓库级自动审查关闭优先于继承的节奏设置。
+- 三活跃仓以仓库 ID 写入并回读 `automatedReviewActive=true`、`reviewCadence.type=automatic`、`baseBranches=["main"]` 和 `runOnDraft=false`。与系统默认值相同的自动开启显示为 default；Draft 关闭显示为继承 global。主工程 ID 1457557422 在 Kodus 仍显示旧称 Workspace，GitHub 已按相同 ID 更名。原 GitHub 保护按仓核验。
+- 全局节奏及其他仓保持原配置。归档 Android 仅保留历史，未重新启用。
 - Wiki 回读 `runOnDraft=false`（全局继承）。Wiki #183/#184 的官方回执为 `User Not Licensed`，必需的 `Kody Review Gate` 失败；构建成功和规则 Active 均无法提供这两项依赖更新的审查通过证据。
-- 四仓均回读 `model.level=default`、`model.value=""`，显示 Review model 为默认 BYOK main model。CLI 回读不能证明平台内部的 Balanced 档位执行结果；规则明确要求 Balanced、不使用 Heavy，也没有调用 review 命令。
-- 四仓 `businessLogic.requireTask=false` 为仓库级。Wiki 审查额度仍独立；Android/Web 共享每日额度与总预算没有更改。
+- 按三个仓库 ID 通过 Kodus 设置服务回读 `reviewMode=balanced`（default）及 `riskAssessmentActive=false`（global）。默认风险升档路径没有启用。BYOK 模型配置独立于此档位。
+- 继续保留必要审批、审查证据和同 HEAD 去重。Web 旧项目审查触发工作流 424220694 已在平台停用，独立审查 Gate 434784193 仍 active，历史账本分支保留。
 - 四仓级 `v2PromptOverrides.generation.main` 与 `v2PromptOverrides.severity.flags.critical` 已设置并回读，指导工具中立、按差异审查、统一 Rust/WASM/Tauri、真实玩法与数据保护、最小充分验证，以及 Critical 单一严重影响即可成立且必须有证据；不将风格或非必要测试升级为阻断。
 - Kodus 登录态执行 `kodus config centralized status` 返回需要 team-key，故集中配置启用状态/目标仓库 **NOT VERIFIED**。没有换凭据、操作 team-key 或声称集中配置已经同步。
-- 本次仅使用 Rules / Remote Config CLI；未调用 Code Review、Summary 生成或任何审查触发命令，未请求额外付费审查。CLI 无账单明细回执，故不声称完成费用核算。
+- 主工程 #128 与 #134 的真实新 HEAD 触发官方检查 [148922223845](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/148922223845) 和 [148922356063](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/148922356063)。Wiki #185 转 Ready 后，同一 HEAD 先前的草稿跳过回执之外出现官方审查 [148922801216](https://github.com/OrekiDawson/AD-Oreki-Wiki/runs/148922801216)。Web 发布仓没有开放 PR，待真实发布链差异验证。
 
 ## 本次审查基线
 
-Balanced、现有供应商与预算/并发/每日配额保持；CI、Kody、Ruleset 各自独立，按实际配置仲裁。Critical 须有明确代码路径、可靠证据或可确认触发条件；严重安全、不可逆数据损坏、游戏合法性破坏或关键功能灾难性失败中任何一项达到严重程度均可判 Critical，不要求同时发生。纯风格、理论风险、语言占比、无关历史债务及缺少非必要测试不得单独阻断。
+Balanced、服务商套餐边界与实际资金预算保留；CI、Kody、Ruleset 各自独立，按实际配置仲裁。Critical 须有明确代码路径、可靠证据或可确认触发条件；严重安全、不可逆数据损坏、游戏合法性破坏或关键功能灾难性失败中任何一项达到严重程度均可判 Critical，不要求同时发生。纯风格、理论风险、语言占比、无关历史债务及缺少非必要测试不得单独阻断。
