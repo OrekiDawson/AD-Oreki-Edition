@@ -38,8 +38,8 @@ function target_player() {
  * 已有玩家保存的合法倍率继续保留，不因升级被覆盖。
  */
 export const GAME_SPEED_DEFAULT = 50;
-export const GAME_SPEED_POST_BREAK = 34;
-export const GAME_SPEED_POST_ETERNITY = 42;
+export const GAME_SPEED_POST_BREAK = 21;
+export const GAME_SPEED_POST_ETERNITY = 31;
 export const GAME_SPEED_POST_REALITY = 3000;
 export const GAME_SPEED_MIN = 1;
 /**

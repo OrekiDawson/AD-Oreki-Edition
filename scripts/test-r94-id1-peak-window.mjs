@@ -360,7 +360,7 @@ const defaultIntervalSec = Number(EXECUTOR_SRC.match(
   /const INTERVAL_DEFAULT_SEC = (\d+);/)[1]);
 
 check("17. 原版自动购买器的有效间隔 = interval / F（高倍率下按游戏时间触发）", () => {
-  assert.equal(postBreakSpeed, 34, "ID1 峰值窗口使用首次永恒前的 Break 阶段速度");
+  assert.equal(postBreakSpeed, 21, "ID1 峰值窗口使用首次永恒前的 Break 阶段速度");
   assert.match(AUTOBUYER_SRC,
     /get effectiveInterval\(\) \{\s*\n\s*return this\.interval \/ Math\.max\(1, getGlobalSpeedFactor\(\)\);/);
 });
