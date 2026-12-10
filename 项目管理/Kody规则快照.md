@@ -19,7 +19,7 @@
 ## 审查配置
 
 - 主工程 main 的 [GitHub Ruleset 29127616](https://github.com/OrekiDawson/AD-Oreki-Edition/rules/29127616) 为 Active。必需检查 `Kody Code Review` 绑定官方 App 413034，要求解决审查线程，绕过名单为空。[#134 的 051ee9b](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149196340888) 已取得精确 HEAD 的必需检查 PASS。独立回执工作流随迁移上线，实际验证可达后再登记为必需检查。
-- Wiki 的 [GitHub Ruleset 27850425](https://github.com/OrekiDawson/AD-Oreki-Wiki/rules/27850425) 要求 GitHub Actions 的 `Wiki PR CI` 和 `Kody Review Gate`，并要求解决审查线程。Wiki #183/#184 的官方回执为 `User Not Licensed`，独立门禁失败，旧 Wiki CI 已通过。可信依赖更新的替代校验已进入 Wiki 候选分支，实际生效须以 Wiki 主干工作流和依赖 PR 回执为准。
+- Wiki 的 [GitHub Ruleset 27850425](https://github.com/OrekiDawson/AD-Oreki-Wiki/rules/27850425) 要求 GitHub Actions 的 `Wiki PR CI` 和 `Kody Review Gate`，并要求解决审查线程及包含最新主干。Wiki #183/#184 的官方回执为 `User Not Licensed`，独立门禁失败，旧 Wiki CI 已通过。可信依赖更新的替代校验已进入 Wiki 候选分支，实际生效须以 Wiki 主干工作流和依赖 PR 回执为准。
 - Web 发布仓在 GitHub 为归档，历史 [GitHub Ruleset 27178564](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/rules/27178564) 的必需检查记录为 `Node checks`、`Mobile Chromium smoke` 和 `Kody Review Gate`。原生审查设置仍可读取。发布切换和自动审查须在可写仓与真实 PR 验证。归档 Android 保留历史。
 - 主工程、Web 发布仓和 Wiki 的 Kodus 配置均回读到 `automatedReviewActive=true`（default）、`reviewCadence.type=automatic`（repository）、`baseBranches=["main"]`（repository）及 `runOnDraft=false`（global）。三仓均关闭仓内配置覆盖。主工程 ID 1457557422 在 Kodus 保留旧显示名 Workspace。
 - 按三个仓库 ID 通过 Kodus 设置服务回读 `reviewMode=balanced`（default）及 `riskAssessmentActive=false`（global）。默认风险升档路径没有启用。BYOK 模型配置独立于此档位。
