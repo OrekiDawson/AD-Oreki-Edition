@@ -1,0 +1,107 @@
+"""Find a completed long run with verified, reusable terminal evidence."""
+
+import argparse
+from hashlib import sha256
+from io import BytesIO
+import json
+import os
+import re
+import subprocess
+import sys
+from zlib import error as InvalidCompressedData
+from zipfile import BadZipFile, ZipFile
+
+
+MAX_ARCHIVE_BYTES = 1_048_576
+TERMINAL_RESULTS = {"GAMEEND-PASS", "PACING-FAIL", "TIMEOUT-FAIL", "GAMEEND-FAIL", "POST-ENDGAME-FAIL"}
+WORKFLOW_PATHS = {
+    "web": ".github/workflows/gameplay-long-run.yml",
+    "android-webview": ".github/workflows/android-client-ci.yml",
+}
+
+
+def request_github(endpoint, *options, allow_missing=False):
+    response = subprocess.run(
+        ["gh", "api", *options, endpoint], capture_output=True, timeout=30, check=False,
+    )
+    if response.returncode == 0:
+        return response.stdout
+    detail = response.stderr.decode("utf-8", errors="replace").strip()
+    if allow_missing and re.search(r"\(HTTP (?:404|410)\)$", detail):
+        print(f"历史长跑证据已不可用：{endpoint}", file=sys.stderr)
+        return None
+    raise RuntimeError(f"GitHub 查询失败：{endpoint}：{detail}")
+
+
+def proves_result(archive, digest, run_id, source, platform, backend):
+    if len(archive) > MAX_ARCHIVE_BYTES or "sha256:" + sha256(archive).hexdigest() != digest:
+        return False
+    try:
+        with ZipFile(BytesIO(archive)) as package:
+            if package.namelist() != ["summary.json"] or package.getinfo("summary.json").file_size > MAX_ARCHIVE_BYTES:
+                return False
+            summary = json.loads(package.read("summary.json"))
+        configuration = summary["runConfiguration"]
+        environment = summary["environment"]
+        if (summary["source"]["sha"] != source or summary["source"]["dirtyTracked"] != ""
+                or environment["actionsRunId"] != str(run_id) or environment["platform"] != platform
+                or configuration["hostingBackend"] != backend or summary["freshness"]["verified"] is not True
+                or not summary["timing"]["endIso"] or summary["timing"]["maxWallSeconds"] != 10_800
+                or summary["result"] not in TERMINAL_RESULTS):
+            return False
+        if backend == "wasm" and not re.fullmatch("[0-9a-f]{64}", configuration["wasmSha256"]):
+            return False
+        if platform == "android-webview":
+            android = summary["android"]
+            return (android["freshInstall"] is True and android["sourceSha"] == source
+                    and android["wasmSha256"] == configuration["wasmSha256"]
+                    and re.fullmatch("[0-9a-f]{64}", android["apkSha256"]) is not None)
+        return True
+    except (BadZipFile, InvalidCompressedData, EOFError, KeyError, TypeError, ValueError, RuntimeError):
+        return False
+
+
+def find_result(repository, repository_id, source, platform, backend):
+    if platform == "android-webview" and backend != "wasm":
+        raise ValueError("Android 长跑仅支持 WASM")
+    name = (f"android-long-run-verdict-{source}" if platform == "android-webview"
+            else f"web-long-run-verdict-{backend}-{source}")
+    pages = json.loads(request_github(f"repos/{repository}/actions/artifacts?name={name}&per_page=100",
+                           "--paginate", "--slurp"))
+    for page in pages:
+        for artifact in page["artifacts"]:
+            candidate = artifact.get("workflow_run") or {}
+            if (artifact["name"] != name or artifact["expired"] is not False
+                    or candidate.get("head_sha") != source or candidate.get("repository_id") != repository_id
+                    or candidate.get("head_repository_id") != repository_id
+                    or not 0 < artifact["size_in_bytes"] <= MAX_ARCHIVE_BYTES):
+                continue
+            run_id = candidate["id"]
+            producer = request_github(f"repos/{repository}/actions/runs/{run_id}", allow_missing=True)
+            if producer is None:
+                continue
+            run = json.loads(producer)
+            if (run["repository"]["id"] != repository_id or run["head_repository"]["id"] != repository_id
+                    or run["head_sha"] != source or run["path"] != WORKFLOW_PATHS[platform]
+                    or run["event"] not in {"push", "workflow_dispatch"} or run["status"] != "completed"
+                    or run["conclusion"] not in {"success", "failure"}):
+                continue
+            archive = request_github(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip",
+                                     allow_missing=True)
+            if archive is not None and proves_result(archive, artifact.get("digest"), run_id, source, platform, backend):
+                return run_id
+    return None
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source")
+    parser.add_argument("platform", choices=WORKFLOW_PATHS)
+    parser.add_argument("backend", choices=("default", "wasm"))
+    args = parser.parse_args()
+    if not re.fullmatch("[0-9a-f]{40}", args.source):
+        parser.error("源码 SHA 无效")
+    result = find_result(os.environ["GITHUB_REPOSITORY"], int(os.environ["GITHUB_REPOSITORY_ID"]),
+                         args.source, args.platform, args.backend)
+    if result is not None:
+        print(result)
