@@ -22,6 +22,7 @@ import { deepmergeAll } from "./utility/deepmerge.js";
 import { DEV } from "./env.js";
 import { SpeedrunMilestones } from "./core/speedrun.js";
 import { Cloud } from "./core/storage/index.js";
+import { offlineSimulationTicks } from "./core/storage/oreki-offline-simulation-policy.js";
 import { supportedBrowsers } from "./supported-browsers.js";
 
 if (GlobalErrorHandler.handled) {
@@ -1529,33 +1530,19 @@ function afterSimulation(seconds, playerBefore) {
   GameUI.notify.showBlackHoles = true;
 }
 
-export function simulateTime(seconds, real, fast) {
+export function simulateTime(seconds, _real, fast) {
   // 模拟过程会多次乘以/除以全局速度因子，必须把倍率冻结为同一快照，
   // 否则用户在离线模拟期间修改倍率会导致时间被放大或缩小多次
   const speedToken = OrekiSpeed.beginSimulation();
   seconds *= getGlobalSpeedFactor();
-  // The game is simulated at a base 50ms update rate, with a maximum tick count based on the values of real and fast
-  // - Calling with real === true will always simulate at full accuracy with no tick count reduction unless it would
-  //   otherwise simulate with more ticks than offline progress would allow
-  // - Calling with fast === true will only simulate it with a max of 50 ticks
-  // - Otherwise, tick count will be limited to the offline tick count (which may be set externally during save import)
-  // Tick count is never *increased*, and only ever decreased if needed.
   if (seconds < 0) {
     OrekiSpeed.endSimulation(speedToken);
     return;
   }
-  // 间隔数只按真实秒数计算（先乘后除相互抵消），因此改倍率不会让离线折算精度变化
-  let ticks = Math.floor(seconds / getGlobalSpeedFactor() * 20);
+  // 完整模拟保留以真实时间为基准的 50 毫秒间隔和存档上限；快速分支仍使用 50 次。
+  const ticks = offlineSimulationTicks(seconds, getGlobalSpeedFactor(),
+    GameStorage.offlineTicks ?? player.options.offlineTicks, fast);
   GameUI.notify.showBlackHoles = false;
-
-  // Limit the tick count (this also applies if the black hole is unlocked)
-  const maxTicks = GameStorage.maxOfflineTicks(1000 * seconds / getGlobalSpeedFactor(),
-    GameStorage.offlineTicks ?? player.options.offlineTicks);
-  if (ticks > maxTicks && !fast) {
-    ticks = maxTicks;
-  } else if (ticks > 50 && !real && fast) {
-    ticks = 50;
-  }
 
   const playerStart = deepmergeAll([{}, player]);
 
@@ -1623,7 +1610,7 @@ export function simulateTime(seconds, real, fast) {
     // Fast simulations are always 50 ticks. They're done in this weird countdown way because
     // we want to be able to call the same function that we call when using async code (to avoid
     // duplicating functions), and that function expects a parameter saying how many ticks are remaining.
-    for (let remaining = 50; remaining > 0; remaining--) {
+    for (let remaining = ticks; remaining > 0; remaining--) {
       loopFn(remaining);
     }
     GameStorage.postLoadStuff();

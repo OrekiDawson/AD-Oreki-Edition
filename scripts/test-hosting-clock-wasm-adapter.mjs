@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createWasmHostingClock } from "../src/core/oreki-hosting-clock-wasm.js";
 import {
   OFFLINE_SIMULATION_MODE, installWasmOfflineSimulationPolicy, offlineSimulationMode,
+  installWasmOfflineTickBudget, offlineSimulationTicks, offlineTickLimit,
 } from "../src/core/storage/oreki-offline-simulation-policy.js";
 
 const wasm = await readFile(new URL(
@@ -35,6 +36,23 @@ try {
   installWasmOfflineSimulationPolicy(first.offlineSimulationMode);
   assert.deepEqual(values.map(offlineSimulationMode), baseline);
 
+  const elapsedValues = [0, 32.99, 33, 49.99, 50, 10_000.25, 50_000, 90_000_000, ...values.slice(11)];
+  installWasmOfflineTickBudget(first);
+  for (const elapsedMs of elapsedValues) {
+    for (const speed of [1, 21, 3_000, 100_000]) {
+      for (const cap of [0, 50, 240, 100_000, 2_000_000]) {
+        const scaled = elapsedMs / 1000 * speed;
+        const previousLimit = Math.min(cap, Math.min(Math.floor(1000 * scaled / speed / 33), 1e6));
+        const previousTicks = Math.floor(scaled / speed * 20);
+        const expected = previousTicks > previousLimit ? previousLimit : previousTicks;
+        assert.equal(first.offlineSimulationTicks(scaled, speed, cap, 0), expected);
+        assert.equal(offlineSimulationTicks(scaled, speed, cap, false), expected);
+        assert.equal(offlineSimulationTicks(scaled, speed, cap, true), 50);
+        assert.equal(offlineTickLimit(elapsedMs, cap), Math.min(cap, Math.floor(elapsedMs / 33), 1e6));
+      }
+    }
+  }
+
   // 错误结果不能丢掉恢复流程，也不能让以后每次恢复都调用已失败的策略。
   let calls = 0;
   const previousWarn = console.warn;
@@ -49,8 +67,13 @@ try {
     assert.equal(offlineSimulationMode(50000), OFFLINE_SIMULATION_MODE.FULL);
     assert.equal(calls, 1);
     assert.equal(warnings.length, 1);
+    installWasmOfflineTickBudget({ offlineSimulationTicks: () => Infinity });
+    assert.equal(offlineSimulationTicks(60, 1, 100, false), 100);
+    assert.equal(offlineTickLimit(33, 240), 1);
+    assert.equal(warnings.length, 2);
   } finally {
     installWasmOfflineSimulationPolicy(null);
+    installWasmOfflineTickBudget(null);
     console.warn = previousWarn;
   }
 } finally {
