@@ -301,14 +301,7 @@ function stateSignature() {
 function detectStage() {
   const hits = [];
   for (const stage of spec.stages ?? []) {
-    try {
-      if (evaluateCondition(stage.detect)) hits.push(stage);
-    } catch (e) {
-      // 单个阶段的条件不可求值（例如写成说明性字符串）不致命：跳过它继续下一个。
-      // 这与 failSafe 的「整体停机」不冲突 —— failSafe 管的是致命错误，
-      // 这里管的是 spec 里本来就写不清楚的那几条。
-      continue;
-    }
+    if (evaluateCondition(stage.detect)) hits.push(stage);
   }
   if (!hits.length) return { stage: null, tied: [] };
 
@@ -866,22 +859,12 @@ function planRoute(stage, strategy, now) {
  */
 export function evaluate(force = false) {
   const now = Date.now();
-  // 指纹本身也可能抛（任一全局读抛出时）—— 它必须在 try 里，
-  // 否则 failSafe 会被绕过：实测自测里 `player.break` 变成会抛的 getter 时，
-  // 异常从 stateSignature() 直接飞到了调用方。
-  let sig = "";
   try {
-    sig = stateSignature();
-  } catch (e) {
-    sig = `sig-error:${(e && e.message) || e}`;
-  }
-  if (!force && sig === lastSignature && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
-    // 节流期间不能整份照抄缓存：`manualHold` 是有寿命的，抄一份过期/已清空的 hold
-    // 会让面板显示「已暂停 58 秒」而实际早已恢复 —— 实测自测里 `clearManualHolds()`
-    // 之后缓存仍在让路，执行层整整 1 秒不动手，且面板时间不动。
-    return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
-  }
-  try {
+    const sig = stateSignature();
+    if (!force && sig === lastSignature && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
+      // 节流时仍重算手动保护窗口，避免把已到期的保护沿用到下一次求值。
+      return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
+    }
     assertSpecLeaves();
     const { stage } = detectStage();
     if (!stage) throw new Error("no-stage-matched");
@@ -958,6 +941,7 @@ export function evaluate(force = false) {
     // spec.conventions.failSafe：整体停机 + 回落到 lastKnownGoodStrategy，禁止抛到主循环
     lastError = String((e && e.message) || e);
     degradedCount++;
+    lastSignature = "";
     if (lastKnownGood) {
       return { ...lastKnownGood, degraded: true, error: lastError, at: now };
     }
