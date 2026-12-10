@@ -12,6 +12,41 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("无名氏的真实时间储存遵守解锁条件和精确上限", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/enslaved.js", import.meta.url), "utf8");
+  const start = source.indexOf("export const Enslaved = ");
+  const end = source.indexOf("class EnslavedProgressState", start);
+  const storage = { isStoringReal: false, isStoring: true, storedReal: 0 };
+  const eternity = { isUnlocked: false };
+  const player = { lastUpdate: 0, celestials: { enslaved: storage } };
+  const enslaved = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\nEnslaved;`, {
+    Quotes: {}, player, EffarigUnlock: { eternity }, Pelle: { isDoomed: false },
+    Ra: { unlocks: { improvedStoredTime: { effects: { realTimeCap: { effectOrDefault: () => 0 } } } } },
+    Date: { now: () => 10 },
+  });
+  enslaved.toggleStoreReal();
+  assert.equal(storage.isStoringReal, false);
+  assert.equal(storage.isStoring, true);
+  assert.equal(enslaved.isStoredRealTimeCapped, false);
+  eternity.isUnlocked = true;
+  enslaved.toggleStoreReal();
+  assert.equal(enslaved.isStoringRealTime, true);
+  assert.equal(storage.isStoring, false);
+  storage.storedReal = enslaved.storedRealTimeCap - 7;
+  enslaved.storeRealTime();
+  assert.equal(enslaved.isStoredRealTimeCapped, true);
+  assert.equal(storage.isStoringReal, false);
+  assert.equal(enslaved.isStoringRealTime, false);
+  enslaved.toggleStoreReal();
+  assert.equal(storage.isStoringReal, false);
+  storage.isStoringReal = true;
+  storage.isStoring = true;
+  eternity.isUnlocked = false;
+  enslaved.toggleStoreReal();
+  assert.equal(storage.isStoringReal, false);
+  assert.equal(storage.isStoring, true);
+});
+
 test("读取旧档最高位掩码时只统计 32 位并及时结束", () => {
   const source = readFileSync(new URL("../../src/core/glyphs/glyph-effects.js", import.meta.url), "utf8");
   const start = source.indexOf("export function countValuesFromBitmask");
