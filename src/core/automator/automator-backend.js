@@ -120,6 +120,7 @@ export class AutomatorScript {
   }
 
   get commands() {
+    if (this._compilationInvalid) this.compile();
     return this._compiled;
   }
 
@@ -134,6 +135,11 @@ export class AutomatorScript {
 
   compile() {
     this._compiled = compile(this.text).compiled;
+    this._compilationInvalid = false;
+  }
+
+  invalidateCompilation() {
+    this._compilationInvalid = true;
   }
 
   static create(name, content = "") {
@@ -728,18 +734,24 @@ export const AutomatorBackend = {
     if (!parsed) return false;
     const wasOn = this.isOn;
 
-    if (!ignore.presets) {
+    const importPresets = !ignore.presets && parsed.presets.length > 0;
+    const importConstants = !ignore.constants && parsed.constants.length > 0;
+    if (importPresets) {
       for (const preset of parsed.presets) {
         player.timestudy.presets[preset.id] = { name: preset.name, studies: preset.studies };
       }
     }
 
-    if (!ignore.constants) {
+    if (importConstants) {
       for (const constant of parsed.constants) {
         this.modifyConstant(constant.key, constant.value);
       }
     }
 
+    // 当前执行栈仍引用原指令。只让下一轮重新读取新的共享常量和预设。
+    if (importPresets || importConstants) {
+      for (const script of this._scripts) script.invalidateCompilation();
+    }
     AutomatorData.createNewScript(parsed.content, parsed.name);
     return this.adoptImportedScript(wasOn);
   },

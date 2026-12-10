@@ -1,5 +1,41 @@
 import { expect, test } from "@playwright/test";
 
+test("导入共享常量后，运行中的脚本在下一轮才应用新值", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const backend = AutomatorBackend;
+      backend.modifyConstant("delaySeconds", "0");
+      const script = backend.newScript();
+      backend.saveScript(script.id, "pause delaySeconds");
+      backend.state.repeat = true;
+      if (!backend.start(script.id)) throw new Error("测试脚本无法执行");
+      const originalFrame = backend.stack.top;
+      const data = backend.serializeAutomatorData(["待修复", "", "delaySeconds:7", "not a command"]);
+      const adopted = backend.importFullScriptData(GameSaveSerializer.encodeText(data, "automator data"), {});
+      const previousRoundKept = backend.stack.top === originalFrame;
+      backend.singleStep();
+      const nextFrame = backend.stack.top;
+      backend.singleStep();
+      return {
+        adopted,
+        previousRoundKept,
+        previousRoundFinished: nextFrame !== originalFrame,
+        newDelayApplied: nextFrame === backend.stack.top && nextFrame.commandState?.timeMs === 0,
+        sameRunningScript: backend.state.topLevelScript === script.id,
+      };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ adopted: false, previousRoundKept: true, previousRoundFinished: true,
+    newDelayApplied: true, sameRunningScript: true });
+});
+
 test("自动机 NOWAIT 仍尝试一次合法挑战解锁", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
