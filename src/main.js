@@ -41,10 +41,41 @@ if (browserCheck()) {
     } catch (error) {
       console.error("无法打开 Android 存档，请重启应用", error);
       const loading = document.getElementById("loading");
-      loading.style.background = "var(--color-base)";
-      loading.style.color = "var(--color-text)";
-      loading.textContent = "无法打开存档。请重启应用。";
-      loading.setAttribute("role", "alert");
+      loading.dataset.saveRecovery = "true";
+      Object.assign(loading.style, {
+        display: "block", boxSizing: "border-box", overflow: "auto",
+        background: "#141416", color: "#f3f3f4", padding: "2rem",
+      });
+      const message = document.createElement("p");
+      message.setAttribute("role", "alert");
+      message.textContent = "无法打开持久存档，游戏已暂停。请重启应用。";
+      loading.replaceChildren(message);
+
+      let previousSave;
+      try {
+        previousSave = localStorage.getItem(GameStorage.localStorageKey);
+      } catch (storageError) {
+        console.warn("无法读取 WebView 留存的存档副本", storageError);
+      }
+      if (previousSave) {
+        const label = document.createElement("label");
+        label.htmlFor = "android-recovery-save";
+        label.textContent = "WebView 留存的存档副本（可能早于最后一次游戏进度）";
+        const backup = document.createElement("textarea");
+        backup.id = label.htmlFor;
+        backup.readOnly = true;
+        backup.rows = 5;
+        backup.style.width = "min(100%, 48rem)";
+        backup.value = previousSave;
+        const select = document.createElement("button");
+        select.type = "button";
+        select.textContent = "选中副本以便复制";
+        select.addEventListener("click", () => {
+          backup.focus();
+          backup.select();
+        });
+        loading.append(label, document.createElement("br"), backup, document.createElement("br"), select);
+      }
       throw error;
     }
   }

@@ -1692,12 +1692,14 @@ export function simulateTime(seconds, real, fast) {
 }
 
 window.onload = function() {
+  const loading = document.getElementById("loading");
+  if (loading.dataset.saveRecovery === "true") return;
   const supportedBrowser = browserCheck();
   GameUI.initialized = supportedBrowser;
   ui.view.initialized = supportedBrowser;
   setTimeout(() => {
     ElectronRuntime.updateZoom();
-    document.getElementById("loading").style.display = "none";
+    if (loading.dataset.saveRecovery !== "true") loading.style.display = "none";
   }, 500);
   if (!supportedBrowser) {
     GameIntervals.stop();
