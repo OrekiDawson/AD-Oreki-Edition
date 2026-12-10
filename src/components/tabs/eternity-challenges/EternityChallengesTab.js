@@ -15,7 +15,7 @@ export default {
       showAllChallenges: false,
       autoEC: false,
       isAutoECVisible: false,
-      hasUpgradeLock: false,
+      upgradeLockName: "",
       remainingECTiers: 0,
       hasAutoECTarget: false,
       autoECIsImmediate: false,
@@ -27,11 +27,6 @@ export default {
   computed: {
     challenges() {
       return EternityChallenges.all;
-    },
-    upgradeLockNameText() {
-      return RealityUpgrade(12).isLockingMechanics
-        ? RealityUpgrade(12).name
-        : ImaginaryUpgrade(15).name;
     },
     nextECText() {
       if (!this.autoEC) return "已暂停";
@@ -50,7 +45,7 @@ export default {
       this.isAutoECVisible = Perk.autocompleteEC1.canBeApplied;
       this.autoEC = player.reality.autoEC;
       const autoStart = EternityChallenges.autoComplete;
-      this.hasUpgradeLock = autoStart.hasUpgradeLock;
+      this.upgradeLockName = autoStart.upgradeLock?.name ?? "";
       this.remainingECTiers = EternityChallenges.remainingCompletions;
       this.hasAutoECTarget = Boolean(autoStart.nextChallenge);
       this.autoECIsImmediate = autoStart.isImmediate;
@@ -77,11 +72,11 @@ export default {
     >
       <div class="l-challenges-tab__auto-ec-timers">
         <span
-          v-if="hasUpgradeLock"
+          v-if="upgradeLockName"
           class="l-emphasis"
           data-v-eternity-challenges-tab
         >
-          因升级“{{ upgradeLockNameText }}”的条件锁，暂时禁用自动启动永恒挑战。
+          因升级“{{ upgradeLockName }}”的条件锁，暂时禁用自动启动永恒挑战。
         </span>
         <span v-else>
           自动启动状态：{{ nextECText }}

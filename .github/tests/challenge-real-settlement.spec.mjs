@@ -262,6 +262,14 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
     player.reality.lastAutoEC = interval + 123;
     autoEC.tick();
     const denied = { current: player.challenge.eternity.current, elapsed: player.reality.lastAutoEC };
+    for (const ec of EternityChallenges.all.slice(0, 6)) ec.completions = ec.maxCompletions;
+    player.challenge.eternity.unlocked = 8;
+    player.reality.lastAutoEC = interval;
+    const lockForOtherChallenge = autoEC.upgradeLock?.id ?? null;
+    autoEC.tick();
+    const unrelated = player.challenge.eternity.current;
+    player.challenge.eternity.current = 0;
+    player.challenge.eternity.unlocked = 7;
 
     ImaginaryUpgrade(15).hasPlayerLock = false;
     player.reality.lastAutoEC = interval - 1;
@@ -274,6 +282,8 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
       restrictionActive,
       interval,
       denied,
+      lockForOtherChallenge,
+      unrelated,
       notDue,
       started: player.challenge.eternity.current,
       left: player.reality.lastAutoEC,
@@ -283,6 +293,8 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
 
   expect(result.restrictionActive).toBe(true);
   expect(result.denied).toEqual({ current: 0, elapsed: result.interval + 123 });
+  expect(result.lockForOtherChallenge).toBeNull();
+  expect(result.unrelated).toBe(8);
   expect(result.notDue).toEqual({ current: 0, elapsed: result.interval - 1 });
   expect(result.started).toBe(7);
   expect(result.left).toBe(0);
