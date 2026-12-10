@@ -76,3 +76,60 @@ test("Chromium composition retains the edit and caret during a game UI update", 
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("前缀后缀");
 });
+
+
+test("组字确认的释放与长按不会泄漏给换焦后的全局快捷键", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    const editor = document.createElement("input");
+    const destination = document.createElement("button");
+    document.body.append(editor, destination);
+    let released = 0;
+    let pressed = 0;
+    GameKeyboard.bind("f8", () => { pressed++; }, "keydown");
+    GameKeyboard.bind("f8", () => { released++; }, "keyup");
+
+    const dispatch = (target, type, extra = {}) => target.dispatchEvent(new KeyboardEvent(type, {
+      key: "F8", code: "F8", keyCode: 119, which: 119, bubbles: true, ...extra,
+    }));
+    editor.focus();
+    editor.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    dispatch(editor, "keydown", { isComposing: true });
+    editor.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    destination.focus();
+    dispatch(destination, "keydown", { repeat: true });
+    dispatch(destination, "keyup");
+    const afterCandidate = { pressed, released };
+    dispatch(destination, "keydown");
+    dispatch(destination, "keyup");
+    return { afterCandidate, afterNextPress: { pressed, released } };
+  });
+
+  expect(result.afterCandidate).toEqual({ pressed: 0, released: 0 });
+  expect(result.afterNextPress).toEqual({ pressed: 1, released: 1 });
+});
+
+test("Shift 状态随真实组合键更新，进入编辑后释放", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.keyboard.down("Control");
+  await page.keyboard.down("Alt");
+  await page.keyboard.down("Shift");
+  expect(await page.evaluate(() => ui.view.shiftDown)).toBe(true);
+  await page.keyboard.up("Shift");
+  expect(await page.evaluate(() => ui.view.shiftDown)).toBe(false);
+  await page.keyboard.up("Alt");
+  await page.keyboard.up("Control");
+
+  await page.keyboard.down("Shift");
+  expect(await page.evaluate(() => ui.view.shiftDown)).toBe(true);
+  await page.evaluate(() => Modal.changeName.show());
+  const input = page.locator("input.c-modal-import__input");
+  await input.focus();
+  expect(await page.evaluate(() => ui.view.shiftDown)).toBe(false);
+  await page.keyboard.up("Shift");
+  await page.keyboard.down("Shift");
+  expect(await page.evaluate(() => ui.view.shiftDown)).toBe(false);
+  await page.keyboard.up("Shift");
+});
