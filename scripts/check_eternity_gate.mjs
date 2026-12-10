@@ -218,6 +218,7 @@ env.ecCompletions = [5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 let ec4EntryGoalMet = false;
 let ec4Bought = false;
 let ec4PreviouslyMet = false;
+let ec4Purchasable = false;
 globalThis.TimeStudy = Object.assign(
   id => ({ isBought: Math.abs(id - 143) < 1e-9 }),
   {
@@ -226,6 +227,7 @@ globalThis.TimeStudy = Object.assign(
       config: { requirement: id === 4 ? [143] : [171] },
       get isEntryGoalMet() { return id === 4 && ec4EntryGoalMet; },
       get wasRequirementPreviouslyMet() { return id === 4 && ec4PreviouslyMet; },
+      get canBeBought() { return id === 4 && ec4Purchasable; },
     }),
   },
 );
@@ -233,6 +235,8 @@ check("[R126] EC1～3 完成后目标为 EC4", A.nextUnfinishedEcId() === 4);
 check("[R126] EC4 只差真实无限次数时暂停自动永恒",
   A.ecEntryPending() === true);
 ec4EntryGoalMet = true;
+check("EC4 入口已达标但 TT 不足时放行永恒补足资源", A.ecEntryPending() === false);
+ec4Purchasable = true;
 check("[R126] EC4 峰值达标但研究未买下时继续暂停自动永恒",
   A.ecEntryPending() === true);
 ec4PreviouslyMet = true;
@@ -321,6 +325,20 @@ player.challenge.eternity.unlocked = 0;
       && purchases.includes("ec:5")
       && started === 5,
     `advanced=${advanced} started=${started} purchases=${purchases.join(",")}`);
+  player.challenge.eternity.unlocked = 0;
+  env.ecCompletions = [5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0];
+  globalThis.OrekiIu15Sprint = { skipEc7: true };
+  purchases.length = 0;
+  A.buyEcStudiesAndStart();
+  check("IU15 冲刺期间自动化不会购买 EC7 研究", !purchases.includes("ec:7"));
+  player.challenge.eternity.unlocked = 7;
+  started = 0;
+  check("已解锁的 EC7 在冲刺期间仍不得自动启动",
+    A.buyEcStudiesAndStart() === false && started === 0);
+  globalThis.OrekiIu15Sprint.skipEc7 = false;
+  check("冲刺结束后仍可从原版入口自动启动 EC7",
+    A.buyEcStudiesAndStart() === true && started === 7);
+  delete globalThis.OrekiIu15Sprint;
   A.realEternityAllowed = savedRealEternityAllowed;
   globalThis.TimeStudy = savedTimeStudy;
   globalThis.EternityChallenge = savedChallenge;
@@ -805,7 +823,7 @@ try {
     src.includes("if (!needsFirstSeed && !this.isEternityPointsBeyondReserve()) return false;"));
   check("不再无条件置 bought=true（只认真实返回值）",
     !src.includes("buyMaxTimeDimension(tier, 0.5);\n        bought = true;")
-    && src.includes("if (buyMaxTimeDimension(tier, 0.5) === true) bought = true;"));
+    && src.includes("if (buyMaxTimeDimension(tier, 0.5, false, spendLimit) === true) bought = true;"));
   {
     const tickBody = src.split("tick() {")[1]?.split("this._frame++;")[0] || "";
     check("tick 顺序：先买永恒升级，再买时间维度",
@@ -814,6 +832,35 @@ try {
   }
 }
 
+{
+  const savedDimension = globalThis.TimeDimension;
+  const savedBuy = globalThis.buyMaxTimeDimension;
+  const savedReserve = A.eternityUpgradeReserve;
+  const savedCurrency = globalThis.Currency;
+  let balance = new Decimal(10);
+  const budgets = [];
+  try {
+    globalThis.Currency = { ...savedCurrency, eternityPoints: { get value() { return balance; } } };
+    globalThis.TimeDimension = tier => ({ bought: tier === 1 ? 1 : 0, isUnlocked: tier <= 2, isAffordable: true });
+    A.eternityUpgradeReserve = () => new Decimal(10);
+    globalThis.buyMaxTimeDimension = (tier, fraction, maxAll, limit) => {
+      const budget = Decimal.min(balance.times(fraction), limit ?? balance);
+      budgets.push(budget.toNumber());
+      balance = balance.minus(budget);
+      return budget.gt(0);
+    };
+    check("TD 不可花掉刚好够下一项永恒升级的全部预留", A.buyTimeDimensions() === false && balance.eq(10));
+    balance = new Decimal(13);
+    budgets.length = 0;
+    check("TD 批购只花当前余额中超过预留的部分",
+      A.buyTimeDimensions() === true && balance.eq(10) && budgets.length === 1 && budgets[0] === 3);
+  } finally {
+    globalThis.TimeDimension = savedDimension;
+    globalThis.buyMaxTimeDimension = savedBuy;
+    globalThis.Currency = savedCurrency;
+    A.eternityUpgradeReserve = savedReserve;
+  }
+}
 // ---------------- ⑬ R101 P0：原版「自动永恒」单项开关（与 Android 同语义） ----------------
 //
 // 缺陷背景：tickEternity() 直接调原版「无确认永恒」入口，历史上只看 MOD 总开关
@@ -1007,7 +1054,7 @@ try {
   check("EC4 不得继续排除在入口等待之外",
     !src.includes("if (id === 1 || id === 4) return false;"));
   check("其它 EC 入口达标后不得继续压制自动永恒",
-    src.includes("if (id !== 4 || study.wasRequirementPreviouslyMet) return false;"));
+    src.includes("return id === 4 && !study.wasRequirementPreviouslyMet && study.canBeBought;"));
 }
 
 // ---------------- ⑭ [R114-03] 真实永恒单一门禁（EC / 膨胀 / TP 播种 / 退出膨胀） ----------------

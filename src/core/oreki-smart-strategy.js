@@ -258,7 +258,7 @@ const EVAL_MIN_INTERVAL_MS = 1000; // spec.conventions.evaluationPeriod 的默�
 
 /** 机制状态指纹：这些一变就必须立刻重算，不必等 1 s。 */
 function stateSignature() {
-  // [Oreki R44] 阶段识别现在依赖 12 个位，指纹必须全部覆盖 —— 漏一个就会出现
+  // [Oreki R44] 阶段识别依赖多个离散状态，指纹必须覆盖实际分界 —— 漏一个就会出现
   // 「阶段已经换了、决策还是旧的，最多延迟 1 s」；1 s 的延迟在「刚解锁时间膨胀」
   // 「刚打开天神页签」这种当帧就该换策略的节点上会直接买错东西。
   return [
@@ -271,6 +271,7 @@ function stateSignature() {
     EternityChallenge.isRunning ? 1 : 0,
     Pelle.isDoomed ? 1 : 0,
     player.break ? 1 : 0,
+    player.dimensionBoosts >= 1 ? 1 : 0,
     // 阶段分界用的计数位，只取「够不够」不取精确值，避免每买一棵研究就重算整条路线
     (player.timestudy?.studies?.length ?? 0) > 0 ? 1 : 0,
     (player.realities ?? 0) >= 2 ? 1 : 0,
@@ -300,14 +301,7 @@ function stateSignature() {
 function detectStage() {
   const hits = [];
   for (const stage of spec.stages ?? []) {
-    try {
-      if (evaluateCondition(stage.detect)) hits.push(stage);
-    } catch (e) {
-      // 单个阶段的条件不可求值（例如写成说明性字符串）不致命：跳过它继续下一个。
-      // 这与 failSafe 的「整体停机」不冲突 —— failSafe 管的是致命错误，
-      // 这里管的是 spec 里本来就写不清楚的那几条。
-      continue;
-    }
+    if (evaluateCondition(stage.detect)) hits.push(stage);
   }
   if (!hits.length) return { stage: null, tied: [] };
 
@@ -439,10 +433,9 @@ const ROUTE_GOAL_PROGRESS = {
   // 打破无限之前那一段（`breakInfinity`）刻意**不登记**：它的门槛是「间隔拉满 15 级」，
   // 不是任何一种货币余额，硬编一个 IP 阈值等于编数字 ⇒ 该段 ETA 一律 null。
   infinityDimensions: { res: "infinityPoints", completeness: "full", threshold: () => Player.eternityGoal, done: () => PlayerProgress.eternityUnlocked() === true },
-  // 解锁现实 = 买下膨胀研究 6（`TimeStudy.reality`，dilation-time-study.js:113）
-  eternity: { res: "timeTheorems", completeness: "partial", threshold: () => TimeStudy.reality.cost, done: () => PlayerProgress.realityUnlocked() === true },
-  timeStudy: { res: "timeTheorems", completeness: "partial", threshold: () => TimeStudy.reality.cost, done: () => PlayerProgress.realityUnlocked() === true },
-  // 膨胀段的终点同样是「解锁现实」，所以沿用同一条阈值；`partial` 的自证逻辑见 estimateGoalEta()
+  // 永恒与时间研究的出口是解锁膨胀；额外研究和挑战条件不由 TT 成本推断。
+  eternityTimeStudy: { res: "timeTheorems", completeness: "partial", threshold: () => TimeStudy.dilation.cost, done: () => PlayerProgress.dilationUnlocked() === true },
+  // 膨胀段的出口是解锁现实。`partial` 的自证逻辑见 estimateGoalEta()。
   dilation: { res: "timeTheorems", completeness: "partial", threshold: () => TimeStudy.reality.cost, done: () => PlayerProgress.realityUnlocked() === true },
 };
 
@@ -651,28 +644,28 @@ function scoreRoute(route, priority, goalEta) {
       ? { level: "medium", reasons: ["首步就是重置类动作，重置成本不可回收"] }
       : { level: "none", reasons: [] };
 
-  // ② 资源成本：排在「推进目标」之前、需要花钱的动词，各自的重赚时间之和。
-  //    这里不区分哪个动词才是目标推进项 —— 一律计入代价，谁排前面代价就到谁为止。
+  const unlocks = Array.isArray(binding?.advances) ? binding.advances.slice() : [];
+  const firstAdvance = head.findIndex(verbId => unlocks.includes(verbId));
+  // ② 路线绑定中，只有先于首个目标推进动作的成本会拖慢到达该动作。
   let penaltySec = 0;
   const penaltyDetail = [];
   let unknownPenaltyCount = 0;
-  for (const verbId of head) {
+  for (const verbId of head.slice(0, firstAdvance < 0 ? head.length : firstAdvance)) {
     const p = verbPenalty(verbId);
     if (!p.known) unknownPenaltyCount++;
     else if (p.penalty > 0) penaltyDetail.push({ verb: verbId, sec: Math.round(p.penalty * 10) / 10, why: p.why });
     penaltySec += p.penalty;
   }
 
-  // ④ 预计剩余现实秒：目标距离 + 前面这些动作的重赚时间。
-  //    目标距离读不到就是 null —— 排序随即退化为「风险 → 操作数」。
-  const etaRealSec = goalEta.eta === null ? null : goalEta.eta + penaltySec;
+  // ④ 无法估算目标、缺少目标动作，或前置成本无法读取时，路线耗时仍然未知。
+  const measured = goalEta.eta !== null && firstAdvance >= 0 && unknownPenaltyCount === 0;
+  const etaRealSec = measured ? goalEta.eta + penaltySec : null;
+  let etaReason = goalEta.reason;
+  if (firstAdvance < 0) etaReason = "no-goal-advance";
+  else if (unknownPenaltyCount > 0) etaReason = "pre-advance-cost-unknown";
 
   // ⑥ 执行复杂度
   const ops = head.length;
-
-  // ③ 解锁：这条路线是否把「会推进阶段目标」的动词排在最前。
-  //    绑定里的 `advances` 由 spec 显式给出（数据），不由本文件猜。
-  const unlocks = Array.isArray(binding?.advances) ? binding.advances.slice() : [];
 
   return {
     id: route.id,
@@ -683,7 +676,7 @@ function scoreRoute(route, priority, goalEta) {
     resourceCostDetail: penaltyDetail,
     unlocks,
     etaRealSec: etaRealSec === null ? null : Math.round(etaRealSec * 10) / 10,
-    etaReason: goalEta.reason,
+    etaReason,
     risk,
     ops,
     // 与 spec 原序的差异位数。只作为**最后一级**决胜键：
@@ -734,7 +727,7 @@ function selectRoute(scores, now) {
     routeState.id = null;
     routeState.eta = null;
     routeState.reason = "no-executable-route";
-    return null;
+    return { changed: false, kind: "none", reason: routeState.reason };
   }
   const ranked = viable.slice().sort((a, b) => compareScores(a, b));
   const best = ranked[0];
@@ -835,7 +828,7 @@ function planRoute(stage, strategy, now) {
       ? "unknown"
       : (goalEta.completeness === "full" ? "measured" : "lower-bound"),
     goalCompleteness: goalEta.completeness ?? null,
-    etaReason: goalEta.reason,
+    etaReason: chosen?.etaReason ?? goalEta.reason,
     goalRes: goalEta.res,
     goalBalanceL: goalEta.balanceL === null ? null : Math.round(goalEta.balanceL * 100) / 100,
     goalThresholdL: goalEta.thresholdL === null ? null : Math.round(goalEta.thresholdL * 100) / 100,
@@ -865,22 +858,12 @@ function planRoute(stage, strategy, now) {
  */
 export function evaluate(force = false) {
   const now = Date.now();
-  // 指纹本身也可能抛（任一全局读抛出时）—— 它必须在 try 里，
-  // 否则 failSafe 会被绕过：实测自测里 `player.break` 变成会抛的 getter 时，
-  // 异常从 stateSignature() 直接飞到了调用方。
-  let sig = "";
   try {
-    sig = stateSignature();
-  } catch (e) {
-    sig = `sig-error:${(e && e.message) || e}`;
-  }
-  if (!force && sig === lastSignature && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
-    // 节流期间不能整份照抄缓存：`manualHold` 是有寿命的，抄一份过期/已清空的 hold
-    // 会让面板显示「已暂停 58 秒」而实际早已恢复 —— 实测自测里 `clearManualHolds()`
-    // 之后缓存仍在让路，执行层整整 1 秒不动手，且面板时间不动。
-    return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
-  }
-  try {
+    const sig = stateSignature();
+    if (!force && sig === lastSignature && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
+      // 节流时仍重算手动保护窗口，避免把已到期的保护沿用到下一次求值。
+      return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
+    }
     assertSpecLeaves();
     const { stage } = detectStage();
     if (!stage) throw new Error("no-stage-matched");
@@ -957,6 +940,7 @@ export function evaluate(force = false) {
     // spec.conventions.failSafe：整体停机 + 回落到 lastKnownGoodStrategy，禁止抛到主循环
     lastError = String((e && e.message) || e);
     degradedCount++;
+    lastSignature = "";
     if (lastKnownGood) {
       return { ...lastKnownGood, degraded: true, error: lastError, at: now };
     }

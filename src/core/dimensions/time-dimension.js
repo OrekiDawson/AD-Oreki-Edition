@@ -47,8 +47,9 @@ export function toggleAllTimeDims() {
   }
 }
 
-export function buyMaxTimeDimension(tier, portionToSpend = 1, isMaxAll = false) {
-  const canSpend = Currency.eternityPoints.value.times(portionToSpend);
+export function buyMaxTimeDimension(tier, portionToSpend = 1, isMaxAll = false, spendLimit = null) {
+  const requestedBudget = Currency.eternityPoints.value.times(portionToSpend);
+  const canSpend = spendLimit === null ? requestedBudget : Decimal.min(requestedBudget, spendLimit);
   const dim = TimeDimension(tier);
   if (canSpend.lt(dim.cost)) return false;
   if (tier > 4) {

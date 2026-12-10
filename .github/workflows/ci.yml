@@ -95,6 +95,7 @@ jobs:
         if: needs.classify.outputs.run_game == 'true'
         run: |
           node scripts/check_stage_gate.mjs
+          node scripts/check_stage_detect.mjs
           node scripts/复制器自动解锁测试.mjs
           node scripts/check_game_pace.mjs
           node scripts/check_speed_stage.mjs

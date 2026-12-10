@@ -168,13 +168,13 @@ globalThis.Autobuyer = { bigCrunch: { get hasMaxedInterval() { return S.maxedInt
 globalThis.GameEnd = { get originalEndProgress() { return S.endState; } };
 globalThis.TimeStudy = {
   reality: { get cost() { return 1e9; } },
-  dilation: { get isBought() { return S.dilationUnlocked; } },
+  dilation: { get isBought() { return S.dilationUnlocked; }, get cost() { return 5000; } },
 };
 
 // ════════════════════════════════════════════════════════════════════
 // 2. import 真实解释器（依赖上面的全局，所以必须放在后面）
 // ════════════════════════════════════════════════════════════════════
-const { evaluate, evaluateCondition } = await import(
+const { evaluate, evaluateCondition, _internals } = await import(
   new URL("../src/core/oreki-smart-strategy.js", import.meta.url)
 );
 
@@ -451,5 +451,79 @@ if (purchaseHits !== 0) fail(`解释器出现 purchase ${purchaseHits} 次，违
 else ok("解释器全文 0 处 purchase");
 
 // ════════════════════════════════════════════════════════════════════
+setState({});
+const previousClock = Date.now;
+try {
+  let now = previousClock();
+  Date.now = () => now;
+  if (evaluate(true).stage?.id !== "early") fail("新档应从开局策略开始");
+  S.dimensionBoosts = 1;
+  now += 20;
+  if (evaluate().stage?.id !== "preInfinity") fail("首次维度提升须立刻刷新阶段策略");
+  else ok("首次维度提升须立刻刷新阶段策略");
+  S.dimensionBoosts = 0;
+  now += 20;
+  if (evaluate().stage?.id !== "early") fail("维度提升重置后须立刻刷新阶段策略");
+} finally {
+  Date.now = previousClock;
+}
+setState({});
+const opening = evaluate(true);
+const originalInfinityUnlocked = PlayerProgress.infinityUnlocked;
+try {
+  S.doomed = true;
+  let reads = 0;
+  PlayerProgress.infinityUnlocked = () => {
+    if (++reads === 1) return false; // Fingerprint succeeds; stage evaluation then loses its input.
+    throw new Error("阶段输入读取失败");
+  };
+  const failed = evaluate(true);
+  if (!failed.degraded || failed.stage?.id !== opening.stage?.id || !failed.error?.includes("阶段输入读取失败")) {
+    fail("阶段读取异常必须保留上次有效决策并停止执行");
+  }
+
+  // A failed forced evaluation must also invalidate an otherwise reusable same-signature decision.
+  PlayerProgress.infinityUnlocked = originalInfinityUnlocked;
+  const recovered = evaluate(true);
+  PlayerProgress.infinityUnlocked = () => {
+    if (++reads % 2 === 1) return false;
+    throw new Error("阶段重复读取失败");
+  };
+  reads = 0;
+  if (!evaluate(true).degraded) fail("强制读取异常必须暂停");
+  reads = 0;
+  if (!evaluate().degraded) fail("读取仍异常时不得复用未降级的旧缓存");
+
+  PlayerProgress.infinityUnlocked = () => { throw new Error("阶段指纹读取失败"); };
+  const missingFingerprint = evaluate(true);
+  if (!missingFingerprint.degraded || missingFingerprint.stage?.id !== recovered.stage?.id ||
+      !missingFingerprint.error?.includes("阶段指纹读取失败")) {
+    fail("指纹读取异常必须进入同一降级路径");
+  }
+} finally {
+  PlayerProgress.infinityUnlocked = originalInfinityUnlocked;
+}
+if (evaluate(true).stage?.id !== "doomed") fail("阶段读取恢复后应继续采用当前合法策略");
+else ok("阶段读取恢复后应继续采用当前合法策略");
+setState({ eternities: 1 });
+const theoremThreshold = _internals.estimateGoalEta("eternityTimeStudy");
+if (theoremThreshold.res !== "timeTheorems" || theoremThreshold.thresholdL !== Math.log10(TimeStudy.dilation.cost) ||
+    theoremThreshold.completeness !== "partial") fail("合并后的永恒阶段应采用真实膨胀研究成本");
+
+const eternityPriority = ["buyTimeTheorem", "buyTimeStudy", "eternity"];
+const measuredGoal = { eta: 120, reason: "measured" };
+const theoremFirst = _internals.scoreRoute({ id: "eternity-tt-first" }, eternityPriority, measuredGoal);
+if (theoremFirst.etaRealSec !== null || theoremFirst.resourceCostUnknownVerbs !== 1) {
+  fail("目标前成本未知时不得给出路线预计耗时");
+}
+const challengeFirst = _internals.scoreRoute({ id: "eternity-ec-first" }, eternityPriority, measuredGoal);
+if (challengeFirst.etaRealSec !== measuredGoal.eta || challengeFirst.resourceCostUnknownVerbs !== 0) {
+  fail("推进目标之后的动作不能计入路线成本");
+}
+const disqualified = _internals.scoreRoute({ id: "unbound" }, eternityPriority, measuredGoal);
+const routeResult = _internals.selectRoute([disqualified], Date.now());
+if (routeResult?.changed !== false || routeResult?.reason !== "no-executable-route") {
+  fail("无可执行路线时应保留淘汰原因");
+}
 console.log(failures === 0 ? "\n全部通过\n" : `\n失败 ${failures} 项\n`);
 process.exit(failures === 0 ? 0 : 1);
