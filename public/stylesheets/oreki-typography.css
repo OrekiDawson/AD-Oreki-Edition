@@ -26,9 +26,9 @@
 :lang(zh-TW)[lang],
 :lang(zh-HK)[lang],
 :lang(zh-MO)[lang] {
-  --oreki-misans: "MiSans TC Variable", "MiSans TC", "MiSans Variable", MiSans;
+  --oreki-misans: "MiSans TC Variable", "MiSans TC";
   --oreki-font-fallbacks: "MiSans L3", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei",
-    "Oreki Noto CJK", system-ui, sans-serif;
+    "Oreki Noto CJK TC", system-ui, sans-serif;
 }
 
 body, [lang]:not(html) {

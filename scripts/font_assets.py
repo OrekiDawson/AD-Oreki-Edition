@@ -20,6 +20,10 @@ OPEN_FILES = {
         NOTO + "Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf",
         "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
     ),
+    "NotoSansCJKtc-Regular.otf": (
+        NOTO + "Sans/OTF/TraditionalChinese/NotoSansCJKtc-Regular.otf",
+        "dce08bd4fd91aa8aa76ed8fea4b694c2dfb8550f67871e326843212ddbeb88b4",
+    ),
     "NotoSansCJK-OFL.txt": (NOTO + "LICENSE", "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"),
     "JetBrainsMono.woff2": (
         JETBRAINS + "fonts/webfonts/JetBrainsMono-Regular.woff2",
@@ -65,10 +69,16 @@ def verify(path: Path, expected: str) -> None:
 
 def cached_file(cache: Path, filename: str, url: str, digest: str) -> Path:
     path = cache / filename
+    offline = environ.get("OREKI_FONT_OFFLINE") == "1"
     if path.exists():
-        verify(path, digest)
-        return path
-    if environ.get("OREKI_FONT_OFFLINE") == "1":
+        try:
+            verify(path, digest)
+        except ValueError:
+            if offline:
+                raise
+        else:
+            return path
+    if offline:
         raise FileNotFoundError(f"离线字体缓存缺少 {filename}: {cache}")
     cache.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=cache, suffix=".part", delete=False) as handle:
