@@ -12,6 +12,34 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("特蕾莎最后一次注入只扣除实际进入容器的现实机器", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/teresa.js", import.meta.url), "utf8");
+  const start = source.indexOf("export const Teresa = ");
+  const end = source.indexOf("class PerkShopUpgradeState", start);
+  const storage = { pouredAmount: 0 };
+  let previousCharge = 0;
+  let unlockChecks = 0;
+  const currency = {
+    value: new Decimal(1e18),
+    subtract(amount) { previousCharge = amount; this.value = this.value.minus(amount); },
+  };
+  const teresa = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\nTeresa;`, {
+    player: { celestials: { teresa: storage } }, Quotes: {}, Currency: { realityMachines: currency },
+    TeresaUnlocks: { all: [{ unlock() { unlockChecks++; } }] },
+  });
+  storage.pouredAmount = teresa.pouredAmountCap - 1e16;
+  const remaining = teresa.pouredAmountCap - storage.pouredAmount;
+  const balance = currency.value;
+  teresa.pourRM(1);
+  assert.equal(storage.pouredAmount, teresa.pouredAmountCap);
+  assert.equal(previousCharge, remaining);
+  assert.equal(currency.value.eq(balance.minus(remaining)), true);
+  assert.equal(unlockChecks, 1);
+  teresa.pourRM(1);
+  assert.equal(unlockChecks, 1);
+  assert.equal(currency.value.eq(balance.minus(remaining)), true);
+});
+
 test("无名氏的真实时间储存遵守解锁条件和精确上限", () => {
   const source = readFileSync(new URL("../../src/core/celestials/enslaved.js", import.meta.url), "utf8");
   const start = source.indexOf("export const Enslaved = ");
