@@ -326,7 +326,9 @@ export const OrekiEndgameAutomation = {
         }
         return "tier 已到 8 且四个前置齐全，本帧购买未成功（下一帧重试）";
       }
-      if (Laitela.isRunning) return "run 在位，正在等同一次现实结算熵（必须落在现实前 30 秒内）";
+      if (Laitela.isRunning) {
+        return `挑战进行中，等待本次现实的熵结算（升阶须少于 ${OREKI_LAITELA_TIER_WINDOW_SEC} 秒）`;
+      }
       if (!(Number(player.celestials.laitela.entropy) >= 0)) {
         return "熵已被上一次完成置为 -1，等现实重置把它清回 0";
       }
