@@ -146,6 +146,12 @@ function readLegacyRecord(saveKey) {
   return record?.saveId === Number(saveKey.split(":")[1]) ? record : null;
 }
 
+function clearLegacyRecord(saveKey) {
+  try {
+    if (readLegacyRecord(saveKey)) globalThis.localStorage.removeItem(ORIGINAL_STORAGE_KEY);
+  } catch (e) { /* malformed or unavailable legacy storage is independent of the scoped record */ }
+}
+
 function readOriginalRecord(saveKey) {
   try {
     const scoped = readStoredRecord(originalStorageKey(saveKey));
@@ -173,6 +179,7 @@ function rememberManagedWrite(saveKey, key, actual, target) {
   record.fields[key].written = serializeManagedValue(target);
   try {
     globalThis.localStorage?.setItem(originalStorageKey(saveKey), JSON.stringify(record));
+    clearLegacyRecord(saveKey);
   } catch (e) { /* persistence failure leaves the in-memory baseline usable */ }
 }
 
@@ -606,7 +613,7 @@ export function releaseAll({ autobuyers = null } = {}) {
   if (!restoreFailed) {
     STATE.originalRecords.delete(saveKey);
     try {
-      if (readLegacyRecord(saveKey)) globalThis.localStorage.removeItem(ORIGINAL_STORAGE_KEY);
+      clearLegacyRecord(saveKey);
       globalThis.localStorage?.removeItem(originalStorageKey(saveKey));
     } catch (e) { /* ignore unavailable storage */ }
   }

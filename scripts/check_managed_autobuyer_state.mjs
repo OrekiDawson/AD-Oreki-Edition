@@ -544,6 +544,34 @@ test("仅同一创建时间唯一归属的存档可恢复旧格式记录", () =>
   assert.equal(globalThis.localStorage.getItem(legacyKey), null);
 });
 
+test("成功保存槽位记录后旧记录不能被复制档再次认领", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  globalThis.localStorage.setItem(legacyKey, JSON.stringify(legacy));
+  registry.ipMult.isActive = false;
+  apply(1);
+  assert.equal(globalThis.localStorage.getItem(legacyKey), null);
+
+  GameStorage.saves[1] = { ...player };
+  GameStorage.saves[0] = null;
+  GameStorage.currentSlot = 1;
+  globalThis.player = GameStorage.saves[1];
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), false);
+  assert.equal(registry.tickspeed.mode, 1);
+});
+
+test("旧记录损坏不影响清理已释放的槽位记录", () => {
+  registry.tickspeed.mode = 100;
+  apply(1);
+  localStorage.setItem("oreki.managedAutobuyerOriginals", '{"half"');
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(localStorage.getItem("oreki.managedAutobuyerOriginals:0:111"), null);
+  registry.tickspeed.mode = 80;
+  apply(2);
+  Managed.releaseAll({ autobuyers: registry });
+  assert.equal(registry.tickspeed.mode, 80);
+});
+
 console.log(`\nR116-02 托管自动购买器夹具：${passed} PASS / ${failed} FAIL`);
 if (failed) process.exit(1);
 process.exit(0);
