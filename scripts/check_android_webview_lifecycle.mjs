@@ -111,10 +111,14 @@ async function checkPortableSaveImport(page, previousPid) {
   const pid = readAndroidApplicationPid(device, app);
   assert.notEqual(pid, previousPid, "导入后必须由新进程读取持久化结果");
   const restored = await (await gamePage(pid)).evaluate(() => ({
-    slot: GameStorage.currentSlot, id: player.records.gameCreatedTime, realities: player.realities,
+    slot: GameStorage.currentSlot,
+    id: player.records.gameCreatedTime,
+    infinities: String(player.infinities),
+    eternities: String(player.eternities),
+    realities: player.realities,
   }));
   assert.deepEqual(restored, {
-    slot: importResult.slot, id: importResult.expected.id, realities: importResult.expected.realities,
+    slot: importResult.slot, ...importResult.expected,
   });
   receipt.portableSaveImport = "PASS";
   receipt.portableSaveSha256 = createHash("sha256").update(fixtureBytes).digest("hex");
