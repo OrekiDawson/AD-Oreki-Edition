@@ -1,7 +1,7 @@
 # Kody PR Summary 使用规范
 
 日期：2026-11-23
-状态：全局已启用；五个已接入仓库生效，实跑验证见第 7 节。
+团队配置及过往实跑见下文。现行 AD MOD 三仓审查入口、节奏及配置回读见[远端快照](Kody规则快照.md)，主工程的 PR Summary 保持关闭。
 
 ## 1. 适用范围
 
@@ -22,7 +22,7 @@ Kodus 官方 CLI 0.4.22 暴露的原生配置：
 | 配置 | 值 | 说明 |
 |---|---|---|
 | `automatedReviewActive` | `true` | 五个已接入仓库启用全局审查；未来仓仍需单独接入 |
-| `reviewCadence.type` | `auto_pause` | 全局低重复节奏；Wiki 保留 `automatic` 仓库例外 |
+| `reviewCadence.type` | `auto_pause` | 全局低重复节奏；主工程、Web 发布仓及 Wiki 各以 `automatic` 仓库配置覆盖 |
 | `reviewCadence.timeWindow` | `15` | `auto_pause` 的推送统计窗口（分钟） |
 | `reviewCadence.pushesToTrigger` | `3` | 窗口内达到 3 次推送时暂停自动审查 |
 | `runOnDraft` | `false` | Draft 不自动审查 |
@@ -32,7 +32,7 @@ Kodus 官方 CLI 0.4.22 暴露的原生配置：
 | `summary.customInstructions` | 简体中文五项指令 | 见下 |
 | `suggestionControl.severityLevelFilter` | `medium` | 过滤纯风格与低价值噪声 |
 | `suggestionControl.groupingMode` | `minimal` | 减少碎片评论 |
-| 模型 | 未启用 Heavy | 继续遵守现有 Balanced、预算、余额和并发限制 |
+| 模型 | 未启用 Heavy | 继续遵守Balanced、服务商套餐边界及实际预算 |
 
 官方原生只提供 `none / replace / concatenate` 的新提交策略，不提供“只在有效 Diff 变化时更新、忽略评论或重复触发”的精细去重。因此当前选择 `none`，优先避免每次推送重复消耗 Token；代价是同一 PR 后续有效提交不会自动刷新摘要。
 
