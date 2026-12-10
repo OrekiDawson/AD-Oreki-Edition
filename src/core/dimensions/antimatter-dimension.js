@@ -141,14 +141,18 @@ function applyNDMultipliers(mult, tier) {
   return multiplier;
 }
 
+function infinityChallengeFourExponent(tier) {
+  const challenge = InfinityChallenge(4);
+  return challenge.isRunning && player.postC4Tier !== tier ? challenge.effectValue : 1;
+}
+
 function applyNDPowers(mult, tier) {
   let multiplier = mult;
   const glyphPowMultiplier = getAdjustedGlyphEffect("powerpow");
   const glyphEffarigPowMultiplier = getAdjustedGlyphEffect("effarigdimensions");
 
-  if (InfinityChallenge(4).isRunning && player.postC4Tier !== tier) {
-    multiplier = multiplier.pow(InfinityChallenge(4).effectValue);
-  }
+  const ic4Exponent = infinityChallengeFourExponent(tier);
+  if (ic4Exponent !== 1) multiplier = multiplier.pow(ic4Exponent);
   if (InfinityChallenge(4).isCompleted) {
     multiplier = multiplier.pow(InfinityChallenge(4).reward.effectValue);
   }
@@ -578,6 +582,13 @@ class AntimatterDimensionState extends DimensionState {
 
   get multiplier() {
     return GameCache.antimatterDimensionFinalMultipliers[this.tier].value;
+  }
+
+  get infinityChallengeFourPenalty() {
+    const exponent = infinityChallengeFourExponent(this.tier);
+    if (exponent === 1 || EternityChallenge(11).isRunning) return DC.D1;
+    // 对照接受相同基础倍率的未削弱维度，后续幂及膨胀由各自面板项展示。
+    return applyNDMultipliers(DC.D1, this.tier).pow(exponent - 1);
   }
 
   get cappedProductionInNormalChallenges() {
