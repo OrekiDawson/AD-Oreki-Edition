@@ -163,4 +163,4 @@ jobs:
           name: ${{ steps.candidate.outputs.evidence }}
           path: ${{ runner.temp }}/web-gameplay/summary.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30

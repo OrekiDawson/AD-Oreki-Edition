@@ -9,9 +9,11 @@ import { fileURLToPath } from "node:url";
 
 const deploy = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
 assert.match(deploy, /approved_sha:/);
-assert.match(deploy, /workflow_run:\s+workflows: \[Web 持续集成, Web 静态制品验证\]\s+branches: \[main\]/);
+assert.match(deploy, /workflow_run:\s+workflows: \[Web 持续集成, Web 静态制品验证, Web 云端真实新档长跑, 核验 Kody 审查\]/);
 assert.match(deploy, /github\.event\.workflow_run\.event == 'push'/);
-assert.match(deploy, /ref: \$\{\{ github\.event\.workflow_run\.head_sha \|\| inputs\.approved_sha \}\}/);
+assert.match(deploy, /ref: \$\{\{ inputs\.approved_sha \|\| github\.sha \}\}/);
+assert.match(deploy, /github\.ref == 'refs\/heads\/main'/);
+assert.match(deploy, /github\.event\.workflow_run\.head_repository\.id == 1457557422/);
 assert.match(deploy, /git rev-parse HEAD/);
 assert.match(deploy, /branches\/main/);
 assert.match(deploy, /actions\/workflows\/ci\.yml\/runs\?head_sha=/);
@@ -23,12 +25,13 @@ assert.match(deploy, /--release-run-id "\$WEB_LONG_RUN_ID" --release-wasm-sha256
 assert.match(deploy, /if \[\[ "\$actual" != "\$TESTED_WASM" \]\]; then[\s\S]*?exit 1[\s\S]*?fi/);
 assert.match(deploy, /^  dispatch:\n    name: [^\n]+\n    needs: gate\n    if: needs\.gate\.outputs\.ready == 'true'$/m);
 assert.match(deploy, /environment: web-production/);
-assert.match(deploy, /^        id: acceptance\n        if: steps\.ci\.outputs\.sha != ''\n        run: bash scripts\/check_web_release_acceptance\.sh$/m);
+assert.match(deploy, /^        id: acceptance\n        if: steps\.ci\.outputs\.sha != ''\n        env:\n(?:          .+\n)+        run: bash scripts\/check_web_release_acceptance\.sh$/m);
 assert.match(deploy, /actions\/create-github-app-token@/);
 assert.match(deploy, /approved-static-deployment/);
 assert.match(deploy, /artifact_digest:\$digest/);
 assert.match(deploy, /build_run_id:\$build/);
 assert.match(deploy, /ci_run_id:\$ci/);
+assert.match(deploy, /delivery_key:\$key/);
 assert.match(deploy, /repositories: AD-Oreki-Edition-Web/);
 assert.doesNotMatch(deploy, /per_page=1\b|PAGES_DEPLOY_TOKEN/);
 assert.doesNotMatch(deploy, /git -C pages-site push|rsync -a --delete .*pages-site/);
@@ -61,11 +64,11 @@ try {
   const output = join(workspace, "output");
   const summary = join(workspace, "summary");
   const acceptance = fileURLToPath(new URL("./check_web_release_acceptance.sh", import.meta.url));
-  const checkReceipt = () => {
+  const checkReceipt = (event = {}) => {
     rmSync(output, { force: true });
     const result = spawnSync("bash", [acceptance], {
       cwd: workspace,
-      env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary },
+      env: { ...process.env, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, ...event },
       encoding: "utf8",
     });
     assert.ifError(result.error);
@@ -101,6 +104,12 @@ try {
   writeReceipt(tested);
   const valid = checkReceipt();
   assert.equal(valid.status, 0, valid.stdout + valid.stderr);
+  assert.equal(readFileSync(output, "utf8"), accepted);
+
+  const longRun = { TRIGGER_WORKFLOW: ".github/workflows/gameplay-long-run.yml", TRIGGER_RUN_ID: "41" };
+  assert.equal(checkReceipt(longRun).status, 0);
+  assert.equal(readFileSync(output, "utf8"), "ready=false\n");
+  assert.equal(checkReceipt({ ...longRun, TRIGGER_RUN_ID: runId }).status, 0);
   assert.equal(readFileSync(output, "utf8"), accepted);
 
   for (const [wasm, run] of [["", runId], [wasmSha256, ""]]) {
@@ -156,6 +165,74 @@ try {
     const restored = checkReceipt();
     assert.equal(restored.status, 0, restored.stdout + restored.stderr);
     assert.equal(readFileSync(output, "utf8"), accepted);
+  }
+
+  const deliveryShell = deploy.split('        id: delivery\n')[1].split('      - uses: actions/checkout')[0]
+    .split('        run: |\n')[1].replace(/^ {10}/gm, "");
+  const fakeActions = String.raw`
+gh() {
+  case "$*" in
+    *"/branches/main"*) printf '%s\n' "$SHA" ;;
+    *"/deploy-static-release.yml/runs?"*)
+      local request_id='99-2'
+      [[ "$DELIVERY_MODE" != fresh ]] || request_id='100-1'
+      if [[ "$DELIVERY_MODE" == fresh && ! -e dispatched ]]; then
+        printf '[{"workflow_runs":[]}]\n'
+      else
+        jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" --arg mode "$DELIVERY_MODE" '
+          {id:123, path:".github/workflows/deploy-static-release.yml", head_branch:"main",
+           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title} |
+          if $mode == "duplicate" then [.,(.|.id=124)] else [.] end | [{workflow_runs:.}]'
+      fi
+      ;;
+    *"/dispatches --input -"*) cat > dispatched ;;
+    *"run watch"*) ;;
+    *"/actions/runs/123 --jq"*) printf '2\n' ;;
+    *"/actions/runs/88"*) jq -cn --arg sha "$SHA" '
+      {head_sha:$sha,head_repository:{id:1457557422},head_branch:"main",
+       path:".github/workflows/ci.yml",event:"push",conclusion:"success"}' ;;
+    *"run download"*)
+      local request_id='99-2' tested="$TESTED_WASM"
+      [[ "$DELIVERY_MODE" != fresh ]] || request_id='100-1'
+      [[ "$DELIVERY_MODE" != bad_wasm ]] || tested="$(printf '%064d' 0)"
+      mkdir -p pages-delivery-receipt
+      jq -cn --arg request "$request_id" --arg key "$SHA-$ARTIFACT_ID" --arg sha "$SHA" \
+        --arg digest "$ARTIFACT_DIGEST" --arg wasm "$tested" '
+        {request_id:$request,delivery_key:$key,source_sha:$sha,ci_run_id:"88",build_run_id:"45",artifact_id:"46",
+         artifact_digest:$digest,version:"1.2.3",pages_run_id:"123",pages_run_attempt:"2",
+         wasm_sha256:$wasm,site:"https://oreki.net/",cd_status:"PASS"}' > pages-delivery-receipt/pages-delivery-receipt.json
+      ;;
+    *) printf 'Unexpected GitHub fixture call: %s\n' "$*" >&2; return 1 ;;
+  esac
+}
+timeout() { shift; "$@"; }
+sleep() { :; }
+`;
+  for (const scenario of ["fresh", "existing", "duplicate", "bad_wasm"]) {
+    rmSync(join(workspace, "dispatched"), { force: true });
+    rmSync(output, { force: true });
+    const delivery = spawnSync("bash", ["-s"], {
+      cwd: workspace,
+      input: `${fakeActions}\n${deliveryShell}`,
+      env: {
+        ...process.env, GH_TOKEN: "fixture", SOURCE_TOKEN: "fixture", SHA: tested, TESTED_WASM: wasmSha256,
+        GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: "1", PAGES_REPO: "OrekiDawson/AD-Oreki-Edition-Web",
+        GITHUB_REPOSITORY: "OrekiDawson/AD-Oreki-Edition", CI_RUN: "89", BUILD_RUN: "45", ARTIFACT_ID: "46",
+        ARTIFACT_DIGEST: `sha256:${"a".repeat(64)}`, VERSION: "1.2.3", DELIVERY_MODE: scenario,
+        RUNNER_TEMP: ".", GITHUB_OUTPUT: "output", GITHUB_STEP_SUMMARY: "summary",
+      },
+      encoding: "utf8",
+    });
+    assert.ifError(delivery.error);
+    const success = scenario === "fresh" || scenario === "existing";
+    assert.equal(delivery.status === 0, success, `${scenario}: ${delivery.stderr} ${delivery.stdout}`);
+    assert.equal(existsSync(output), success);
+    assert.equal(existsSync(join(workspace, "dispatched")), scenario === "fresh");
+    if (scenario === "fresh") {
+      const payload = JSON.parse(readFileSync(join(workspace, "dispatched"), "utf8")).client_payload;
+      assert.equal(payload.delivery_key, `${tested}-46`);
+      assert.equal(payload.request_id, "100-1");
+    }
   }
 } finally {
   rmSync(workspace, { recursive: true });
