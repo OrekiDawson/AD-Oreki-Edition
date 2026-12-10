@@ -1,0 +1,91 @@
+import { expect, test } from "@playwright/test";
+
+async function openSaveOptions(page) {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => Tab.options.saving.show(true));
+}
+
+async function nameCurrentSave(page, name) {
+  const input = page.getByPlaceholder("自定义名称");
+  await input.fill(name);
+  await input.press("Tab");
+}
+
+async function exportFile(page, controls, path) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    controls.getByRole("button", { name: "以文件形式导出" }).click(),
+  ]);
+  await download.saveAs(path);
+}
+
+async function chooseFile(page, control, file) {
+  const [chooser] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    control.click(),
+  ]);
+  await chooser.setFiles(file);
+}
+
+test("the browser exports and reimports a real new save through a Unicode path", async ({ page }, testInfo) => {
+  await openSaveOptions(page);
+  await nameCurrentSave(page, "Original");
+  const path = testInfo.outputPath("存档文件", "真实新档.txt");
+  await exportFile(page, page, path);
+
+  await nameCurrentSave(page, "Temporary");
+  await chooseFile(page, page.locator('input[type="file"]'), path);
+  await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("Original");
+});
+
+test("backup file imports update the live backup index and preserve it on invalid input", async ({ page }, testInfo) => {
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await openSaveOptions(page);
+  await nameCurrentSave(page, "Original backup");
+  await page.evaluate(() => GameStorage.saveToReserveSlot());
+  const originalBackupTime = await page.evaluate(() => GameStorage.lastBackupTimes[8]);
+
+  await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
+  const backupModal = page.locator(".c-modal");
+  const path = testInfo.outputPath("存档文件", "自动备份.txt");
+  await exportFile(page, backupModal, path);
+  await page.keyboard.press("Escape");
+  await expect(backupModal).toBeHidden();
+
+  await nameCurrentSave(page, "Local backup");
+  await page.evaluate(() => GameStorage.saveToReserveSlot());
+  const localBackupTime = await page.evaluate(() => GameStorage.lastBackupTimes[8]);
+  await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
+  const importButton = backupModal.getByRole("button", { name: "导入存档文件", exact: true });
+  const getReserveBackup = () => page.evaluate(() => ({
+    name: GameStorage.loadFromBackup(8).options.saveFileName,
+    time: GameStorage.lastBackupTimes[8],
+  }));
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    const metadataKey = GameStorage.backupTimeKey(GameStorage.currentSlot);
+    Storage.prototype.setItem = function(key, value) {
+      if (key === metadataKey) {
+        Storage.prototype.setItem = setItem;
+        throw new DOMException("测试备份真写入失败", "QuotaExceededError");
+      }
+      return setItem.call(this, key, value);
+    };
+  });
+  await chooseFile(page, importButton, path);
+  await expect(page.getByText("无法写入备份，原备份已保留。请检查存储空间后重试。", { exact: true })).toBeVisible();
+  expect(await getReserveBackup()).toEqual({ name: "Local backup", time: localBackupTime });
+  await page.getByRole("button", { name: "嗯呐", exact: true }).click();
+
+  await chooseFile(page, importButton, path);
+  await expect.poll(getReserveBackup).toEqual({ name: "Original backup", time: originalBackupTime });
+
+  await chooseFile(page, importButton, {
+    name: "无效备份.txt", mimeType: "text/plain", buffer: Buffer.from("无效备份"),
+  });
+  await expect(page.getByText("无法导入备份（格式无法识别或无效）。", { exact: true })).toBeVisible();
+  expect(await getReserveBackup()).toEqual({ name: "Original backup", time: originalBackupTime });
+  expect(pageErrors).toEqual([]);
+});

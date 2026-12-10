@@ -486,19 +486,54 @@ export const GameStorage = {
 
   importBackupsFromFile(importText) {
     const backupData = GameSaveSerializer.deserialize(importText);
-    localStorage.setItem(this.backupTimeKey(this.currentSlot), GameSaveSerializer.serialize(backupData.time));
-    for (const backupKey of Object.keys(backupData)) {
-      if (backupKey === "time") continue;
-      const id = Number(backupKey);
-      const storageKey = this.backupDataKey(this.currentSlot, id);
-      localStorage.setItem(storageKey, GameSaveSerializer.serialize(backupData[backupKey]));
-      this.backupTimeData[id] = {
-        backupTimer: backupData.time[id].backupTimer,
-        date: backupData.time[id].date,
-      };
+    const entries = Object.entries(backupData ?? {}).filter(([id]) => id !== "time");
+    if (entries.length === 0 || entries.some(([id, save]) => {
+      const time = backupData.time?.[id];
+      return !AutoBackupSlots.some(slot => String(slot.id) === id) ||
+        this.checkPlayerObject(save) !== "" ||
+        !Number.isFinite(time?.backupTimer) || time.backupTimer < 0 ||
+        !Number.isFinite(time?.date) || time.date < 0;
+    })) {
+      Modal.message.show("无法导入备份（格式无法识别或无效）。");
+      return false;
     }
+
+    const backupTimes = { ...this.lastBackupTimes };
+    const files = entries.map(([id, save]) => {
+      backupTimes[id] = backupData.time[id];
+      return [this.backupDataKey(this.currentSlot, id), GameSaveSerializer.serialize(save)];
+    });
+    files.push([this.backupTimeKey(this.currentSlot), GameSaveSerializer.serialize(backupTimes)]);
+
+    const previousFiles = [];
+    try {
+      for (const [key, data] of files) {
+        const previous = localStorage.getItem(key);
+        localStorage.setItem(key, data);
+        previousFiles.push([key, previous]);
+      }
+    } catch (error) {
+      console.error("备份写入失败", error);
+      let restored = true;
+      for (const [key, previous] of previousFiles.reverse()) {
+        try {
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, previous);
+        } catch (rollbackError) {
+          restored = false;
+          console.error("备份恢复失败", rollbackError);
+        }
+      }
+      Modal.message.show(restored
+        ? "无法写入备份，原备份已保留。请检查存储空间后重试。"
+        : "无法写入备份，原备份未能全部恢复。请保留导入文件。");
+      return false;
+    }
+
+    this.lastBackupTimes = backupTimes;
     this.resetBackupTimer();
     GameUI.notify.info("存档备份文件已成功从文件导入。");
+    return true;
   },
 
   // There are a couple props which may need to export with different values, so we handle that here
