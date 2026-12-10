@@ -134,30 +134,34 @@ function originalStorageKey(saveKey) {
   return `${ORIGINAL_STORAGE_KEY}:${saveKey}`;
 }
 
-function readStoredRecord(key) {
-  const raw = globalThis.localStorage?.getItem(key);
+function parseStoredRecord(raw) {
   const record = raw ? JSON.parse(raw) : null;
   return record?.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? record : null;
 }
 
-function readLegacyRecord(saveKey) {
-  if (!isUniqueLegacySave(saveKey)) return null;
-  const record = readStoredRecord(ORIGINAL_STORAGE_KEY);
-  return record?.saveId === Number(saveKey.split(":")[1]) ? record : null;
-}
-
-function clearLegacyRecord(saveKey) {
+function clearClaimedLegacyRecord(record) {
+  if (record.claimedLegacy === undefined) return;
   try {
-    if (readLegacyRecord(saveKey)) globalThis.localStorage.removeItem(ORIGINAL_STORAGE_KEY);
-  } catch (e) { /* malformed or unavailable legacy storage is independent of the scoped record */ }
+    const storage = globalThis.localStorage;
+    if (storage?.getItem(ORIGINAL_STORAGE_KEY) === record.claimedLegacy) {
+      storage.removeItem(ORIGINAL_STORAGE_KEY);
+    }
+    delete record.claimedLegacy;
+  } catch (e) { /* an unavailable legacy key is independent of the scoped record */ }
 }
 
 function readOriginalRecord(saveKey) {
   try {
-    const scoped = readStoredRecord(originalStorageKey(saveKey));
-    if (scoped?.saveKey === saveKey) return scoped;
-    const legacy = readLegacyRecord(saveKey);
-    if (legacy) return { saveKey, fields: legacy.fields };
+    const storage = globalThis.localStorage;
+    const scoped = parseStoredRecord(storage?.getItem(originalStorageKey(saveKey)));
+    if (scoped?.saveKey === saveKey) return { saveKey, fields: scoped.fields };
+    if (isUniqueLegacySave(saveKey)) {
+      const raw = storage?.getItem(ORIGINAL_STORAGE_KEY);
+      const legacy = parseStoredRecord(raw);
+      if (legacy?.saveId === Number(saveKey.split(":")[1])) {
+        return { saveKey, fields: legacy.fields, claimedLegacy: raw };
+      }
+    }
   } catch (e) { /* malformed/unavailable storage is treated as empty */ }
   return { saveKey, fields: {} };
 }
@@ -178,8 +182,8 @@ function rememberManagedWrite(saveKey, key, actual, target) {
   }
   record.fields[key].written = serializeManagedValue(target);
   try {
-    globalThis.localStorage?.setItem(originalStorageKey(saveKey), JSON.stringify(record));
-    clearLegacyRecord(saveKey);
+    globalThis.localStorage?.setItem(originalStorageKey(saveKey), JSON.stringify({ saveKey, fields: record.fields }));
+    clearClaimedLegacyRecord(record);
   } catch (e) { /* persistence failure leaves the in-memory baseline usable */ }
 }
 
@@ -613,7 +617,7 @@ export function releaseAll({ autobuyers = null } = {}) {
   if (!restoreFailed) {
     STATE.originalRecords.delete(saveKey);
     try {
-      clearLegacyRecord(saveKey);
+      clearClaimedLegacyRecord(record);
       globalThis.localStorage?.removeItem(originalStorageKey(saveKey));
     } catch (e) { /* ignore unavailable storage */ }
   }

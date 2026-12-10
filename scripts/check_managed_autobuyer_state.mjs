@@ -560,6 +560,53 @@ test("成功保存槽位记录后旧记录不能被复制档再次认领", () =>
   assert.equal(registry.tickspeed.mode, 1);
 });
 
+test("副本后来成为唯一槽位时保留它没有认领的旧记录", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  localStorage.setItem(legacyKey, JSON.stringify(legacy));
+  const original = player;
+  const copied = { ...player };
+  GameStorage.saves[1] = copied;
+  GameStorage.currentSlot = 1;
+  globalThis.player = copied;
+  registry.ipMult.isActive = false;
+  apply(1);
+  GameStorage.saves[0] = null;
+  registry.ipMult.isActive = false;
+  apply(2);
+  assert.notEqual(localStorage.getItem(legacyKey), null);
+  Managed.releaseAll({ autobuyers: registry });
+  assert.notEqual(localStorage.getItem(legacyKey), null);
+
+  GameStorage.saves[1] = null;
+  GameStorage.saves[0] = original;
+  GameStorage.currentSlot = 0;
+  globalThis.player = original;
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 100);
+});
+
+test("槽位持久化失败保留旧记录，后续写入也不删除已替换的记录", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  localStorage.setItem(legacyKey, JSON.stringify(legacy));
+  const store = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("storage quota"); };
+  registry.ipMult.isActive = false;
+  apply(1);
+  assert.notEqual(localStorage.getItem(legacyKey), null);
+
+  localStorage.setItem = store;
+  const replacement = JSON.stringify({ ...legacy, fields: { "tickspeed.mode": { original: 80, written: 1 } } });
+  localStorage.setItem(legacyKey, replacement);
+  registry.ipMult.isActive = false;
+  apply(2);
+  assert.equal(localStorage.getItem(legacyKey), replacement);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(localStorage.getItem(legacyKey), replacement);
+  assert.equal(registry.tickspeed.mode, 100);
+});
+
 test("旧记录损坏不影响清理已释放的槽位记录", () => {
   registry.tickspeed.mode = 100;
   apply(1);
