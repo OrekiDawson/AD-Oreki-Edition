@@ -84,3 +84,27 @@ test("最终替换失败时保留原件及备份并清理暂存文件", t => {
   assert.equal(fs.readFileSync(fixture.file + ".bak", "utf8"), fixture.original);
   assert.deepEqual(fs.readdirSync(fixture.directory).sort(), ["tutorial.json", "tutorial.json.bak"]);
 });
+
+
+test("同一实际文件的两个写入进程不能交错替换正文与备份", t => {
+  const fixture = makeFixture(t, [{ id: "ch00" }, { id: "chXX" }]);
+  const interleave = [
+    'import fs from "node:fs";',
+    'import { spawnSync } from "node:child_process";',
+    'const rename = fs.renameSync.bind(fs);',
+    'fs.renameSync = (source, target) => {',
+    '  if (target.endsWith(".bak")) {',
+    '    const competing = spawnSync(process.execPath, process.argv.slice(1), { encoding: "utf8" });',
+    '    if (competing.status !== 1 || !/并发写入/u.test(competing.stderr)) {',
+    '      throw new Error("第二个写进程未被拒绝，退出码 " + competing.status);',
+    '    }',
+    '  }',
+    '  return rename(source, target);',
+    '};',
+  ].join("\n");
+  const result = fixture.run(["--import", "data:text/javascript," + encodeURIComponent(interleave)]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(fixture.contents()).chapters[1].id, "ch01");
+  assert.equal(fs.readFileSync(fixture.file + ".bak", "utf8"), fixture.original);
+  assert.deepEqual(fs.readdirSync(fixture.directory).sort(), ["tutorial.json", "tutorial.json.bak"]);
+});
