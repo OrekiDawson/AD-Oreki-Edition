@@ -13,6 +13,9 @@ on:
       - deny.toml
       - scripts/check-npm-dependencies.mjs
       - scripts/check_dependabot_review.py
+      - scripts/check_kody_review.sh
+      - scripts/select_kody_review_receipt.jq
+      - scripts/tests/test_kody_review_receipt.sh
       - scripts/tests/npm-dependencies.test.mjs
       - scripts/tests/test_dependabot_review.py
       - .github/dependabot.yml
@@ -23,6 +26,9 @@ on:
       - .github/workflows/dependency-validation.yml
       - .github/workflows/kody-review-gate.yml
       - scripts/check_dependabot_review.py
+      - scripts/check_kody_review.sh
+      - scripts/select_kody_review_receipt.jq
+      - scripts/tests/test_kody_review_receipt.sh
       - scripts/tests/test_dependabot_review.py
   workflow_dispatch:
 

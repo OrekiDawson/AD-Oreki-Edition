@@ -1,26 +1,19 @@
-## 本次 Web 修改
+## 交付范围
 
-- 任务编号（新任务必须为 ChatGPT 已分配的单层 `R整数`）/Issue：
-- 游戏逻辑、GUI、教程、存档、移动兼容影响：
-- 与 Android 端差异及原版对照：
+- 关联 Issue 与唯一交付目标：
+- 受影响的游戏机制、平台或发布路径：
+- 必要依赖及回滚方式：
 
-## 证据（未执行写 NOT RUN）
+## 验收证据
 
-- Node/静态定向检查：PASS / FAIL / BLOCKED / NOT RUN
-- Playwright 真正启动游戏并操作相关场景：PASS / FAIL / BLOCKED / NOT RUN
-- Android Chrome / AVD（必要时）：PASS / FAIL / BLOCKED / NOT RUN
-- 教程 JSON 与生成模块同步：PASS / FAIL / BLOCKED / NOT RUN
-- GitHub Actions URL / 截图或 Trace：
-- 改动是否需部署 oreki.net：是 / 否
+- 当前受验 HEAD 及 CI / 适用 Socket：
+- 适用的 Web、Tauri、安装、存档或真实新档运行及其证据：
+- 官方 Kody 回执链接和状态（等待、未执行、不可用、失败或不适用均按实际记录）：
+- 受影响的签名、发布或线上部署验证：
 
 ## 发布安全
 
-- [ ] 未提交私人存档、Token 或凭据
-- [ ] 未将 Node 或浏览器冒烟 PASS 冒充实际玩法 PASS
-- [ ] 部署仅在相关 Playwright 业务验收及严格发布门禁 PASS 后触发
-- [ ] 保留 Pages 的 CNAME 和部署专属资源
-- [ ] 已记录未完成项及必要的跨端差异
+- [ ] 已核对变更和制品中的隐私存档、凭据及其他私有输入
+- [ ] 发布相关变更已核对适用门禁及 CNAME 等部署专属资源
 
-> PR 合并 ≠ oreki.net 已部署。详见 `AGENTS.md`、`docs/DELIVERY_RULES.md`。
-
-> 新 PR 将收到 `github-actions[bot]` 的非阻断规模与高风险范围摘要；如超过 100 个文件、20,000 行或涉及大文件，请在正文解释来源和验证边界。机器人提示不代表代码审查批准，也不能替代既有 CI 与真实运行验收。
+按实际影响填写。游戏运行未执行时写 `NOT RUN`。详情见 [主工程审查细则](https://github.com/OrekiDawson/AD-Oreki-Edition/blob/main/%E9%A1%B9%E7%9B%AE%E7%AE%A1%E7%90%86/Agent%E8%A7%84%E5%88%99/04-%E5%AE%A1%E6%9F%A5%E4%B8%8E%E5%90%88%E5%B9%B6.md)。

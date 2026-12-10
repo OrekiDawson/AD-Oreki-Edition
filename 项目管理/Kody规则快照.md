@@ -13,16 +13,18 @@
 
 | 仓库 | Repository ID | 仓级 Kody Rules | 实际审查配置 |
 |---|---:|---|---|
-| 主工程，Kodus 仍显示旧名 Workspace | 1457557422 | 2 Active、24 Pending | `main`、`automatic`，继承全局生成策略及 Critical 口径 |
+| 主工程，Kodus 仍显示旧名 Workspace | 1457557422 | 2 Active、24 Pending | `main`、`automatic`，继承全局生成策略及 Critical 口径。仓级调整 JSON 审查范围 |
 | Web 发布仓 | 1437323812 | 2 Active、20 Pending | `main`、`automatic`，继承全局生成策略及 Critical 口径。GitHub 仓库仍归档 |
 | 独立 Wiki | 1458464737 | 7 Active、47 Pending、4 Rejected | `main`、`automatic`，继承全局生成策略及 Critical 口径 |
 | 归档 Android | 1437322870 | 2 Active | 重复生成与 Critical 覆盖已移除。归档历史保留，无活跃游戏开发 |
 | 过渡 Pages 与屏幕观测 | 1357167924、1439337363 | 21 Pending、2 Pending | 继承全局生成及 Critical。原有仓级任务覆盖保留 |
 
-主工程、Web 发布与 Wiki 的自动审查为默认启用，继承 `runOnDraft=false`，仓内文件覆盖关闭。Kodus CLI 当前可查看原生节拍、基线和风险审批开关；没有单列 Balanced/Heavy 的运行档位。Balanced 为已回读的全局策略，旧设置服务回读为 Balanced、风险升档关闭。此次没有另行触发审查验证档位或主动付费调用。集中配置状态命令要求 team-key，当前查询未验证；本批已回读的项目配置变更没有集中配置 PR 回执。Pending/Rejected 不属于启用规则，归档 Android 旧源码恢复提案未启用。
+主工程、Web 发布与 Wiki 的自动审查为默认启用，继承 `runOnDraft=false`，仓内文件覆盖关闭。Kodus CLI 当前可查看原生节拍、基线和风险审批开关；没有单列 Balanced/Heavy 的运行档位。Balanced 为已回读的全局策略，旧设置服务回读为 Balanced、风险升档关闭。此次没有另行触发审查验证档位或主动付费调用。主工程 [#134 当前 HEAD 的官方回执](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149543047506) 在 CLI 按仓库 ID 读取为 b8802caca7b5517611769326cda10fbf06ab0e9f、main、Balanced、System、success。集中配置状态命令要求 team-key，当前查询未验证；本批已回读的项目配置变更没有集中配置 PR 回执。Pending/Rejected 不属于启用规则，归档 Android 旧源码恢复提案未启用。
+
+主工程 Active 规则 `15961fe6-d5f0-4cc9-b030-8b78c624b776` 已收敛为「AD MOD：真实游戏验收与跨端交付」，回读确认移除旧付费触发限制和重复的通用并发规则。仓级 `ignorePaths` 已回读纳入 package.json、Tauri 配置和权限、游戏路线、自动购买器、策略与教程 JSON。比对迁移候选全部 Git 跟踪路径，新增审查范围恰为这八项。环境配置、锁文件及生成物保持原有筛选。其他仓仍继承全局忽略路径，后续按真实业务 PR 核实文件进入审查。
 
 ## CI 与 Ruleset
 
 - [主工程 Ruleset 29127616](https://github.com/OrekiDawson/AD-Oreki-Edition/rules/29127616) 要求官方 App 413034 的 `Kody Code Review` 和线程解决。独立回执候选区分官方状态和明确批准的例外，待主干上线、实测可达后再迁移必需检查。
-- [Wiki Ruleset 27850425](https://github.com/OrekiDawson/AD-Oreki-Wiki/rules/27850425) 强制最新 main、线程和 `Wiki PR CI`、`Kody Review Gate`。[#187](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/187) 已合并部署。Dependabot 关闭 #184，由 [#188](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/188) 承接。#188 已取得依赖 CI 与许可证不适用回执，GitHub 合并时重建测试提交仍阻断；修复候选待合并。[#183](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/183) 等机器人更新至最新 main。
+- [Wiki Ruleset 27850425](https://github.com/OrekiDawson/AD-Oreki-Wiki/rules/27850425) 强制最新 main、线程和 `Wiki PR CI`、`Kody Review Gate`。[#187](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/187) 已合并部署。Dependabot 关闭 #184，由 [#188](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/188) 承接。#188 的官方审查为 User Not Licensed，构建、浏览器与 Socket 检查已通过。测试合并提交曾得到 neutral，PR HEAD 的必需检查 149316363557 仍为 failure；修复候选待合并。[#183](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/183) 等机器人更新至最新 main。
 - [Web 发布历史 Ruleset](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/rules/27178564) 仍在归档仓。旧手工触发工作流 424220694 回读为 `disabled_manually`。真实发布和 Kody 自动触发需要在适用的可写仓核验。
