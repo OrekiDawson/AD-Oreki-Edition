@@ -2,7 +2,7 @@ name: Web 静态制品验证
 
 on:
   push:
-    branches: [main, codex/monorepo-main-migration]
+    branches: [main]
     paths: &web_paths
       - '.github/workflows/web-static-candidate.yml'
       - '.github/web-release.json'
@@ -32,6 +32,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: web-static-candidate-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
