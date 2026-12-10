@@ -18,15 +18,29 @@ class References(HTMLParser):
         super().__init__()
         self.refs: list[str] = []
         self.base_href: str | None = None
+        self.template_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
-        if tag == "base" and self.base_href is None and "href" in values:
+        if tag == "template":
+            self.template_depth += 1
+        if tag == "base" and not self.template_depth and self.base_href is None and "href" in values:
             self.base_href = values["href"] or ""
         if tag == "link" and values.get("href"):
             self.refs.append(values["href"])
         if tag in {"script", "source", "img"} and values.get("src"):
             self.refs.append(values["src"])
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "template" and self.template_depth:
+            self.template_depth -= 1
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # HTML 模板不是空元素，开始标签末尾的斜线不会关闭模板。
+        if tag == "template":
+            self.handle_starttag(tag, attrs)
+        else:
+            super().handle_startendtag(tag, attrs)
 
 
 def validate_site(folder: Path) -> list[str]:

@@ -55,6 +55,18 @@ class PagesStagingTests(unittest.TestCase):
 
         self.assertEqual(validate_site(self.root), ["Local HTML asset resolves outside the site: boot.js"])
 
+    def test_template_base_does_not_hide_the_document_base(self):
+        (self.root / "boot.js").touch()
+        (self.root / "index.html").write_text(
+            '<template><template/><base href="/unused/"></template><base href="/"></template>'
+            '<base href="/game/"><script src="boot.js"></script>',
+            encoding="utf-8",
+        )
+        self.assertEqual(validate_site(self.root), ["Missing local HTML asset: boot.js"])
+        (self.root / "game").mkdir()
+        (self.root / "game" / "boot.js").touch()
+        self.assertEqual(validate_site(self.root), [])
+
     def test_base_schemes_ignored_by_browsers_keep_the_entry_document_base(self):
         for href in ("data:text/plain,example", "javascript:void(0)"):
             with self.subTest(href=href):
