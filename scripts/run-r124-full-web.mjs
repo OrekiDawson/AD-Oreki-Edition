@@ -372,6 +372,11 @@ function initPageProbe(startOffsetMs = 0) {
 }
 
 function startServer(root) {
+  const siteRoot = fs.realpathSync(root);
+  const isInsideSite = file => {
+    const relative = path.relative(siteRoot, file);
+    return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  };
   const mime = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -389,30 +394,44 @@ function startServer(root) {
     ".wasm": "application/wasm",
   };
   return new Promise((resolve, reject) => {
-    const instance = http.createServer((request, response) => {
+    const instance = http.createServer(async (request, response) => {
+      let relative;
       try {
-        let relative = decodeURIComponent(String(request.url || "/").split("?")[0]);
-        if (relative.endsWith("/")) relative += "index.html";
-        const target = path.resolve(root, `.${relative}`);
-        if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
+        relative = decodeURIComponent(String(request.url || "/").split("?")[0]);
+        if (!relative.startsWith("/") || relative.includes("\0")) throw new URIError("无效请求路径");
+      } catch {
+        response.writeHead(400).end("400");
+        return;
+      }
+      if (relative.endsWith("/")) relative += "index.html";
+      const target = path.resolve(siteRoot, `.${relative}`);
+      if (!isInsideSite(target)) {
+        response.writeHead(403).end("403");
+        return;
+      }
+      let realFile;
+      try {
+        realFile = await fs.promises.realpath(target);
+        // 文件系统解析同时覆盖符号链接和 Windows 目录联接。
+        if (!isInsideSite(realFile)) {
           response.writeHead(403).end("403");
           return;
         }
-        fs.stat(target, (error, stat) => {
-          if (error || !stat.isFile()) {
-            response.writeHead(404).end("404");
-            return;
-          }
-          response.writeHead(200, {
-            "Content-Type": mime[path.extname(target).toLowerCase()]
-              || "application/octet-stream",
-            "Cache-Control": "no-store",
-          });
-          fs.createReadStream(target).pipe(response);
-        });
+        if (!(await fs.promises.stat(realFile)).isFile()) throw new Error("非普通站点文件");
       } catch {
-        response.writeHead(500).end("500");
+        response.writeHead(404).end("404");
+        return;
       }
+      const source = fs.createReadStream(realFile);
+      source.once("error", error => response.destroy(error));
+      source.once("open", () => {
+        response.writeHead(200, {
+          "Content-Type": mime[path.extname(target).toLowerCase()] || "application/octet-stream",
+          "Cache-Control": "no-store",
+        });
+        source.pipe(response);
+      });
+      response.once("close", () => source.destroy());
     });
     instance.once("error", reject);
     instance.listen(0, "127.0.0.1", () => resolve(instance));
