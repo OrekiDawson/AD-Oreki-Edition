@@ -4,13 +4,18 @@ gradle.beforeSettings { settings ->
         exclusiveContent {
             forRepository {
                 maven {
-                    name = "OrekiKotlinCentralMirror"
-                    url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                    name = "OrekiAndroidBuildCentralMirror"
+                    url = uri("https://maven-central.storage.googleapis.com/maven2/")
                 }
             }
             filter {
                 includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]21")
                 includeVersion("org.jetbrains", "annotations", "13.0")
+                // Kotlin 构建统计的 Gson 依赖及其 Maven 元数据。
+                includeVersion("com.google.code.gson", "gson", "2.11.0")
+                includeVersion("com.google.code.gson", "gson-parent", "2.11.0")
+                includeVersion("com.google.errorprone", "error_prone_annotations", "2.27.0")
+                includeVersion("com.google.errorprone", "error_prone_parent", "2.27.0")
             }
         }
         gradlePluginPortal()

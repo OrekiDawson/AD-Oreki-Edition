@@ -138,7 +138,7 @@ jobs:
               ! grep -Fq 'Received status code 429 from server' "$build_log"; then
               exit 1
             fi
-            echo '::warning::Maven Central 429，从限定 Kotlin 插件及注解依赖的镜像重试一次'
+            echo '::warning::Maven Central 429，从限定坐标及版本的构建依赖镜像重试一次'
             gradle_home="$(realpath -m "${GRADLE_USER_HOME:-$HOME/.gradle}")"
             install -D -m 0644 scripts/gradle-kotlin-central-mirror.init.gradle \
               "$gradle_home/init.d/oreki-kotlin-central-mirror.gradle"
