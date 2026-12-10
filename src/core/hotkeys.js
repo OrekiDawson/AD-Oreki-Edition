@@ -3,6 +3,21 @@ import Mousetrap from "../../modules/mousetrap.js";
 import { ElectronRuntime } from "../steam/index.js";
 
 import { GameKeyboard } from "./keyboard.js";
+import { installCompositionTracking, isCompositionKey, isEditingControl } from "../utility/ime-keys.js";
+
+installCompositionTracking(document);
+
+function releaseGameplayKeys() {
+  GameKeyboard.stopSpins();
+  setShiftKey(false);
+  setHoldingR(false);
+}
+
+document.addEventListener("focusin", event => {
+  if (isEditingControl(event.composedPath()[0])) releaseGameplayKeys();
+});
+document.addEventListener("compositionstart", releaseGameplayKeys);
+window.addEventListener("blur", releaseGameplayKeys);
 
 // Add your hotkeys and combinations here
 // GameKeyboard.bind for single press combinations
@@ -577,6 +592,7 @@ function testKonami(character) {
 // all keys so the konami code functions entirely separately from the normal handling.
 const originalHandleKey = Mousetrap.prototype.handleKey;
 Mousetrap.prototype.handleKey = function(character, modifiers, e) {
+  if (isCompositionKey(e) || isEditingControl(e.composedPath()[0]) || isEditingControl(document.activeElement)) return;
   if (e.type === "keydown") testKonami(character);
   return originalHandleKey.apply(this, [character, modifiers, e]);
 };

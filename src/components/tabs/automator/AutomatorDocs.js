@@ -376,7 +376,7 @@ export default {
             class="l-automator__rename-input c-automator__rename-input"
             :class="{ 'c-long-name-box' : isNameTooLong }"
             @blur="nameEdited"
-            @keyup.enter="$refs.renameInput.blur()"
+            @keyup.enter="!isCompositionKey($event) && $refs.renameInput.blur()"
             data-v-automator-docs
           >
         </div>

@@ -1,6 +1,7 @@
 import VTooltip from "../../modules/v-tooltip.js";
 
 import { DEV } from "../env.js";
+import { isCompositionKey } from "../utility/ime-keys.js";
 
 import { useLongPress, useRepeatingClick } from "./longpress.js";
 import { notify } from "./notify.js";
@@ -38,6 +39,7 @@ Vue.mixin({
     EventHub.ui.offAll(this);
   },
   methods: {
+    isCompositionKey,
     emitClick() {
       this.$emit("click");
     },

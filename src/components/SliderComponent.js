@@ -579,7 +579,7 @@ export default {
       }
     },
     handleKeydown(e) {
-      if (!this.useKeyboard || !this.focusFlag) {
+      if (!this.useKeyboard || !this.focusFlag || this.isCompositionKey(e)) {
         return false
       }
       switch (e.keyCode) {
