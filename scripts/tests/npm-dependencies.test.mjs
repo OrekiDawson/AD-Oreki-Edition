@@ -43,3 +43,10 @@ test("未声明或需人工确认的许可证及来源被拒绝", () => {
     })), /缺少可核验的 npm 发布来源/);
   }
 });
+
+test("更改已锁定的实际包名仍核验其发布地址", () => {
+  const original = packageAt("1.0.0", "MIT", { name: "example" });
+  const before = lock({ "node_modules/example": original });
+  const after = lock({ "node_modules/example": { ...original, name: "replacement" } });
+  assert.throws(() => checkDependencyLicenses(before, after), /缺少可核验的 npm 发布来源/);
+});
