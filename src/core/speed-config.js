@@ -39,7 +39,7 @@ function target_player() {
  */
 export const GAME_SPEED_DEFAULT = 50;
 export const GAME_SPEED_POST_BREAK = 21;
-export const GAME_SPEED_POST_ETERNITY = 15;
+export const GAME_SPEED_POST_ETERNITY = 10;
 export const GAME_SPEED_POST_REALITY = 3000;
 export const GAME_SPEED_MIN = 1;
 /**
