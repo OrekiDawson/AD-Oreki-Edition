@@ -108,8 +108,10 @@ export const GameStorage = {
     const saved = await journal.read(this.localStorageKey);
     if (saved !== undefined) {
       const root = GameSaveSerializer.deserialize(saved);
+      // 切换到空槽时，原有流程会先保存槽位选择，再初始化新档。
       if (!Number.isInteger(root?.current) || root.current < 0 || root.current > 2 ||
-          !root.saves || this.checkPlayerObject(root.saves[root.current]) !== "") {
+          !root.saves || typeof root.saves !== "object" || Array.isArray(root.saves) ||
+          Object.values(root.saves).some(save => save != null && this.checkPlayerObject(save) !== "")) {
         throw new Error("Android 持久存档格式无效");
       }
     }
