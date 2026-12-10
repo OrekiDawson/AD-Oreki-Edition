@@ -406,6 +406,52 @@ test("虚幻升级 25 尝试结束时同拍退出莱特拉并释放现实", () =
   }
 });
 
+test("莱特拉低熵超时退出只影响本存档中由调度器启动的挑战", () => {
+  const source = readFileSync(new URL("../../src/core/oreki-endgame-automation.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiEndgameAutomation/m, "const OrekiEndgameAutomation");
+  const makePlayer = () => ({
+    antimatter: { exponent: 1e9 },
+    records: { thisReality: { realTime: 120000 } },
+    celestials: { laitela: { entropy: 0.1 } },
+  });
+  let now = 10000;
+  let running = false;
+  let exits = 0;
+  const sandbox = {
+    Date: { now: () => now },
+    player: makePlayer(),
+    Pelle: { isDoomed: false, isUnlocked: false },
+    Laitela: {
+      isUnlocked: true, difficultyTier: 1, maxAllowedDimension: 7, entropyGainPerSecond: 0.08,
+      get isRunning() { return running; },
+      initializeRun() { running = true; },
+    },
+    OREKI_LAITELA_TIER_WINDOW_SEC: 300,
+    ImaginaryUpgrade: () => ({ isBought: false }),
+    clearCelestialRuns() { exits++; running = false; },
+  };
+  vm.runInNewContext(source, sandbox);
+  const { OrekiEndgameAutomation: automation } = sandbox;
+  automation.driveLaitela();
+  assert.equal(running, true);
+  now += 8100;
+  automation.driveLaitela();
+  assert.equal(exits, 0, "按实际速率能在窗口内完成，继续运行");
+  assert.equal(automation.holdForLaitela, true);
+  sandbox.Laitela.entropyGainPerSecond = 0.0001;
+  now += 500;
+  automation.driveLaitela();
+  assert.equal(exits, 1, "低熵无法在当前窗口完成，应先释放维度");
+  assert.equal(automation.holdForLaitela, false);
+  now += 500;
+  automation.driveLaitela();
+  assert.equal(running, true);
+  sandbox.player = makePlayer();
+  now += 8100;
+  automation.driveLaitela();
+  assert.equal(exits, 1, "切换存档后不得撤销另一个玩家对象的挑战");
+});
+
 test("成就工具的无效范围不预览或写入任何成就", async t => {
   const previousWindow = globalThis.window;
   globalThis.window = {};
