@@ -8,6 +8,10 @@ name: 接收 PR 审查变更
 
 permissions: {}
 
+concurrency:
+  group: kody-review-signal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   signal:
     if: github.repository_id == '1457557422' && github.event.pull_request.base.ref == 'main'
