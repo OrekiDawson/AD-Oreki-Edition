@@ -1314,6 +1314,10 @@ export default (function () { 'use strict';
       // TODO: Decimal.pow(new Decimal(0.5), 0); or Decimal.pow(new Decimal(1), -1);
       //  makes an exponent of -0! Is a negative zero ever a problem?
       var numberValue = value instanceof Decimal ? value.toNumber() : value; // TODO: Fast track seems about neutral for performance.
+      // Decimal 指数极小时，转为 Number 会下溢到零，须保留原始符号。
+      if (this.m === 0 && (numberValue > 0 || (numberValue === 0 && value instanceof Decimal && value.m > 0))) {
+        return new Decimal(0);
+      }
       //  It might become faster if an integer pow is implemented,
       //  or it might not be worth doing (see https://github.com/Patashu/break_infinity.js/issues/4 )
       // Fast track: If (this.e*value) is an integer and mantissa^value
@@ -1408,14 +1412,15 @@ export default (function () { 'use strict';
 
       var newMantissa = sign * Math.pow(mantissa, 1 / 3);
       var mod = this.e % 3;
+      if (mod < 0) mod += 3;
 
-      if (mod === 1 || mod === -1) {
+      if (mod === 1) {
         return ME(newMantissa * 2.154434690031883, Math.floor(this.e / 3));
       }
 
-      if (mod !== 0) {
+      if (mod === 2) {
         return ME(newMantissa * 4.641588833612778, Math.floor(this.e / 3));
-      } // mod != 0 at this point means 'mod == 2 || mod == -2'
+      }
 
 
       return ME(newMantissa, Math.floor(this.e / 3));

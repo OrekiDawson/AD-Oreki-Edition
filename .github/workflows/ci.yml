@@ -100,6 +100,7 @@ jobs:
           node scripts/check_game_pace.mjs
           node scripts/check_speed_stage.mjs
           node scripts/check_eternity_gate.mjs
+          node --test scripts/tests/test_decimal_power_boundaries.mjs
           node scripts/check_crunch_policy.mjs
           node --test scripts/tests/test_web_full_run_policy.mjs
           node --test scripts/tests/原版终局门槛测试.mjs
