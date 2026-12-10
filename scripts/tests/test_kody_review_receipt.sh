@@ -68,3 +68,37 @@ if [[ "$output" != *"缺少 select_kody_review_receipt.jq"* ]]; then
   exit 1
 fi
 echo "PASS: missing helper is reported"
+
+
+# Exercise the full checker with a receipt for the same PR number and HEAD in two repositories.
+export TEST_REVIEW_SHA="$sha"
+export GITHUB_REPOSITORY=owner/repo GITHUB_REPOSITORY_ID=12345
+gh() {
+  case "$*" in
+    *'/commits/'*'/check-runs?'*)
+      jq -nc --arg sha "$TEST_REVIEW_SHA" --argjson repo_id "$TEST_RECEIPT_REPO_ID" '
+        [{check_runs: [{
+          id: 1, status: "completed", conclusion: "success", head_sha: $sha,
+          name: "Kody Code Review", app: {id: 413034, slug: "kody-ai"},
+          pull_requests: [{number: 1, head: {sha: $sha}, base: {ref: "main", repo: {id: $repo_id}}}]
+        }]}]'
+      ;;
+    *'/annotations?'*|*'/issues/1/comments?'*) printf '%s\n' '[[]]' ;;
+    *' graphql '*) jq -nc --arg sha "$TEST_REVIEW_SHA" '
+      [{data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads: {nodes: []}}}}}]' ;;
+    *) echo "Unexpected GitHub API call: $*" >&2; return 1 ;;
+  esac
+}
+export -f gh
+
+TEST_RECEIPT_REPO_ID=12345 bash "$root/scripts/check_kody_review.sh" "$sha" 1
+echo "PASS: receipt associated with this repository is accepted"
+if output="$(TEST_RECEIPT_REPO_ID=67890 bash "$root/scripts/check_kody_review.sh" "$sha" 1 2>&1)"; then
+  echo "FAIL: receipt associated with another repository must block" >&2
+  exit 1
+fi
+if [[ "$output" != *'官方 Kody 回执与当前 PR、受审 HEAD 或目标仓库不一致'* ]]; then
+  echo "FAIL: repository mismatch must be identified: $output" >&2
+  exit 1
+fi
+echo "PASS: receipt associated with another repository is rejected"
