@@ -131,6 +131,28 @@ check("手动保护期间照常推进配置节拍，阶段与兜底不执行购�
   assert.equal(purchases, 1);
 });
 
+check("全局节拍未开放时不读取阶段任务，边界到期后执行一次", () => {
+  const h = createHarness(false);
+  h.exec.runCycle([["early", 20, () => true]]);
+  let reads = 0;
+  let executions = 0;
+  const task = ["routine", 10];
+  Object.defineProperty(task, 2, {
+    get() {
+      reads++;
+      return () => { executions++; return true; };
+    },
+  });
+  h.advance(999);
+  h.exec.runCycle([task]);
+  assert.equal(reads, 0);
+  assert.equal(executions, 0);
+  h.advance(1);
+  h.exec.runCycle([task]);
+  assert.equal(reads, 1);
+  assert.equal(executions, 1);
+});
+
 check("2. executor 成功动作严格遵守 1 秒边界", () => {
   const h = createHarness(true);
   assert.equal(h.exec.tick({ early: false }).executor.acted, true);

@@ -1025,56 +1025,7 @@ function runCycle(tasks, manualHold = null) {
   // 必须放在 enabled 检查之后 —— 关闭时不该留下任何待执行状态。
   STATE.frameActed = false;
   if (manualHold?.untilMs > Date.now()) return out;
-  const now = nowMs();
-
-  // ── [Oreki R50 web · 九修·二次] 全局串行 + no-op 不占节拍（主 Agent 2026-11-01 裁决）──
-  //
-  // 用户执行令第 1 条：任意两次**实际执行**之间必须满足用户配置的间隔；
-  // 第 2 条：不同模块共用同一调度规则，不能各自独立计时后同时执行。
-  //
-  // 上一版为了不掉速，把 `routine/early/eternity/eternityReset` 列为 critical 类
-  // **不受间隔限制**。主 Agent 判定这是真偏离（4 个模块独立于用户配置在跑），已删除。
-  //
-  // 正确语义（本函数现在的行为）：
-  //   · 全局节拍：`STATE.lastExecAt` 是全系统**唯一**的时钟，命中后整帧不再放行任何动作；
-  //   · 只有 `didAct(result) === true`（真的改变了游戏状态）才推进节拍；
-  //   · **no-op 不占节拍**：没买到 / 条件不满足 / 无变化的候选立即把机会让给下一个候选，
-  //     同一帧可以连续跳过任意多个 no-op，直到找到第一个真执行或全部跳过；
-  //   · 顺序 = 优先级（`game.js` 里传入的数字，越小越先），**不再按"被服务次数"轮转** ——
-  //     上一版轮转把 `celestial` 排到 `routine` 前面，导致反物质维度每 6 秒才买一次而停摆
-  //     （`_r50/r50-sched1.out`：120 s 仍在 preInfinity）。
-  //   · 无豁免：没有任何任务能绕过 intervalSec。
-  //
-  // 与用户令第 6 条一致：空转本来就不该被算成一次"执行"，它只影响该任务自己的 noop 冷却
-  // （`noopUntil` / `noopStreak`，由执行层 verb 使用；阶段模块自身是幂等返回）。
-  // 排序在下方统一进行（[R82] 需要叠加阶段优先提示，见 `priorityHint`）。
-
-  // ── [R78] 统一全局节拍：所有任务同一队列，无任何旁路 ──────────────────────
-  //
-  // 用户令（2026-11-04）：自动操作采用全局统一节拍，不能让每个自动购买器
-  // 各自计时；任意两次真执行之间 ≥ 设定间隔；同一时间最多一个受控操作。
-  //
-  // 与 R50「九修」的差别（这是一次**语义收紧**，不是回退）：
-  //   · 删除了 `cls === "cont"` 的连续型豁免。那 4 条（routine/early/eternity/
-  //     eternityReset）原本在闸门之前直接执行，既不过间隔也不占名额 ——
-  //     这正是「多任务同帧连买」的机制来源之一。
-  //   · 默认档不再只靠单任务计时：第一道闸恒为全局 `lastBeatAt`。
-  //   · 新增 `frameActed`：同一帧最多一个真执行。
-  //
-  // 历史教训与本次取舍：
-  //   R50 实测「3 秒间隔让新档 146 秒仍 preInfinity」，当时的结论是「连续购买
-  //   路径不能限流」。但那次的问题是**把原版自动购买器等价物塞进了 1~60 秒限流**；
-  //   本次的做法是：**原版 tick 与原版自带自动购买器完全不经过本函数**，
-  //   本函数只管辖 Oreki 主动发起的策略动作。用户把间隔设成 1 秒时，
-  //   每分钟最多 60 个策略动作 —— 对通关速度的影响远小于「同帧 8 连买」的失控。
-  //
-  // 关闭语义：`STATE.enabled === false` 已在函数开头直接返回，队列里不会残留任务。
-  //
-  // [R82] 阶段优先提示：`priorityHint` 让调用方在当前阶段把某个任务临时提到最前。
-  // 历史教训是「纯轮询会拖慢前期」（见上），所以这里**不恢复轮询**：只在
-  // 「首次永恒前 ID1 收购窗口」等明确阶段提升单条任务的尝试顺序，窗口一结束即回落。
-  // 它只决定「先问谁」，不放宽任何闸门：被拒绝的任务照旧让位给下一个候选，
-  // 仍满足「同帧最多一个真动作」与「两次真执行 ≥ 设定间隔」。
+  // 所有阶段任务都消耗同一个有效节拍；空操作不会占用它。
   const hint = typeof STATE.priorityHint === "string" ? STATE.priorityHint : "";
   // ID1 首次合法解锁时给 early 一次先尝试机会；资格消失后重置，避免长期独占。
   let id1Ready = false;
@@ -1096,6 +1047,8 @@ function runCycle(tasks, manualHold = null) {
   if (!ic1Ready) STATE.ic1PriorityAttempted = false;
   const prioritizeIc1 = hint === "early" && STATE.lastBeatTask === "early" &&
     ic1Ready && !STATE.ic1PriorityAttempted;
+  // 等待时仍观察入口资格变化，只有到期才读取并排列要执行的任务。
+  if (!globalGateFree(nowMs())) return out;
   // [R91] 被提示的任务不得**连续两拍**优先：它上一拍已经动过手就退回原 priority，
   // 让其它任务（典型是 `routine`）拿到这一拍，避免提示变成独占。见 `STATE.lastBeatTask`。
   const hintEligible = task => hint && task.id === hint && STATE.lastBeatTask !== hint;
@@ -1106,7 +1059,7 @@ function runCycle(tasks, manualHold = null) {
   const starvedOf = task =>
     (STATE.attemptSeq - (STATE.taskLastAttemptSeq[task.id] ?? 0)) >= STARVATION_ATTEMPTS;
   const ordered = tasks
-    .map(t => ({ id: t[0], priority: Number(t[1]) || 0, fn: t[2], cls: t[3] || "" }))
+    .map(t => ({ id: t[0], priority: Number(t[1]) || 0, fn: t[2] }))
     .filter(t => typeof t.fn === "function")
     .sort((a, b) => {
       if ((prioritizeId1 || prioritizeIc1) && (a.id === "early") !== (b.id === "early")) return a.id === "early" ? -1 : 1;
