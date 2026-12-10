@@ -63,16 +63,23 @@ def lifecycle_age(created_at: datetime, observed_at: datetime) -> dict:
     return {"age_seconds": age_seconds, "action": action}
 
 
-def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime) -> None:
+def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime) -> list[str]:
     open_pulls = {f"{pull['repository']}#{pull['number']}": pull for pull in pulls}
+    inactive = []
     for handoff in handoffs:
         successor, separator, origin = handoff.partition("=")
-        match = PULL_REFERENCE.fullmatch(origin)
-        if not separator or successor not in open_pulls or not match or successor == origin:
+        successor_match = PULL_REFERENCE.fullmatch(successor)
+        origin_match = PULL_REFERENCE.fullmatch(origin)
+        if not separator or not successor_match or not origin_match or successor == origin:
             raise ValueError(f"无效的 PR 计时交接：{handoff}")
-        repository, number = match.groups()
+        if successor_match[1] not in ACTIVE_REPOSITORIES:
+            raise ValueError(f"接续 PR 不属于活跃队列：{successor}")
+        repository, number = origin_match.groups()
         if repository not in (*ACTIVE_REPOSITORIES, ARCHIVED_ANDROID):
             raise ValueError(f"原 PR 不属于项目：{origin}")
+        if successor not in open_pulls:
+            inactive.append(successor)
+            continue
         pull = open_pulls[successor]
         if "original_pull" in pull:
             raise ValueError(f"重复登记接续 PR：{successor}")
@@ -86,6 +93,7 @@ def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime
             raise ValueError(f"原 PR 晚于接续 PR：{handoff}")
         pull.update(lifecycle_age(started_at, observed_at))
         pull.update(original_pull=origin, original_created_at=original_created_at)
+    return inactive
 
 
 def run_pr_lifecycle() -> int:
@@ -100,7 +108,7 @@ def run_pr_lifecycle() -> int:
     observed_at = now_local()
     try:
         active = [pull for repo in ACTIVE_REPOSITORIES for pull in read_open_pulls(repo, observed_at)]
-        apply_handoffs(active, args.inherits, observed_at)
+        inactive_handoffs = apply_handoffs(active, args.inherits, observed_at)
     except READ_ERRORS as error:
         print(f"无法核对完整 PR 队列，暂停分配新名额：{error}", file=sys.stderr)
         return 1
@@ -119,6 +127,7 @@ def run_pr_lifecycle() -> int:
         "reserved": args.reserved,
         "available_slots": max(0, OPEN_LIMIT - len(active) - args.reserved),
         "pulls": sorted(active, key=lambda pull: -pull["age_seconds"]),
+        "handoff_successors_not_open": inactive_handoffs,
         "archived_android": archived,
         "archived_android_error": archived_error,
     }, ensure_ascii=False, indent=2))
