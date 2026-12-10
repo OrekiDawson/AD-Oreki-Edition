@@ -1,5 +1,33 @@
 import { expect, test } from "@playwright/test";
 
+test("自动机外层 UNTIL 接收嵌套子块运行期间的重置事件", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const lines = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const script = AutomatorBackend.newScript();
+      AutomatorBackend.saveScript(script.id,
+        'until infinity {\nif AM >= 0 {\nnotify "子块"\n}\n}\nnotify "已退出"');
+      if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+      AutomatorBackend.singleStep();
+      AutomatorBackend.singleStep();
+      const inside = AutomatorBackend.currentLineNumber;
+      // 只传递事件，不执行或模拟结算。这是自动机控制流回归。
+      EventHub.logic.dispatch(GAME_EVENT.BIG_CRUNCH_AFTER, []);
+      AutomatorBackend.singleStep();
+      const loop = AutomatorBackend.currentLineNumber;
+      AutomatorBackend.singleStep();
+      return { inside, loop, after: AutomatorBackend.currentLineNumber };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(lines).toEqual({ inside: 3, loop: 1, after: 6 });
+});
+
 test("自动机单步进入 IF 或 WHILE 时停在块内首条命令", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();

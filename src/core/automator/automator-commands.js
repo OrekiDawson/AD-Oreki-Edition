@@ -7,17 +7,9 @@ import { standardizeAutomatorValues, tokenMap as T } from "./lexer.js";
 const presetSplitter = /name[ \t]+(.+$)/ui;
 const idSplitter = /id[ \t]+(\d)/ui;
 
-function prestigeNotify(flag) {
-  if (!AutomatorBackend.isOn) return;
-  const state = AutomatorBackend.stack.top.commandState;
-  if (state && state.prestigeLevel !== undefined) {
-    state.prestigeLevel = Math.max(state.prestigeLevel, flag);
-  }
-}
-
-EventHub.logic.on(GAME_EVENT.BIG_CRUNCH_AFTER, () => prestigeNotify(T.Infinity.$prestigeLevel));
-EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => prestigeNotify(T.Eternity.$prestigeLevel));
-EventHub.logic.on(GAME_EVENT.REALITY_RESET_AFTER, () => prestigeNotify(T.Reality.$prestigeLevel));
+EventHub.logic.on(GAME_EVENT.BIG_CRUNCH_AFTER, () => AutomatorBackend.stack.notifyPrestige(T.Infinity.$prestigeLevel));
+EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => AutomatorBackend.stack.notifyPrestige(T.Eternity.$prestigeLevel));
+EventHub.logic.on(GAME_EVENT.REALITY_RESET_AFTER, () => AutomatorBackend.stack.notifyPrestige(T.Reality.$prestigeLevel));
 
 // Used by while and until - in order to get the text corrext, we need to invert the boolean if it's an until
 

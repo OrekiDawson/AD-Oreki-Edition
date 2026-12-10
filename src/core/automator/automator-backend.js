@@ -1071,6 +1071,13 @@ export const AutomatorBackend = {
 
   stack: {
     _data: [],
+    notifyPrestige(level) {
+      // 等待重置的 UNTIL 可能在父栈帧中，子块不会代替父层消费事件。
+      for (const entry of this._data) {
+        const state = entry.commandState;
+        if (state?.prestigeLevel !== undefined) state.prestigeLevel = Math.max(state.prestigeLevel, level);
+      }
+    },
     push(commands) {
       const newEntry = new AutomatorStackEntry(this.length);
       newEntry.initializeNew(commands);
