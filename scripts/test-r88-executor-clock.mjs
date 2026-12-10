@@ -110,6 +110,27 @@ check("1. executor no-op 后阶段队列立即继续，不被纪元时间冻结"
   assert.equal(h.exec.debugState().beat.log.at(-1)?.task, "early");
 });
 
+check("手动保护期间照常推进配置节拍，阶段与兜底不执行购买", () => {
+  const { exec, sandbox, advance, executorCalls } = createHarness(true);
+  const decision = sandbox.OrekiSmartStrategy.evaluate();
+  decision.manualHold = { goalId: decision.goal.id, untilMs: sandbox.Date.now() + 60000 };
+  const firstTick = exec.hostingTick();
+  let purchases = 0;
+  const tasks = [["early", 20, () => { purchases++; return true; }]];
+  exec.runCycle(tasks, decision.manualHold);
+  assert.equal(exec.tick({ early: false }).executor.reason, "manual-hold");
+  sandbox.player.auto.autobuyersOn = false;
+  advance(1000);
+  assert.equal(exec.hostingTick(), firstTick + 1);
+  assert.equal(sandbox.player.auto.autobuyersOn, true, "手动保护不能延迟有效 tick 的配置恢复");
+  exec.runCycle(tasks, decision.manualHold);
+  assert.equal(purchases, 0);
+  assert.equal(executorCalls(), 0);
+  advance(59000);
+  exec.runCycle(tasks, decision.manualHold);
+  assert.equal(purchases, 1);
+});
+
 check("2. executor 成功动作严格遵守 1 秒边界", () => {
   const h = createHarness(true);
   assert.equal(h.exec.tick({ early: false }).executor.acted, true);

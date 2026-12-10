@@ -1145,6 +1145,8 @@ export function gameLoop(passDiff, options = {}) {
   const orekiEternityResetTick = () => (OrekiSmartExecutor.eternityStageAllowed()
     ? OrekiEternityAutomation.tickEternity()
     : false);
+  // 托管配置已在当前有效 tick 对齐。只让阶段购买和重置在手动保护期间让路。
+  const manualHold = OrekiSmartStrategy.evaluate()?.manualHold;
   const orekiCycle = OrekiSmartExecutor.runCycle([    // id            priority  action                                  类别
     // 顺序即优先级（数字越小越先）。
     // `"cont"` = 连续购买路径（原版自动购买器等价物）：默认档不受节拍约束（否则首无限前停摆，
@@ -1160,13 +1162,7 @@ export function gameLoop(passDiff, options = {}) {
     ["celestial", 50, () => OrekiCelestialAutomation.tick()],
     ["perk", 60, () => OrekiPerkAutomation.tick()],
     ["endgame", 70, () => OrekiEndgameAutomation.tick()],
-  ]);
-
-  // [Oreki R40-S1] 智能策略层：**只读解释器**，不按任何购买键。
-  // 规则全部来自 src/core/oreki-smart-strategy.json（经 gen_spec_module.mjs 转成 ESM），
-  // 阶段识别 / 目标 / 阻塞只在 1 s 一次或阶段指纹变化时重算（由模块内部节流）。
-  // 详见 core/oreki-smart-strategy.js。
-  OrekiSmartStrategy.evaluate();
+  ], manualHold);
 
   // [Oreki R40-S2] 智能执行层：购买权边界选 B —— **只在上面各阶段模块本帧无动作时才动手**。
   // 把六个模块本帧的动作摘要喂进去，连续 3 帧都无事可做的那一个 source 才允许补一手，
