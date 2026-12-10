@@ -216,6 +216,43 @@ check("天神阶段读取不占节拍，真实解锁仍受间隔限制", () => {
   assert.equal(exec.debugState().beat.log.at(-1)?.task, "eternityReset");
 });
 
+check("天神入场去重按真实存档实例与鹿颈长阶段区分", () => {
+  const { sandbox } = createHarness(false);
+  const save = () => ({ celestials: { teresa: { run: false }, effarig: { run: false } } });
+  const firstSave = save();
+  const secondSave = save();
+  Object.assign(sandbox, {
+    player: firstSave,
+    Pelle: { isDoomed: false },
+    Teresa: { isUnlocked: true, initializeRun() {} },
+    TeresaUnlocks: { effarig: { isUnlocked: true } },
+    EffarigUnlock: { run: { isUnlocked: true } },
+    Effarig: { currentStage: 1, initializeRun() {} },
+    EFFARIG_STAGES: { COMPLETED: 4 },
+  });
+  const celestialSource = readFileSync(join(__dirname, "..", "src", "core", "oreki-celestial-automation.js"), "utf-8")
+    .replace(/^import\s.*?;\s*$/gm, "")
+    .replace(/^export\s+/gm, "");
+  vm.runInContext(celestialSource, sandbox, { filename: "oreki-celestial-automation.js" });
+  const celestial = sandbox.OrekiCelestialAutomation;
+  for (const name of ["teresa", "effarig"]) {
+    assert.equal(celestial._canEnter(name), true);
+    assert.equal(celestial._enterRun(name), true);
+    assert.equal(celestial._canEnter(name), false);
+  }
+  sandbox.player = secondSave;
+  assert.equal(celestial._canEnter("teresa"), true);
+  assert.equal(celestial._canEnter("effarig"), true);
+  assert.equal(celestial.debugState.entered.teresa, undefined);
+  sandbox.player = firstSave;
+  assert.equal(celestial._canEnter("teresa"), false);
+  assert.equal(celestial._canEnter("effarig"), false);
+  sandbox.Effarig.currentStage = 2;
+  assert.equal(celestial._canEnter("effarig"), true);
+  sandbox.EffarigUnlock.run.isUnlocked = false;
+  assert.equal(celestial._canEnter("effarig"), false);
+});
+
 console.log(`\nR88 executor 时钟回归：PASS ${passed} / FAIL ${failures.length}`);
 if (failures.length) {
   console.error(failures.map(item => `  - ${item}`).join("\n"));

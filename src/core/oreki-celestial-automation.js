@@ -58,13 +58,11 @@ const OREKI_V_HOLD_GRACE_MS = 5000;
  * 本模块绝不购买、也绝不直接 `unlock()`。
  */
 const OREKI_EFFARIG_BUY_ORDER = ["adjuster", "glyphFilter", "setSaves", "run"];
+// 入场去重只属于当前载入的玩家对象，不能跨槽或影响导入的存档。
+const celestialEntries = new WeakMap();
 
 export const OrekiCelestialAutomation = {
   _lastRealMs: 0,
-  /** 已尝试进入过的天神（避免反复进入把生产卡在天神削弱态） */
-  _entered: {},
-  /** [Oreki R30] 进入时的鹿颈长阶段快照（name -> EFFARIG_STAGES 值），用于阶段推进后重新进入 */
-  _enteredStage: {},
   _vUnlocked: false,
   _unlocksBought: 0,
   /** [Oreki R33] 上一次尝试启动膨胀的时刻（毫秒），用于 3 秒冷却，避免每帧刷永恒 */
@@ -182,8 +180,9 @@ export const OrekiCelestialAutomation = {
     try {
       if (Pelle.isDoomed) return false;
       if (player.celestials[name].run) return false;
+      const entries = celestialEntries.get(player);
       switch (name) {
-        case "teresa": return !this._entered[name] && Teresa.isUnlocked;
+        case "teresa": return !entries?.entered[name] && Teresa.isUnlocked;
         // Effarig 没有自己的 isUnlocked getter；它的解锁位就是 TeresaUnlocks.effarig
         // （= 特蕾莎浇注到 1e24，teresa.js:15-20）。
         //
@@ -201,7 +200,7 @@ export const OrekiCelestialAutomation = {
           if (!EffarigUnlock.run.isUnlocked) return false;
           const stage = Effarig.currentStage;
           if (stage >= EFFARIG_STAGES.COMPLETED) return false;
-          return this._enteredStage.effarig !== stage;
+          return entries?.stages.effarig !== stage;
         }
         case "enslaved": {
           // [Oreki R33] **必须持有无名氏的入场券 `ENSLAVED_UNLOCKS.RUN`**。
@@ -231,7 +230,7 @@ export const OrekiCelestialAutomation = {
           // 结论：没有门票就不进。宁可放弃无名氏的 EC1×1000 奖励，
           // 也不能让整条现实循环永久停摆（现状是 110 s 零现实）。
           if (!Enslaved.has(ENSLAVED_UNLOCKS.RUN)) return false;
-          return !this._entered[name] && Enslaved.isUnlocked;
+          return !entries?.entered[name] && Enslaved.isUnlocked;
         }
         // V 同样没有 isUnlocked getter；真实解锁位是 VUnlocks.vAchievementUnlock
         // （v.js:100-101 的 bits 读写 + v.js:174 canUnlockCelestial）。
@@ -253,6 +252,7 @@ export const OrekiCelestialAutomation = {
 
   _enterRun(name) {
     try {
+      const currentSave = player;
       const stageBefore = Effarig.currentStage;
       switch (name) {
         case "teresa": Teresa.initializeRun(); break;
@@ -261,9 +261,11 @@ export const OrekiCelestialAutomation = {
         case "v": V.initializeRun(); break;
         default: return false;
       }
-      this._entered[name] = true;
+      const entries = celestialEntries.get(currentSave) ?? { entered: {}, stages: {} };
+      entries.entered[name] = true;
       // 记录进入时的鹿颈长阶段：阶段推进后（run 被 clearCelestialRuns 清掉）才允许再进
-      if (name === "effarig") this._enteredStage.effarig = stageBefore;
+      if (name === "effarig") entries.stages.effarig = stageBefore;
+      celestialEntries.set(currentSave, entries);
       return true;
     } catch (e) {
       return false;
@@ -798,8 +800,8 @@ Object.defineProperty(OrekiCelestialAutomation, "debugState", {
       effarigStage: pick(() => Effarig.currentStage),
       effarigStageName: pick(() => Effarig.currentStageName),
       effarigRunning: pick(() => Effarig.isRunning === true),
-      entered: pick(() => JSON.parse(JSON.stringify(this._entered))),
-      enteredStage: pick(() => JSON.parse(JSON.stringify(this._enteredStage))),
+      entered: pick(() => ({ ...celestialEntries.get(player)?.entered })),
+      enteredStage: pick(() => ({ ...celestialEntries.get(player)?.stages })),
       currentRun: pick(() => ["teresa", "effarig", "enslaved", "v"]
         .filter(n => player.celestials[n] && player.celestials[n].run)),
       inCelestialReality: pick(() => isInCelestialReality() === true),
