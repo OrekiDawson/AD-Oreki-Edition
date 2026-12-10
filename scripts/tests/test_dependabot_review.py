@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest import TestCase, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from check_dependabot_review import stable_manifest, evaluate, trusted_scope
+from check_dependabot_review import evaluate, kody_skipped_for_license, stable_manifest, trusted_scope
 
 
 REPO = "OrekiDawson/AD-Oreki-Edition"
@@ -39,6 +39,28 @@ class DependabotReviewTests(TestCase):
                             stable_manifest(second, "package.json", {"devDependencies"}))
         cargo = b'[package]\nversion="0.1.0"\n[dependencies]\nfoo="2"'
         self.assertEqual(stable_manifest(cargo, "Cargo.toml", {"dependencies"}), {"package": {"version": "0.1.0"}})
+
+    def test_only_latest_substantive_official_license_skip_qualifies(self):
+        license_skip = {
+            "id": 11, "head_sha": SOURCE, "name": "Kody Code Review",
+            "app": {"id": 413034, "slug": "kody-ai"}, "status": "completed", "conclusion": "skipped",
+            "output": {"title": "Code Review Skipped", "summary": "User Not Licensed — Assign seat to user"},
+        }
+        duplicate = {
+            **license_skip, "id": 12,
+            "output": {**license_skip["output"], "summary": "No changed files in this pull request."},
+        }
+        failed = {**license_skip, "id": 13, "conclusion": "failure"}
+        foreign = {**license_skip, "id": 14, "app": {"id": 99, "slug": "kody-ai"}}
+        with mock.patch("check_dependabot_review.paginated") as read:
+            for checks, expected in (
+                ([], False), ([foreign], False), ([license_skip, duplicate], True),
+                ([license_skip, duplicate, failed, foreign], False),
+                ([{**license_skip, "head_sha": "b" * 40}], False),
+            ):
+                with self.subTest(checks=checks):
+                    read.return_value = [{"check_runs": checks}]
+                    self.assertEqual(kody_skipped_for_license(REPO, SOURCE), expected)
 
     def test_long_run_requires_a_legitimate_in_budget_pass(self):
         from hashlib import sha256

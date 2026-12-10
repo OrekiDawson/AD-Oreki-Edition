@@ -12,13 +12,18 @@ on:
       - src-tauri/Cargo.lock
       - deny.toml
       - scripts/check-npm-dependencies.mjs
+      - scripts/check_dependabot_review.py
       - scripts/tests/npm-dependencies.test.mjs
+      - scripts/tests/test_dependabot_review.py
       - .github/dependabot.yml
       - .github/workflows/**
   push:
     branches: [codex/game-dependency-maintenance]
     paths:
       - .github/workflows/dependency-validation.yml
+      - .github/workflows/kody-review-gate.yml
+      - scripts/check_dependabot_review.py
+      - scripts/tests/test_dependabot_review.py
   workflow_dispatch:
 
 permissions:

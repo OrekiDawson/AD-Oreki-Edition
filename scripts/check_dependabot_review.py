@@ -10,6 +10,7 @@ from find_long_run_result import find_result, request_github
 
 
 DEPENDABOT_ID = 49699333
+KODY_APP_ID = 413034
 REVIEW_WORKFLOW = ".github/workflows/dependency-validation.yml"
 LOCKS = {
     "package-lock.json": "npm",
@@ -86,6 +87,25 @@ def matching_run(repository, repo_id, workflow, source, base, number, names):
     return run["id"] if names <= successes else None
 
 
+def kody_skipped_for_license(repository, source):
+    endpoint = f"repos/{repository}/commits/{source}/check-runs?check_name=Kody%20Code%20Review&filter=all&per_page=100"
+    receipts = [
+        check for page in paginated(endpoint) for check in page["check_runs"]
+        if check["head_sha"] == source and check["name"] == "Kody Code Review"
+        and check["app"]["id"] == KODY_APP_ID and check["app"]["slug"] == "kody-ai"
+    ]
+    substantive = [
+        check for check in receipts
+        if not (check["status"] == "completed" and check["conclusion"] == "skipped"
+                and check["output"]["title"] == "Code Review Skipped"
+                and check["output"]["summary"] == "No changed files in this pull request.")
+    ]
+    receipt = max(substantive, key=lambda check: check["id"], default=None)
+    return bool(receipt and receipt["status"] == "completed" and receipt["conclusion"] == "skipped"
+                and receipt["output"]["title"] == "Code Review Skipped"
+                and receipt["output"]["summary"] == "User Not Licensed — Assign seat to user")
+
+
 def evaluate(repository, repo_id, number, source):
     pr = github(f"repos/{repository}/pulls/{number}")
     if (pr["state"] != "open" or pr["draft"] or not bot(pr["user"]) or pr["head"]["sha"] != source
@@ -94,7 +114,7 @@ def evaluate(repository, repo_id, number, source):
     scope = trusted_scope(repository, pr, source)
     if not scope:
         return "ordinary", "", ""
-    waiting = "可信 Dependabot 依赖更新。Kody 不适用，等待最新主干与完整适用验证。"
+    waiting = "可信 Dependabot 依赖更新，等待最新主干与完整适用验证。"
     base = github(f"repos/{repository}/branches/main")["commit"]["sha"]
     comparison = github(f"repos/{repository}/compare/{base}...{source}?per_page=1")
     if comparison["merge_base_commit"]["sha"] != base:
@@ -129,6 +149,9 @@ def evaluate(repository, repo_id, number, source):
         if not run:
             return "waiting", "", waiting
         runs.append(run)
+
+    if not kody_skipped_for_license(repository, source):
+        return "review", "", ""
 
     associated = paginated(f"repos/{repository}/commits/{source}/pulls?per_page=100")
     eligible = {item["number"] for page in associated for item in page if item["state"] == "open"

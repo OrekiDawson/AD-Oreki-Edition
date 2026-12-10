@@ -142,7 +142,7 @@ jobs:
           decision="$(jq -er .decision <<< "$dependency")"
           summary="$(jq -er .summary <<< "$dependency")"
           case "$decision" in
-            ordinary)
+            ordinary|review)
               if summary="$(bash "$checker" "$sha" "$number")"; then
                 result=success
                 summary="${summary:-已核验官方审查结果与所有线程。}"
@@ -158,7 +158,7 @@ jobs:
             waiting) ;;
             *) exit 1 ;;
           esac
-          if [[ "$decision" != ordinary ]]; then
+          if [[ "$decision" == waiting || "$decision" == neutral ]]; then
             test_merge="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/pull/$number/merge" --jq .object.sha)"
             [[ "$test_merge" =~ ^[a-f0-9]{40}$ && "$test_merge" != "$sha" ]]
             if [[ "$result" == neutral ]]; then
