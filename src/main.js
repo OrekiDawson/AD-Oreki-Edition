@@ -80,4 +80,8 @@ if (browserCheck()) {
     }
   }
   init();
+} else {
+  GameIntervals.stop();
+  document.getElementById("loading").style.display = "none";
+  document.getElementById("browser-warning").style.display = "flex";
 }

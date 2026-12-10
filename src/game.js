@@ -1691,23 +1691,6 @@ export function simulateTime(seconds, real, fast) {
   }
 }
 
-window.onload = function() {
-  const loading = document.getElementById("loading");
-  if (loading.dataset.saveRecovery === "true") return;
-  const supportedBrowser = browserCheck();
-  GameUI.initialized = supportedBrowser;
-  ui.view.initialized = supportedBrowser;
-  setTimeout(() => {
-    ElectronRuntime.updateZoom();
-    if (loading.dataset.saveRecovery !== "true") loading.style.display = "none";
-  }, 500);
-  if (!supportedBrowser) {
-    GameIntervals.stop();
-    document.getElementById("loading").style.display = "none";
-    document.getElementById("browser-warning").style.display = "flex";
-  }
-};
-
 window.onfocus = function() {
   setShiftKey(false);
 };
@@ -1738,10 +1721,27 @@ export function init() {
   ElectronRuntime.initialize();
   SteamRuntime.initialize();
   Cloud.init();
-  GameStorage.load();
-  // [R103-07] 恢复上次页签同样过阶段门禁：lastOpenTab 指向未解锁/被隐藏页签时退回维度页，
-  // 避免手改或损坏的存档在未解锁阶段直达永恒/时间研究等内容。
-  (Tabs.findRestorableTab(player.options.lastOpenTab) ?? Tab.dimensions).show(true);
+  // Loading a save can enqueue modals. Keep the UI covered until initialization and page load complete.
+  GameUI.initialized = true;
+  try {
+    GameStorage.load();
+    // [R103-07] 恢复上次页签同样过阶段门禁：lastOpenTab 指向未解锁/被隐藏页签时退回维度页，
+    // 避免手改或损坏的存档在未解锁阶段直达永恒/时间研究等内容。
+    (Tabs.findRestorableTab(player.options.lastOpenTab) ?? Tab.dimensions).show(true);
+  } catch (error) {
+    GameUI.initialized = false;
+    throw error;
+  }
+
+  const showGame = () => {
+    ui.view.initialized = true;
+    setTimeout(() => {
+      ElectronRuntime.updateZoom();
+      document.getElementById("loading").style.display = "none";
+    }, 500);
+  };
+  if (document.readyState === "complete") showGame();
+  else window.addEventListener("load", showGame, { once: true });
 }
 
 window.tweenTime = 0;
