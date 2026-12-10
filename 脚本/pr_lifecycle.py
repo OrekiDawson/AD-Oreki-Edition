@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from datetime import datetime
+from time import monotonic
 
 from oreki_time import iso_utc, now_local
 
@@ -19,6 +20,8 @@ ACTIVE_REPOSITORIES = (
 )
 ARCHIVED_ANDROID = "AD-Oreki-Edition-Android"
 OPEN_LIMIT = 5
+HANDOFF_BATCH_SIZE = 20
+HANDOFF_BUDGET_SECONDS = 30
 READ_ERRORS = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError)
 PULL_REFERENCE = re.compile(r"([A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 OPEN_PULLS_QUERY = """
@@ -63,11 +66,47 @@ def lifecycle_age(created_at: datetime, observed_at: datetime) -> dict:
     return {"age_seconds": age_seconds, "action": action}
 
 
+def read_handoff_pulls(references: list[str]) -> dict[str, dict]:
+    """在共享时间预算内回读去重的交接引用，保留 GraphQL 已返回的有效节点。"""
+    deadline = monotonic() + HANDOFF_BUDGET_SECONDS
+    found = {}
+    for offset in range(0, len(references), HANDOFF_BATCH_SIZE):
+        batch = references[offset:offset + HANDOFF_BATCH_SIZE]
+        selections = []
+        for index, reference in enumerate(batch):
+            repository, number = PULL_REFERENCE.fullmatch(reference).groups()
+            selections.append(
+                f'p{index}: repository(owner: "OrekiDawson", name: {json.dumps(repository)}) '
+                f'{{ pullRequest(number: {number}) {{ state createdAt }} }}'
+            )
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            break
+        try:
+            result = subprocess.run(
+                ["gh", "api", "graphql", "-f", "query=query { " + " ".join(selections) + " }"],
+                capture_output=True, encoding="utf-8", timeout=remaining,
+            )
+            # 单个 PR 不可访问时，GitHub 可能同时返回 errors 与其余有效节点。
+            response = json.loads(result.stdout)
+            data = response.get("data") if isinstance(response, dict) else None
+        except READ_ERRORS:
+            continue
+        if not isinstance(data, dict):
+            continue
+        for index, reference in enumerate(batch):
+            repository_node = data.get(f"p{index}")
+            pull = repository_node.get("pullRequest") if isinstance(repository_node, dict) else None
+            if isinstance(pull, dict):
+                found[reference] = pull
+    return found
+
+
 def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime) -> dict[str, list]:
     open_pulls = {f"{pull['repository']}#{pull['number']}": pull for pull in pulls}
     closed_successors = []
     unverified_successors = []
-    registered_successors = set()
+    registered_handoffs = {}
     for handoff in handoffs:
         successor, separator, origin = handoff.partition("=")
         successor_match = PULL_REFERENCE.fullmatch(successor)
@@ -76,37 +115,35 @@ def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime
             raise ValueError(f"无效的 PR 计时交接：{handoff}")
         if successor_match[1] not in ACTIVE_REPOSITORIES:
             raise ValueError(f"接续 PR 不属于活跃队列：{successor}")
-        repository, number = origin_match.groups()
-        if repository not in (*ACTIVE_REPOSITORIES, ARCHIVED_ANDROID):
+        if origin_match[1] not in (*ACTIVE_REPOSITORIES, ARCHIVED_ANDROID):
             raise ValueError(f"原 PR 不属于项目：{origin}")
-        if successor in registered_successors:
+        if successor in registered_handoffs:
             raise ValueError(f"重复登记接续 PR：{successor}")
-        registered_successors.add(successor)
+        registered_handoffs[successor] = origin
+
+    # 先核实活跃接续项的原始时间，再读取历史接续项的状态。
+    active_origins = [origin for successor, origin in registered_handoffs.items() if successor in open_pulls]
+    historical_successors = [successor for successor in registered_handoffs if successor not in open_pulls]
+    results = read_handoff_pulls(list(dict.fromkeys(active_origins + historical_successors)))
+    for successor, origin in registered_handoffs.items():
         if successor not in open_pulls:
-            successor_repo, successor_number = successor_match.groups()
-            try:
-                result = subprocess.run(
-                    ["gh", "api", f"repos/OrekiDawson/{successor_repo}/pulls/{successor_number}",
-                     "--jq", ".state"],
-                    check=True, capture_output=True, encoding="utf-8", timeout=30,
-                )
-                state = result.stdout.strip()
-            except READ_ERRORS:
-                state = None
-            if state == "closed":
+            state = results.get(successor, {}).get("state")
+            if state in ("CLOSED", "MERGED"):
                 closed_successors.append(successor)
             else:
-                unverified_successors.append({"successor": successor, "original_pull": origin, "state": state})
+                unverified_successors.append({
+                    "successor": successor, "original_pull": origin, "state": "open" if state == "OPEN" else None,
+                })
             continue
         pull = open_pulls[successor]
-        result = subprocess.run(
-            ["gh", "api", f"repos/OrekiDawson/{repository}/pulls/{number}", "--jq", ".created_at"],
-            check=True, capture_output=True, encoding="utf-8", timeout=30,
-        )
-        original_created_at = result.stdout.strip()
+        original_created_at = results.get(origin, {}).get("createdAt")
+        if not isinstance(original_created_at, str):
+            unverified_successors.append({"successor": successor, "original_pull": origin, "state": "open"})
+            pull["action"] = "优先核实原 PR 创建时间"
+            continue
         started_at = datetime.fromisoformat(original_created_at.replace("Z", "+00:00"))
         if started_at > datetime.fromisoformat(pull["created_at"].replace("Z", "+00:00")):
-            raise ValueError(f"原 PR 晚于接续 PR：{handoff}")
+            raise ValueError(f"原 PR 晚于接续 PR：{successor}={origin}")
         pull.update(lifecycle_age(started_at, observed_at))
         pull.update(original_pull=origin, original_created_at=original_created_at)
     return {"closed_successors": closed_successors, "unverified_successors": unverified_successors}
