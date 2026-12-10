@@ -25,7 +25,7 @@ class LongPress {
     LongPress._wasLongPress = false;
     LongPress._pressTimer = null;
     LongPress._currentCancelHandler = null;
-    LongPress._currentTarget = null;
+    LongPress._currentPress = null;
     // Debug
     LongPress._pressCount = 0;
   }
@@ -34,58 +34,65 @@ class LongPress {
     if (!Object.prototype.hasOwnProperty.call(handlers, "longPress")) {
       throw "Need to specify a longPress handler";
     }
-    const begin = e => LongPress._pressBegin(timeout, handlers.longPress, handlers.cancel, handlers.repeat, e);
-    obj.addEventListener("mousedown", begin);
-    obj.addEventListener("touchstart", begin);
-    obj.addEventListener("mouseout", LongPress._cancelCurrentPress);
-    obj.addEventListener("touchcancel", LongPress._cancelCurrentPress);
-    obj.addEventListener("touchmove", e => {
+    const begin = e => LongPress._pressBegin(obj, timeout, handlers, e);
+    const cancel = e => {
+      if (LongPress._currentPress?.owner === obj) LongPress._cancelCurrentPress(e);
+    };
+    const touchMove = e => {
       // Suggested in stackoverflow example
       e.preventDefault();
       const t = e.changedTouches[0];
       if (obj !== document.elementFromPoint(t.pageX, t.pageY)) {
-        LongPress._cancelCurrentPress();
+        cancel(e);
       }
-    });
-    if (handlers.click) {
-      obj.addEventListener("click", e => LongPress._handleClick(e, handlers.click));
-      obj.addEventListener("touchend", e => LongPress._handleTouchEnd(e, handlers.click));
-    } else {
-      obj.addEventListener("click", LongPress._cancelCurrentPress);
-      obj.addEventListener("touchend", LongPress._cancelCurrentPress);
-    }
+    };
+    const listeners = {
+      mousedown: begin,
+      touchstart: begin,
+      mouseout: cancel,
+      touchcancel: cancel,
+      touchmove: touchMove,
+      click: handlers.click ? e => LongPress._handleClick(e, handlers.click) : cancel,
+      touchend: handlers.click ? e => LongPress._handleTouchEnd(e, handlers.click) : cancel,
+    };
+    for (const [name, handler] of Object.entries(listeners)) obj.addEventListener(name, handler);
+    return () => {
+      for (const [name, handler] of Object.entries(listeners)) obj.removeEventListener(name, handler);
+      cancel();
+    };
   }
 
   static _cancelCurrentPress(e) {
-    if (LongPress._currentCancelHandler) {
-      LongPress._currentCancelHandler(e);
-      LongPress._currentCancelHandler = null;
-    }
+    const cancelHandler = LongPress._currentCancelHandler;
+    LongPress._currentCancelHandler = null;
     if (LongPress._pressTimer !== null) {
       clearTimeout(LongPress._pressTimer);
       LongPress._pressTimer = null;
     }
     LongPress._wasLongPress = false;
-    LongPress._currentTarget = null;
+    LongPress._currentPress = null;
+    if (cancelHandler) cancelHandler(e);
   }
 
-  // eslint-disable-next-line max-params
-  static _pressBegin(timeout, handler, cancelHandler, repeat, e) {
+  static _pressBegin(owner, timeout, handlers, e) {
     // If there's a timer already running, that means that something wasn't cancelled
     // properly (a press shouldn't begin if it hasn't ended). Clear out any existing presses:
     LongPress._cancelCurrentPress(e);
     // Ignore right click
     if (e.type === "click" && e.button !== 0) return;
     ++LongPress._pressCount;
-    LongPress._currentCancelHandler = cancelHandler;
+    LongPress._currentCancelHandler = handlers.cancel;
     LongPress._wasLongPress = false;
-    LongPress._currentTarget = e.target;
+    const press = { owner, target: e.target };
+    LongPress._currentPress = press;
     e.target.focus();
+    if (LongPress._currentPress !== press) return;
     LongPress._pressTimer = setTimeout(() => {
       LongPress._wasLongPress = true;
-      handler(e);
-      if (repeat) {
-        LongPress._beginRepeat(repeat, handler, e);
+      handlers.longPress(e);
+      if (LongPress._currentPress !== press) return;
+      if (handlers.repeat) {
+        LongPress._beginRepeat(handlers.repeat, handlers.longPress, e, press);
       } else {
         LongPress._pressTimer = null;
         LongPress._currentCancelHandler = null;
@@ -93,10 +100,10 @@ class LongPress {
     }, timeout);
   }
 
-  static _beginRepeat(timeout, handler, e) {
+  static _beginRepeat(timeout, handler, e, press) {
     LongPress._pressTimer = setTimeout(() => {
       handler(e);
-      LongPress._beginRepeat(timeout, handler, e);
+      if (LongPress._currentPress === press) LongPress._beginRepeat(timeout, handler, e, press);
     }, timeout);
   }
 
@@ -114,7 +121,7 @@ class LongPress {
     // On touch devices, I don't think we get a normal click event; so we determine
     // a click based on a touch ending. To be on the safe side, we make sure the touch
     // began in the same place.
-    const savedTarget = LongPress._currentTarget;
+    const savedTarget = LongPress._currentPress?.target;
     const wasLP = LongPress._wasLongPress;
     // Cancel any existing presses
     LongPress._cancelCurrentPress(e);
@@ -124,6 +131,14 @@ class LongPress {
 }
 
 LongPress.initializeVars();
+
+const directiveCleanup = new WeakMap();
+
+function unbindPress(el) {
+  const cleanup = directiveCleanup.get(el);
+  directiveCleanup.delete(el);
+  if (cleanup) cleanup();
+}
 
 export function useLongPress(vue) {
   vue.directive("long-press", {
@@ -135,12 +150,13 @@ export function useLongPress(vue) {
           handlers[name].fns(data);
         }
       };
-      LongPress.addTo(el, binding.value.delay, {
+      directiveCleanup.set(el, LongPress.addTo(el, binding.value.delay, {
         longPress: () => emit("longpress"),
         cancel: () => emit("longpresscancel"),
         click: () => emit("longpressclick"),
-      });
-    }
+      }));
+    },
+    unbind: unbindPress
   });
 }
 
@@ -154,11 +170,12 @@ export function useRepeatingClick(vue) {
           handlers[name].fns(data);
         }
       };
-      LongPress.addTo(el, binding.value.delay, {
+      directiveCleanup.set(el, LongPress.addTo(el, binding.value.delay, {
         longPress: () => emit("repeatclick"),
         click: () => emit("firstclick"),
         repeat: 250
-      });
-    }
+      }));
+    },
+    unbind: unbindPress
   });
 }
