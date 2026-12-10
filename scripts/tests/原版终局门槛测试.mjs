@@ -12,6 +12,30 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("实际高阶进度保留旧存档的打破无限和复制器可见性", () => {
+  const source = readFileSync(new URL("../../src/core/player-progress.js", import.meta.url), "utf8")
+    .replace(/^export /gm, "");
+  const save = { break: false, eternities: 0, realities: 0 };
+  const replicanti = { areUnlocked: false };
+  const progress = vm.runInNewContext(`${source}\nPlayerProgress;`, { player: save, Replicanti: replicanti, Decimal });
+  assert.equal(progress.hasBroken(), false);
+  assert.equal(progress.replicantiUnlocked(), false);
+  save.break = true;
+  assert.equal(progress.hasBroken(), true);
+  assert.equal(progress.replicantiUnlocked(), false);
+  save.break = false;
+  replicanti.areUnlocked = true;
+  assert.equal(progress.replicantiUnlocked(), true);
+  replicanti.areUnlocked = false;
+  save.eternities = 1;
+  assert.equal(progress.hasBroken(), true);
+  assert.equal(progress.replicantiUnlocked(), true);
+  save.eternities = 0;
+  save.realities = 1;
+  assert.equal(progress.hasBroken(), true);
+  assert.equal(progress.replicantiUnlocked(), true);
+});
+
 test("导入保留已解锁的逐枚符文颜色和类型配色", () => {
   const source = readFileSync(new URL("../../src/core/glyphs/glyph-cosmetics.js", import.meta.url), "utf8")
     .replace(/^export /gm, "");
