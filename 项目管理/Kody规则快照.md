@@ -18,11 +18,10 @@
 
 ## 审查配置
 
-- GitHub 主工程 main 的原有 Ruleset 29127616 已回读为 Active。必需检查为 Kody Code Review，来源绑定 App 413034，保留会话解决及无绕过人员。迁移候选包含独立回执核验，待主干上线及真实 CI 验证。
-
-- 三活跃仓以仓库 ID 写入并回读 `automatedReviewActive=true`、`reviewCadence.type=automatic`、`baseBranches=["main"]` 和 `runOnDraft=false`。与系统默认值相同的自动开启显示为 default；Draft 关闭显示为继承 global。主工程 ID 1457557422 在 Kodus 仍显示旧称 Workspace，GitHub 已按相同 ID 更名。原 GitHub 保护按仓核验。
-- 全局节奏及其他仓保持原配置。归档 Android 仅保留历史，未重新启用。
-- Wiki 回读 `runOnDraft=false`（全局继承）。Wiki #183/#184 的官方回执为 `User Not Licensed`，必需的 `Kody Review Gate` 失败；构建成功和规则 Active 均无法提供这两项依赖更新的审查通过证据。
+- 主工程 main 的 [GitHub Ruleset 29127616](https://github.com/OrekiDawson/AD-Oreki-Edition/rules/29127616) 为 Active。必需检查 `Kody Code Review` 绑定官方 App 413034，要求解决审查线程，绕过名单为空。[#134 的 051ee9b](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149196340888) 已取得精确 HEAD 的必需检查 PASS。独立回执工作流随迁移上线，实际验证可达后再登记为必需检查。
+- Wiki 的 [GitHub Ruleset 27850425](https://github.com/OrekiDawson/AD-Oreki-Wiki/rules/27850425) 要求 GitHub Actions 的 `Wiki PR CI` 和 `Kody Review Gate`，并要求解决审查线程。Wiki #183/#184 的官方回执为 `User Not Licensed`，独立门禁失败，Wiki CI 已通过。
+- Web 发布仓在 GitHub 为归档，历史 [GitHub Ruleset 27178564](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/rules/27178564) 的必需检查记录为 `Node checks`、`Mobile Chromium smoke` 和 `Kody Review Gate`。原生审查设置仍可读取。发布切换和自动审查须在可写仓与真实 PR 验证。归档 Android 保留历史。
+- 主工程、Web 发布仓和 Wiki 的 Kodus 配置均回读到 `automatedReviewActive=true`（default）、`reviewCadence.type=automatic`（repository）、`baseBranches=["main"]`（repository）及 `runOnDraft=false`（global）。三仓均关闭仓内配置覆盖。主工程 ID 1457557422 在 Kodus 保留旧显示名 Workspace。
 - 按三个仓库 ID 通过 Kodus 设置服务回读 `reviewMode=balanced`（default）及 `riskAssessmentActive=false`（global）。默认风险升档路径没有启用。BYOK 模型配置独立于此档位。
 - 继续保留必要审批、审查证据和同 HEAD 去重。Web 旧项目审查触发工作流 424220694 已在平台停用，独立审查 Gate 434784193 仍 active，历史账本分支保留。
 - 四仓级 `v2PromptOverrides.generation.main` 与 `v2PromptOverrides.severity.flags.critical` 已设置并回读，指导工具中立、按差异审查、统一 Rust/WASM/Tauri、真实玩法与数据保护、最小充分验证，以及 Critical 单一严重影响即可成立且必须有证据；不将风格或非必要测试升级为阻断。
