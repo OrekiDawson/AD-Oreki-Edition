@@ -27,6 +27,38 @@ test("normal challenges read their own unlock threshold, including the final cha
   expect(thresholds).toEqual([0, 16, 16]);
 });
 
+test("an empty study preset cannot request an eternity respec", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const { default: button } = await import("/src/components/tabs/time-studies/tt-shop/TimeStudySaveLoadButton.js");
+    GameIntervals.stop();
+    const getter = Object.getOwnPropertyDescriptor(Player, "canEternity");
+    const original = window.animateAndEternity;
+    const notices = [];
+    const show = Modal.message.show;
+    let eternityRequests = 0;
+    try {
+      Object.defineProperty(Player, "canEternity", { configurable: true, value: true });
+      window.animateAndEternity = () => { eternityRequests++; };
+      Modal.message.show = text => notices.push(text);
+      for (const preset of ["", "   ", "|0"]) {
+        button.methods.respecAndLoad.call({ hideContextMenu() {}, preset: { studies: preset } });
+      }
+      return { eternityRequests, respec: player.respec, notices };
+    } finally {
+      Object.defineProperty(Player, "canEternity", getter);
+      window.animateAndEternity = original;
+      Modal.message.show = show;
+    }
+  });
+  expect(result).toEqual({
+    eternityRequests: 0,
+    respec: false,
+    notices: Array(3).fill("该预设时间研究树目前没有时间研究"),
+  });
+});
+
 test("challenge entry waiting preserves autobuyer settings and cannot carry them to another save", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
