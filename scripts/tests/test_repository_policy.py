@@ -7,9 +7,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from check_repository_policy import inspect
 
 
-def check(path="src/main.js", blob=b"const ok = true;\n", added=None,
+def check(path="src/main.js", blob=b"const ok = true;\n", previous=b"",
           is_new=False, policy="web"):
-    return inspect(path, blob, [] if added is None else added, is_new, policy)
+    return inspect(path, blob, previous, is_new, policy)
 
 
 class RepositoryPolicyTests(unittest.TestCase):
@@ -45,11 +45,16 @@ class RepositoryPolicyTests(unittest.TestCase):
 
     def test_new_realistic_github_token_marker_is_rejected(self):
         token = b"gh" + b"p_" + b"A" * 25
-        self.assertTrue(check(added=[b"export TOKEN=" + token]))
+        self.assertTrue(check(blob=b"export TOKEN=" + token))
 
     def test_old_unchanged_token_like_content_does_not_block_unrelated_edit(self):
         token = b"gh" + b"p_" + b"A" * 25
-        self.assertFalse(check(blob=b"export TOKEN=" + token, added=[b"safe code"]))
+        self.assertFalse(check(blob=b"export TOKEN=" + token + b"\nsafe code", previous=b"export TOKEN=" + token))
+
+    def test_new_marker_in_modified_tracked_bytes_is_rejected(self):
+        marker = b"-----BEGIN " + b"PRIVATE KEY-----"
+        previous = b"previous content\n"
+        self.assertTrue(check(path="assets/records.dat", blob=previous + marker, previous=previous))
 
     def test_renamed_keystore_is_treated_as_sensitive_new_path(self):
         self.assertTrue(check(path="credentials/prod.jks", is_new=True))
@@ -64,7 +69,7 @@ class RepositoryPolicyTests(unittest.TestCase):
 
     def test_new_private_key_pem_header_rejected(self):
         header = b"-----BEGIN " + b"RSA PRIVATE KEY-----"
-        self.assertTrue(check(added=[header]))
+        self.assertTrue(check(blob=header))
 
 
 if __name__ == "__main__":
