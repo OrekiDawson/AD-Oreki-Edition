@@ -30,7 +30,7 @@ window.Async = {
    * loop run periodically. The function is run in chunks of config.batchSize;
    * when the elapsed time reaches a specified amount, execution will pause for
    * config.sleepTime
-   * @param {function} fun Function to run (e.g. do some computation)
+   * @param {function(number)} fun Function called with the remaining iterations, including this one
    * @param {number} maxIter Total number of times to run the function
    * @param {Object} config Options for how to do the calculation
    * @param {Number} config.maxTime Max time, ms, over which to run continuously
@@ -66,8 +66,8 @@ window.Async = {
     let syncFailure = null;
     try {
       if (config.asyncEntry) config.asyncEntry(0);
-      for (let i = 0; i < maxIter; ++i) {
-        fun(i);
+      for (let remaining = maxIter; remaining > 0; --remaining) {
+        fun(remaining);
       }
     } catch (e) {
       syncFailure = e;

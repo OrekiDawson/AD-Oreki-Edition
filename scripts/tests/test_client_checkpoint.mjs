@@ -5,6 +5,26 @@ import vm from "node:vm";
 import { installClientCheckpoint } from "../../src/core/storage/oreki-client-checkpoint.js";
 import { OFFLINE_SIMULATION_MODE, offlineSimulationMode } from "../../src/core/storage/oreki-offline-simulation-policy.js";
 
+test("同步离线补算使用与分批执行一致的剩余步数", async () => {
+  const browser = { window: {}, setTimeout };
+  vm.runInNewContext(readFileSync(new URL("../../src/core/async-utils.js", import.meta.url), "utf8"), browser);
+  const asyncRunner = browser.window.Async;
+
+  for (const enabled of [true, false]) {
+    asyncRunner.enabled = enabled;
+    const loopSteps = [];
+    let remainingSeconds = 12;
+    const result = asyncRunner.run(remaining => {
+      const step = remainingSeconds / remaining;
+      remainingSeconds -= step;
+      loopSteps.push(step);
+    }, 4, { maxTime: 0 });
+    await result;
+    assert.deepEqual(loopSteps, [3, 3, 3, 3]);
+    assert.equal(remainingSeconds, 0);
+  }
+});
+
 function makeLifecycle(initialVisibility = "visible") {
   const documentTarget = new EventTarget();
   documentTarget.visibilityState = initialVisibility;
