@@ -41,6 +41,11 @@
 - 原 Android 正式包名 net.oreki.antimatterdimensions、Debug .debug、minSdk 32、arm64-v8a/x86_64、签名目标 V3.0+V3.2+V4 保留；验证 WebView 生命周期、休眠恢复、离线收益、真实计时、存档导入/迁移、覆盖安装及用户数据保护。未经真实验证不得切换正式发布渠道。
 - [客户端、签名及兼容细则](项目管理/Agent规则/03-Android架构.md)。
 
+### 3.1 原生系统交互与输入法
+
+- 文件及目录选择、存档导入导出和备份恢复沿用平台原生机制。Linux 先用 XDG Desktop Portal，按实际桌面提供 GTK 或 Qt 兜底。Android 走 Storage Access Framework，Web 走浏览器选档和下载。
+- 全局游戏快捷键避让 IME 组字与文本编辑。保留候选、Unicode 文本、光标和焦点，Tick 与响应式刷新不得破坏编辑状态。剪贴板、拖放、通知、主题、多显示器、DPI 和移动安全区域按平台实测。正式 Linux 桌面验收见[跨平台原生系统交互兼容规范](docs/跨平台原生系统交互兼容.md)。
+
 ## 4. 质量、审查与合并
 
 ### 4.1 GitHub 质量与合并门禁
