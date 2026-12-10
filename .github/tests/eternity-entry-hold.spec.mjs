@@ -27,6 +27,31 @@ test("normal challenges read their own unlock threshold, including the final cha
   expect(thresholds).toEqual([0, 16, 16]);
 });
 
+test("achievement 71 rejects any additional antimatter dimension", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const challenge = NormalChallenge(2);
+    Object.defineProperty(challenge, "isOnlyActiveChallenge", { configurable: true, value: true });
+    try {
+      const qualifies = Achievement(71).config.checkRequirement;
+      AntimatterDimension(1).amount = new Decimal(1);
+      const oneDimension = qualifies();
+      const otherDimensions = AntimatterDimensions.all.slice(1).map(dimension => {
+        dimension.amount = new Decimal(1);
+        const accepted = qualifies();
+        dimension.amount = new Decimal(0);
+        return accepted;
+      });
+      return { oneDimension, otherDimensions };
+    } finally {
+      delete challenge.isOnlyActiveChallenge;
+    }
+  });
+  expect(results).toEqual({ oneDimension: true, otherDimensions: Array(7).fill(false) });
+});
+
 test("an empty study preset cannot request an eternity respec", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
