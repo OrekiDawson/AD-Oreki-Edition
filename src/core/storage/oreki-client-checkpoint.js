@@ -23,6 +23,7 @@ export function installClientCheckpoint({
       return;
     }
     savedWhileHidden = true;
+    pageTarget.dispatchEvent(new Event("oreki-client-checkpoint-saved"));
   }
 
   function enterBackground() {

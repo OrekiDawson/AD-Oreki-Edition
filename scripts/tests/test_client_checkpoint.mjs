@@ -11,6 +11,8 @@ function makeLifecycle(initialVisibility = "visible") {
   const pageTarget = new EventTarget();
   const state = { running: true, canSave: true, blocked: false, attempts: 0, writes: 0, error: null, errors: [],
     lifecycle: [] };
+  const savedEvents = [];
+  pageTarget.addEventListener("oreki-client-checkpoint-saved", () => savedEvents.push(state.writes));
   const storage = {
     canSave: () => state.canSave,
     save() {
@@ -38,7 +40,7 @@ function makeLifecycle(initialVisibility = "visible") {
   };
   const hide = () => pageTarget.dispatchEvent(new Event("pagehide"));
   const show = () => pageTarget.dispatchEvent(new Event("pageshow"));
-  return { state, remove, visibility, hide, show, documentTarget, pageTarget };
+  return { state, remove, visibility, hide, show, documentTarget, pageTarget, savedEvents };
 }
 
 test("后台与退出事件不重复保存，回到前台后允许下一次检查点", () => {
@@ -79,6 +81,20 @@ test("写盘异常不会标成已保存，后续退出仍可尝试", () => {
   state.error = null;
   hide();
   assert.equal(state.writes, 1);
+});
+
+test("只对本次后台实际保存发出落盘事件", () => {
+  const { state, hide, visibility, savedEvents } = makeLifecycle();
+  state.blocked = true;
+  visibility("hidden");
+  assert.deepEqual(savedEvents, []);
+  state.blocked = false;
+  hide();
+  visibility("hidden");
+  assert.deepEqual(savedEvents, [1]);
+  visibility("visible");
+  visibility("hidden");
+  assert.deepEqual(savedEvents, [1, 2]);
 });
 
 test("保存入口明确返回失败时仍允许后续补做检查点", () => {

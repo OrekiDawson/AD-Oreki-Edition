@@ -39,62 +39,85 @@ async function gamePage(pid) {
   return page;
 }
 
-try {
-  const pid = readAndroidApplicationPid(device, app);
-  const page = await gamePage(pid);
-  receipt.wasmSha256 = await verifyAndroidWebViewWasm(page, wasmSha256);
-  const initial = await page.evaluate(() => ({
-    savedAt: GameStorage.lastSaveTime,
-    playMs: player.records.realTimePlayed,
-    offlineMs: player.speedrun.offlineTimeUsed,
-  }));
-
-  const backgroundAt = performance.now();
+async function backgroundCheckpoint(page) {
+  const before = await page.evaluate(() => {
+    const previousSave = localStorage.getItem(GameStorage.localStorageKey);
+    const playMs = player.records.realTimePlayed;
+    const offlineMs = player.speedrun.offlineTimeUsed;
+    delete window.orekiObservedCheckpoint;
+    window.addEventListener("oreki-client-checkpoint-saved", () => {
+      const encoded = localStorage.getItem(GameStorage.localStorageKey);
+      const root = GameSaveSerializer.deserialize(encoded);
+      const saved = root?.saves?.[root.current];
+      if (!saved) return;
+      window.orekiObservedCheckpoint = {
+        changed: encoded !== previousSave,
+        slot: root.current,
+        id: saved.records.gameCreatedTime,
+        playMs: saved.records.realTimePlayed,
+        savedUpdate: saved.lastUpdate,
+      };
+    }, { once: true });
+    return { playMs, offlineMs };
+  });
   adb("input", "keyevent", "KEYCODE_HOME");
-  const visibilityDeadline = backgroundAt + 15_000;
+  const visibilityDeadline = performance.now() + 15_000;
   while (adb("dumpsys", "activity", "activities").split("\n").some(
     line => line.includes("topResumedActivity") && line.includes(` ${app}/`)
   )) {
     assert.ok(performance.now() < visibilityDeadline, "Android 未离开候选 Activity");
     await delay(250);
   }
-  await page.waitForFunction(({ savedAt, playMs }) => {
-    const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
-    return !GameIntervals.gameLoop.isStarted &&
-      GameStorage.lastSaveTime > savedAt && root?.saves?.[root.current]?.records?.realTimePlayed >= playMs;
-  }, initial, { polling: 250, timeout: 15_000 });
+  const checkpoint = await page.waitForFunction(() =>
+    !GameIntervals.gameLoop.isStarted && window.orekiObservedCheckpoint,
+  null, { polling: 250, timeout: 15_000 }).then(handle => handle.jsonValue());
+  assert.equal(checkpoint.changed, true, "该次暂停应写入新的检查点");
+  assert.ok(checkpoint.playMs >= before.playMs, "检查点应包含暂停前的真实游戏时间");
+  assert.ok(checkpoint.id > 0 && checkpoint.savedUpdate > 0, "检查点应包含存档身份及其时钟");
+  return { checkpoint, before };
+}
+
+try {
+  const pid = readAndroidApplicationPid(device, app);
+  const page = await gamePage(pid);
+  receipt.wasmSha256 = await verifyAndroidWebViewWasm(page, wasmSha256);
+  const firstPause = await backgroundCheckpoint(page);
   receipt.background = "PASS";
-  // 12 秒位于生产快速离线模拟的 10–50 秒窗口。
-  await delay(Math.max(0, 12_000 - (performance.now() - backgroundAt)));
+  // 从确认实际暂停和落盘开始等待，确保达到生产快速离线模拟的真实窗口。
+  await delay(12_000);
   start();
   assert.equal(adb("pidof", app), pid, "返回前台运行于原进程");
-  await page.waitForFunction(({ savedAt, offlineMs }) =>
+  await page.waitForFunction(offlineMs =>
     document.visibilityState === "visible" && GameIntervals.gameLoop.isStarted &&
-    GameStorage.lastSaveTime > savedAt && player.speedrun.offlineTimeUsed > offlineMs,
-    initial, { timeout: 30_000 });
-  const resumed = await page.evaluate(() => {
-    const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
-    const saved = root?.saves?.[root.current];
-    return { savedAt: GameStorage.lastSaveTime, offlineMs: player.speedrun.offlineTimeUsed,
-      storedId: saved?.records?.gameCreatedTime, storedPlayMs: saved?.records?.realTimePlayed };
-  });
-  assert.ok(resumed.storedPlayMs > 0, "后台检查点应保存真实游戏时间");
-  assert.ok(resumed.storedId > 0, "检查点应包含原槽身份");
-  const offlineDeltaMs = resumed.offlineMs - initial.offlineMs;
-  assert.ok(offlineDeltaMs > 10_000 && offlineDeltaMs <= performance.now() - backgroundAt + 2_000);
+    player.speedrun.offlineTimeUsed > offlineMs,
+  firstPause.before.offlineMs, { timeout: 30_000 });
+  const resumed = await page.evaluate(() => ({
+    offlineMs: player.speedrun.offlineTimeUsed,
+    wallTime: Date.now(),
+  }));
+  const offlineDeltaMs = resumed.offlineMs - firstPause.before.offlineMs;
+  const offlineWindowMs = resumed.wallTime - firstPause.checkpoint.savedUpdate;
+  assert.ok(offlineDeltaMs > 10_000 && offlineDeltaMs <= offlineWindowMs + 2_000);
   Object.assign(receipt, { offlineProgress: "PASS", offlineDeltaMs });
 
-  adb("input", "keyevent", "KEYCODE_HOME");
+  const { checkpoint: latest } = await backgroundCheckpoint(page);
+  assert.ok(latest.savedUpdate > firstPause.checkpoint.savedUpdate, "终止进程前应观察到不同的检查点");
   adb("am", "force-stop", app);
   assert.equal(adb("pidof " + app + " || true"), "");
   start();
   const restartedPid = readAndroidApplicationPid(device, app);
   assert.notEqual(restartedPid, pid, "进程应重新创建");
   const restored = await (await gamePage(restartedPid)).evaluate(() => ({
-    id: player.records.gameCreatedTime, playMs: player.records.realTimePlayed,
+    slot: GameStorage.currentSlot,
+    id: player.records.gameCreatedTime,
+    playMs: player.records.realTimePlayed,
+    loadedUpdate: GameStorage.lastUpdateOnLoad,
   }));
-  assert.equal(restored.id, resumed.storedId);
-  assert.ok(restored.playMs >= resumed.storedPlayMs, "重启后应保留真实进度");
+  assert.equal(restored.slot, latest.slot, "重启后应恢复当前存档槽");
+  assert.equal(restored.id, latest.id, "重启后应恢复同一个存档");
+  assert.equal(restored.loadedUpdate, latest.savedUpdate, "重启后应读取强停之前最后一次后台检查点");
+  assert.ok(restored.playMs >= latest.playMs, "重启后应保留最新真实游戏进度");
+  receipt.checkpoint = { slot: latest.slot, savedUpdate: latest.savedUpdate, loadedUpdate: restored.loadedUpdate };
   receipt.processRestart = "PASS";
 } catch (error) {
   receipt.failure = String(error.message);

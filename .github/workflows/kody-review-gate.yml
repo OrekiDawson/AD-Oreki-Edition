@@ -8,10 +8,6 @@ name: 核验 Kody 审查
     types: [created, completed, rerequested]
   issue_comment:
     types: [created, edited, deleted]
-  pull_request_review:
-    types: [submitted, edited, dismissed]
-  pull_request_review_comment:
-    types: [created, edited, deleted]
   schedule:
     - cron: '17-57/10 * * * *'
   workflow_dispatch:
@@ -22,10 +18,7 @@ name: 核验 Kody 审查
         required: false
 
 permissions:
-  checks: write
   contents: read
-  issues: read
-  pull-requests: read
 
 jobs:
   candidates:
@@ -34,9 +27,7 @@ jobs:
       github.repository_id == '1457557422' && (
       github.event_name == 'pull_request_target' ||
       github.event_name == 'schedule' ||
-      github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'pull_request_review' ||
-      github.event_name == 'pull_request_review_comment' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        (github.event.comment.author_association == 'OWNER' || github.event.comment.user.login == 'kody-ai[bot]')) ||
       (github.event.check_run.app.id == 413034 && github.event.check_run.name == 'Kody Code Review'))
@@ -81,6 +72,11 @@ jobs:
     name: 核验官方 Kody 回执并写入 PR HEAD
     needs: candidates
     if: needs.candidates.outputs.rows != '[]'
+    permissions:
+      checks: write
+      contents: read
+      issues: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +96,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ matrix.candidate.number }}
           SHA: ${{ matrix.candidate.sha }}
-          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           number="$NUMBER"
@@ -108,27 +103,8 @@ jobs:
           name='Kody Review Gate'
           checker=scripts/check_kody_review.sh
           if [[ ! -r "$checker" || ! -r scripts/select_kody_review_receipt.jq ]]; then
-            if [[ "$EVENT_NAME" != workflow_dispatch ]]; then
-              echo '::error::main 尚未迁入独立 Kody 校验器，请由主责人运行固定版本的过渡核验'
-              exit 1
-            fi
-            # 两个文件来自已保存的迁移候选，核验与目标 PR 的可变内容隔离。
-            checker_sha=b8d1b56f5e71c9ea41ae2ddfb6a6d2df4b79f0b9
-            checker_dir="$(mktemp -d "$RUNNER_TEMP/kody-gate-XXXXXXXX")"
-            gh api -H 'Accept: application/vnd.github.raw' \
-              "repos/$GITHUB_REPOSITORY/contents/scripts/check_kody_review.sh?ref=$checker_sha" \
-              > "$checker_dir/check_kody_review.sh"
-            gh api -H 'Accept: application/vnd.github.raw' \
-              "repos/$GITHUB_REPOSITORY/contents/scripts/select_kody_review_receipt.jq?ref=$checker_sha" \
-              > "$checker_dir/select_kody_review_receipt.jq"
-            (
-              cd "$checker_dir"
-              sha256sum --check --status <<'DIGESTS'
-          6a369570e08c604231ca7be7667aba0470885fdf11b3db3d9f76392e5fa8ae68  check_kody_review.sh
-          f1e223527c0c69fe328343df657a44cdd2c36b9aed6ddbd1d9cda10c906350fe  select_kody_review_receipt.jq
-          DIGESTS
-            )
-            checker="$checker_dir/check_kody_review.sh"
+            echo '::error::main 尚未迁入独立 Kody 校验器'
+            exit 1
           fi
           current_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')"
           if [[ "$current_head" != "$sha" ]]; then

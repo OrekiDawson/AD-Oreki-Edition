@@ -13,6 +13,7 @@ run-name: Web 真实新档 ${{ inputs.backend || 'wasm' }} ${{ github.sha }}
       - 'scripts/build_web_release.py'
       - 'crates/oreki-core/**'
       - 'src/**'
+      - '!src/core/storage/oreki-client-checkpoint.js'
       - 'javascripts/**'
       - 'modules/**'
       - 'public/**'
