@@ -653,7 +653,7 @@ export const OrekiEternityAutomation = {
    * 本方法一关一关推进，每步都走原版真实路径：
    *   - 挑战在跑 → 不重复进入（完成由原版挑战目标与真实永恒结算决定）
    *   - 当前关没满 5 次 → start(true)
-   *   - 当前关已满 → respecTimeStudies(true) 清 unlocked 并退款
+   *   - 当前关已满或因 IU15 跳过且仍有其他待做挑战 → respecTimeStudies(true) 清 unlocked 并退款
    *   - unlocked === 0 → 对目标关 purchaseUntil()，买上了立刻 start(true)
    *   - 买不上就停在这一关等资源（不跳关、不伪造）
    */
@@ -726,8 +726,10 @@ export const OrekiEternityAutomation = {
         return false;
       }
       if (!challenge || !challenge.isUnlocked) return false;
-      if (challenge.completions >= challenge.maxCompletions) {
-        // [AD11.1] 这一关已满：必须 respecTimeStudies 才能把 unlocked 清 0，
+      const skippedForSprint = shouldSkipEternityChallenge(unlockedId);
+      if (challenge.completions >= challenge.maxCompletions
+        || (skippedForSprint && this.nextUnfinishedEcId() !== 0)) {
+        // 已完成或因 IU15 跳过的闲置挑战占用解锁槽，须经原版洗点退款，
         // 否则 ECTimeStudyState.canBeBought 里那条 unlocked !== 0 就直接 return false，
         // 后面所有 EC 研究永远买不上（实测卡在 EC2 满级后无法推进）。
         // respec 会退款并清空普通研究，下一步由 AD10 的自动买研究重新补齐。
@@ -758,7 +760,7 @@ export const OrekiEternityAutomation = {
       // Android 同源门禁：OrekiAutoEternityGate.challengeAutoStartAllowed()。
       // [R114-03] 统一走单一门禁 realEternityAllowed()（与 dilation/celestial 的 5 处同源）。
       if (!this.realEternityAllowed()) return false;
-      if (shouldSkipEternityChallenge(unlockedId)) return false;
+      if (skippedForSprint) return false;
       return challenge.start(true) === true;
     } catch (e) {
       this._err("buyEcStudiesAndStart", e);
