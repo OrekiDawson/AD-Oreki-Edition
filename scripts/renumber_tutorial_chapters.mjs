@@ -19,7 +19,7 @@
 //
 // 安全
 //   默认 --dry-run，不写盘。只有显式 --apply 才写。两者都会打印完整清单。
-//   --apply 落盘前先写 <json>.bak（原样字节），成功后打印备份路径 —— 2.8 万字重写一次成本太高。
+//   --apply 要求所有旧编号与引用可辨认。保留 <json>.bak 原样字节，写入成功后原子替换正文。
 //   --self-test 在临时副本上连跑两次 --apply，断言第二次是「无需重编号」且逐字节不变。
 //
 // 用法
@@ -112,7 +112,7 @@ function runSelfTest() {
 
   const checks = [
     ["第一次 --apply 成功", firstOk],
-    ["第一次之后 id 全部是 ch00…ch18", (JSON.parse(afterFirst).chapters || [])
+    ["第一次之后 id 均与位置一致", (JSON.parse(afterFirst).chapters || [])
       .every((chapter, i) => chapter.id === `ch${String(i).padStart(2, "0")}`)],
     ["第二次 --apply 是 no-op（打印「无需重编号」）", secondSaidNoop],
     ["两次之后逐字节相同", md5(afterFirst) === md5(afterSecond)],
@@ -138,19 +138,12 @@ if (SELF_TEST) {
 const pad = n => String(n).padStart(2, "0");
 const idOf = index => `ch${pad(index)}`;
 
-const raw = fs.readFileSync(JSON_PATH, "utf-8");
-const data = JSON.parse(raw);
+const raw = fs.readFileSync(JSON_PATH);
+const data = JSON.parse(raw.toString("utf8"));
 const chapters = data.chapters;
 const appendices = Array.isArray(data.appendices) ? data.appendices : [];
 
-// ── 1. 老编号：现有 id 去掉前缀后的数字 ────────────────────────────────
-const oldIndexOf = new Map();
-chapters.forEach((chapter, position) => {
-  const match = /^ch(\d+)$/u.exec(chapter.id || "");
-  oldIndexOf.set(chapter, match ? Number(match[1]) : position);
-});
-
-// ── 2. 目标顺序（演示模式下先插一个草稿占位） ──────────────────────────
+// ── 1. 目标顺序（演示模式下先插一个草稿占位） ──────────────────────────
 let ordered = [...chapters];
 if (simulateAfter) {
   const at = ordered.findIndex(chapter => chapter.id === simulateAfter);
@@ -181,33 +174,45 @@ if (simulateAfter) {
   ];
 }
 
-// ── 3. 映射：旧编号 → 新编号 ────────────────────────────────────────────
-const mapping = ordered.map((chapter, newIndex) => ({
-  chapter,
-  oldId: chapter.id === "__new__" ? "(新章)" : chapter.id,
-  oldIndex: chapter.id === "__new__" ? null : oldIndexOf.get(chapter),
-  newIndex,
-  newId: idOf(newIndex),
-}));
+// ── 2. 映射：旧编号 → 新编号 ────────────────────────────────────────────
+const mapping = ordered.map((chapter, newIndex) => {
+  const match = /^ch(\d+)$/u.exec(chapter.id ?? "");
+  return {
+    chapter,
+    oldId: chapter.id,
+    oldIndex: match ? Number(match[1]) : null,
+    newIndex,
+    newId: idOf(newIndex),
+  };
+});
 
-const moved = mapping.filter(row => row.oldIndex !== null && row.oldIndex !== row.newIndex);
-const unchanged = mapping.every(row => row.oldIndex === null || row.oldIndex === row.newIndex);
+const moved = mapping.filter(row => row.oldIndex !== null && row.oldId !== row.newId);
+const unchanged = mapping.every(row => row.oldId === row.newId);
 
-// 旧编号 → 新编号（只收老章；新章没有旧编号）
+// 草稿没有旧编号。已存在的编号必须唯一，才能确认引用所指的旧章。
 const oldToNew = new Map();
 for (const row of mapping) {
-  if (row.oldIndex !== null) oldToNew.set(row.oldIndex, row.newIndex);
+  if (row.oldIndex === null) continue;
+  if (!Number.isSafeInteger(row.oldIndex) || oldToNew.has(row.oldIndex)) {
+    console.error('无法映射重复或超出安全范围的旧章节编号：' + row.oldId);
+    process.exit(1);
+  }
+  oldToNew.set(row.oldIndex, row.newIndex);
 }
 
-// ── 4. 引用改写：单次扫描，把「第 N 章」按旧编号查表 ────────────────────
+// ── 3. 引用改写：单次扫描，把「第 N 章」按旧编号查表 ────────────────────
 const CHAPTER_REF = /第\s*(\d+)\s*章/gu;
 const rewrites = [];
+const unresolved = [];
 
 function rewriteString(where, value) {
   if (typeof value !== "string" || value.length === 0) return value;
   const next = value.replace(CHAPTER_REF, (whole, digits) => {
     const oldNumber = Number(digits);
-    if (!oldToNew.has(oldNumber)) return whole;
+    if (!oldToNew.has(oldNumber)) {
+      unresolved.push({ where, reference: whole });
+      return whole;
+    }
     const newNumber = oldToNew.get(oldNumber);
     if (newNumber === oldNumber) return whole;
     rewrites.push({ where, before: whole, after: `第 ${newNumber} 章` });
@@ -216,11 +221,18 @@ function rewriteString(where, value) {
   return next;
 }
 
-function rewriteChapter(chapter, newIndex) {
+function rewriteChapter({ chapter, newIndex, oldIndex }) {
   const at = `chapters[${newIndex}](${chapter.id})`;
   const scalar = ["title", "subtitle", "stageGoal", "entry", "automation", "challenges", "done", "next", "note"];
   for (const field of scalar) {
-    if (typeof chapter[field] === "string") {
+    if (typeof chapter[field] !== "string") continue;
+    const draftHeading = oldIndex === null && field === "title"
+      ? /^第\s*(?:\d+|\?)\s*章/u.exec(chapter.title)?.[0]
+      : null;
+    if (draftHeading) {
+      chapter.title = '第 ' + newIndex + ' 章' +
+        rewriteString(at + ".title", chapter.title.slice(draftHeading.length));
+    } else {
       chapter[field] = rewriteString(`${at}.${field}`, chapter[field]);
     }
   }
@@ -256,7 +268,7 @@ function rewriteChapter(chapter, newIndex) {
 }
 
 // 先算映射再改文案：改的时候用的还是旧编号（正文里写的也是旧编号）
-mapping.forEach(row => rewriteChapter(row.chapter, row.newIndex));
+mapping.forEach(rewriteChapter);
 appendices.forEach((apx, i) => {
   if (typeof apx.body === "string") apx.body = rewriteString(`appendices[${i}](${apx.id}).body`, apx.body);
 });
@@ -265,23 +277,23 @@ mapping.forEach(row => {
   row.chapter.id = row.newId;
 });
 
-// ── 5. 报告 ────────────────────────────────────────────────────────────
+// ── 4. 报告 ────────────────────────────────────────────────────────────
 console.log("── 章节编号检查 ─────────────────────────────");
 console.log(`文件      : ${path.relative(ROOT, JSON_PATH)}`);
 console.log(`章节数    : ${mapping.length}`);
 console.log(`模式      : ${APPLY ? "APPLY（写盘）" : "DRY-RUN（不写盘）"}${simulateAfter ? ` · 演示插入于 ${simulateAfter} 之后` : ""}`);
 console.log("");
 
-if (unchanged && !simulateAfter) {
+if (unchanged && unresolved.length === 0 && !simulateAfter) {
   console.log("id 已与位置一致，无需重编号。");
-  console.log("（纯正文改动不会让本脚本产生任何变更；只有增删章才会。）");
+  console.log("（有效编号及跨章引用均无须调整。）");
   process.exit(0);
 }
 
 console.log("旧 id → 新 id：");
 for (const row of mapping) {
-  const mark = row.oldIndex === null ? "＋" : (row.oldIndex === row.newIndex ? "  " : "→ ");
-  console.log(`  ${mark}${String(row.oldId).padEnd(22)} → ${row.newId}   ${row.chapter.title}`);
+  const mark = row.oldIndex === null ? "＋" : (row.oldId === row.newId ? "  " : "→ ");
+  console.log(`  ${mark}${(row.oldIndex === null ? "(新章)" : row.oldId).padEnd(22)} → ${row.newId}   ${row.chapter.title}`);
 }
 console.log("");
 console.log(`改号 ${moved.length} 章；新增 ${mapping.filter(r => r.oldIndex === null).length} 章。`);
@@ -301,6 +313,12 @@ if (rewrites.length === 0) {
   }
 }
 
+if (unresolved.length > 0) {
+  console.error('无法确认以下引用所指的旧章，请修正文案后再写盘：');
+  for (const { where, reference } of unresolved) console.error('  · ' + where + ': ' + reference);
+  if (APPLY) process.exit(1);
+}
+
 if (APPLY && simulateAfter) {
   console.error("\n拒绝执行：--apply 与 --simulate-insert-after 不能同时使用（演示不写盘）。");
   process.exit(1);
@@ -309,15 +327,27 @@ if (APPLY && simulateAfter) {
 if (APPLY) {
   data.chapters = mapping.map(row => row.chapter);
   const output = `${JSON.stringify(data, null, 2)}\n`;
-  // 先备份原样字节，再写。写失败时原文件不受影响，备份保留。
   const backupPath = `${JSON_PATH}.bak`;
-  fs.writeFileSync(backupPath, raw, "utf8");
+  const target = fs.realpathSync(JSON_PATH);
+  const mode = fs.statSync(target).mode & 0o777;
+  // 两份临时文件均与各自目标同目录，保证最终重命名不会跨文件系统。
+  const stagedTarget = path.join(path.dirname(target), ".oreki-renumber-" + crypto.randomUUID());
+  const stagedBackup = path.join(path.dirname(backupPath), ".oreki-renumber-" + crypto.randomUUID());
+  let failed = false;
   try {
-    fs.writeFileSync(JSON_PATH, output, "utf8");
-  } catch (e) {
-    console.error(`\n写入失败：${e && e.message}。原文件未改动。备份保留在 ${backupPath}`);
-    process.exit(1);
+    fs.writeFileSync(stagedTarget, output, { encoding: "utf8", flag: "wx", mode });
+    fs.writeFileSync(stagedBackup, raw, { flag: "wx", mode });
+    if (!fs.readFileSync(target).equals(raw)) throw new Error("源文件在处理期间被修改");
+    fs.renameSync(stagedBackup, backupPath);
+    fs.renameSync(stagedTarget, target);
+  } catch (error) {
+    console.error('重编号写入失败，未替换原文件：' + error.message);
+    failed = true;
+  } finally {
+    fs.rmSync(stagedTarget, { force: true });
+    fs.rmSync(stagedBackup, { force: true });
   }
+  if (failed) process.exit(1);
   console.log(`\n已写入。原文件 md5 ${md5(raw)} → 新文件 md5 ${md5(output)}`);
   console.log(`备份：${backupPath}（原样字节，确认无误后可删）`);
   console.log("记得接着跑：node scripts/gen_tutorial_module.mjs && node scripts/validate_tutorial.mjs --stats");
