@@ -12,6 +12,8 @@ fi
 version="$(git show HEAD:VERSION)"
 if ! jq -e --arg version "$version" '
   (.tested_sha | strings | test("^[a-f0-9]{40}$")) and
+  (.wasm_sha256 | strings | test("^[a-f0-9]{64}$")) and
+  (.web_long_run_id | strings | test("^[1-9][0-9]*$")) and
   (.mod_version | strings | . == $version and test("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-(alpha|beta|rc)\\.[1-9][0-9]*)?$")) and
   (.gates as $g | all(["gameplayLegality", "pacing", "endgame", "postEndgame", "saveCompatibility"][];
     $g[.].status == "PASS" and ($g[.].evidence | strings | test("^https://[^[:space:]]+$"))))
@@ -29,4 +31,7 @@ if ! git diff --quiet "$tested_sha" HEAD -- index.html src modules public .nojek
   exit 1
 fi
 echo "version=$version" >> "$GITHUB_OUTPUT"
+echo "tested_sha=$tested_sha" >> "$GITHUB_OUTPUT"
+echo "wasm_sha256=$(jq -r .wasm_sha256 "$receipt")" >> "$GITHUB_OUTPUT"
+echo "web_long_run_id=$(jq -r .web_long_run_id "$receipt")" >> "$GITHUB_OUTPUT"
 echo 'ready=true' >> "$GITHUB_OUTPUT"

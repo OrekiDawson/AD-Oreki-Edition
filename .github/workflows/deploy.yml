@@ -38,7 +38,8 @@ jobs:
       sha: ${{ steps.ci.outputs.sha }}
       ci_run_id: ${{ steps.ci.outputs.ci_run_id }}
       version: ${{ steps.acceptance.outputs.version }}
-      ready: ${{ steps.artifact.outputs.ready }}
+      wasm_sha256: ${{ steps.acceptance.outputs.wasm_sha256 }}
+      ready: ${{ steps.wasm.outputs.ready }}
       artifact_id: ${{ steps.artifact.outputs.artifact_id }}
       artifact_digest: ${{ steps.artifact.outputs.artifact_digest }}
       build_run_id: ${{ steps.artifact.outputs.build_run_id }}
@@ -141,7 +142,30 @@ jobs:
           id="$(jq -r .id <<< "$metadata")"
           digest="$(jq -r .digest <<< "$metadata")"
           [[ "$id" =~ ^[1-9][0-9]*$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          printf '%s\n' "artifact_id=$id" "artifact_digest=$digest" "build_run_id=$run" ready=true >> "$GITHUB_OUTPUT"
+          printf '%s\n' "artifact_id=$id" "artifact_digest=$digest" "build_run_id=$run" >> "$GITHUB_OUTPUT"
+
+      - name: 核验受测 WASM 与待交付制品的字节一致
+        id: wasm
+        if: steps.artifact.outputs.artifact_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.artifact.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ steps.artifact.outputs.artifact_digest }}
+          TESTED_SHA: ${{ steps.acceptance.outputs.tested_sha }}
+          TESTED_WASM: ${{ steps.acceptance.outputs.wasm_sha256 }}
+          WEB_LONG_RUN_ID: ${{ steps.acceptance.outputs.web_long_run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/find_long_run_result.py "$TESTED_SHA" web wasm \
+            --release-run-id "$WEB_LONG_RUN_ID" --release-wasm-sha256 "$TESTED_WASM"
+          archive="$RUNNER_TEMP/oreki-web-release.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          actual="$(python3 scripts/verify_web_static_wasm.py "$archive" "$ARTIFACT_DIGEST")"
+          if [[ "$actual" != "$TESTED_WASM" ]]; then
+            echo '::error::BLOCKED：待交付 WASM 与真实新档长跑制品不一致'
+            exit 1
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
 
   dispatch:
     name: 将合格制品交付 Web 发布仓
@@ -176,6 +200,7 @@ jobs:
           ARTIFACT_ID: ${{ needs.gate.outputs.artifact_id }}
           ARTIFACT_DIGEST: ${{ needs.gate.outputs.artifact_digest }}
           VERSION: ${{ needs.gate.outputs.version }}
+          TESTED_WASM: ${{ needs.gate.outputs.wasm_sha256 }}
         run: |
           set -euo pipefail
           [[ -n "$GH_TOKEN" ]] || { echo '::error::CD BLOCKED：缺少 Web 发布仓安装凭据'; exit 1; }
@@ -219,6 +244,7 @@ jobs:
               (.wasm_sha256 | test("^[a-f0-9]{64}$")) and .site == "https://oreki.net/" and .cd_status == "PASS"
             ' "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json" >/dev/null
           wasm_digest="$(jq -er .wasm_sha256 "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json")"
+          [[ "$wasm_digest" == "$TESTED_WASM" ]]
           echo "wasm_digest=$wasm_digest" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
