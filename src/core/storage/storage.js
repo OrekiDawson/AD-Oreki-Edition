@@ -3,6 +3,8 @@ import { ADNotations } from "../../../modules/notations.js";
 import { DEV } from "../../env.js";
 import { devMigrations } from "./dev-migrations.js";
 import { migrations } from "./migrations.js";
+import { OrekiManagedCrunchInterval } from "../oreki-managed-crunch-interval.js";
+import { captureReleasedAutobuyersSave, releaseAll } from "../oreki-managed-autobuyer-state.js";
 import { OFFLINE_SIMULATION_MODE, offlineSimulationMode, offlineTickLimit } from "./oreki-offline-simulation-policy.js";
 
 import { deepmergeAll } from "../../utility/deepmerge.js";
@@ -378,14 +380,23 @@ export const GameStorage = {
       current: this.currentSlot,
       saves: this.saves
     };
+    const savedAutobuyers = root.saves[root.current]?.auto;
+    const confirmAutobuyers = captureReleasedAutobuyersSave(savedAutobuyers);
+    const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(savedAutobuyers?.bigCrunch);
+    const confirmRelease = confirmAutobuyers || confirmCrunch ? () => {
+      confirmAutobuyers?.();
+      confirmCrunch?.();
+    } : undefined;
     const encoded = GameSaveSerializer.serialize(root);
     localStorage.setItem(this.localStorageKey, encoded);
     if (this.clientSaveJournal) {
       this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);
-      this.clientSaveCommit.catch(error => {
+      this.clientSaveCommit.then(confirmRelease, error => {
         console.error("Android 存档持久化失败", error);
         GameUI.notify.error("存档未写入设备，请重试保存");
       });
+    } else {
+      confirmRelease?.();
     }
     const pending = this.pendingImportSteamSync;
     if (pending && !pending.inFlight && pending.player === player && pending.slot === this.currentSlot &&
@@ -736,6 +747,11 @@ export const GameStorage = {
     ADNotations.Settings.exponentCommas.max = 10 ** player.options.notationDigits.notation;
 
     EventHub.dispatch(GAME_EVENT.GAME_LOAD);
+    // 恢复关闭托管前的玩家设置，确保后续离线微步不读取已经释放的配置。
+    if (globalThis.OrekiSmartExecutor?.enabled === false) {
+      OrekiManagedCrunchInterval.releaseToPlayer();
+      releaseAll();
+    }
     AutomatorBackend.initializeFromSave();
     Lazy.invalidateAll();
 

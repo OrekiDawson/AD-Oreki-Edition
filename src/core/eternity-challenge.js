@@ -323,40 +323,38 @@ export const EternityChallenges = {
 
   autoComplete: {
     tick() {
-      const shouldPreventEC7 = TimeDimension(1).amount.gt(0);
-      const hasUpgradeLock = RealityUpgrade(12).isLockingMechanics ||
-        (ImaginaryUpgrade(15).isLockingMechanics && shouldPreventEC7 &&
-          !Array.range(1, 6).some(ec => !EternityChallenge(ec).isFullyCompleted));
-      if (!player.reality.autoEC || Pelle.isDisabled("autoec") || hasUpgradeLock) {
+      if (!player.reality.autoEC || Pelle.isDisabled("autoec") || this.hasUpgradeLock) {
         player.reality.lastAutoEC = Math.clampMax(player.reality.lastAutoEC, this.interval);
         return;
       }
-
-      // R48 语义修正：这里绝不再「凭空补完成次数」。
-      // 原实现（含 Ra 的即时 EC 分支）会在玩家根本没开始挑战的情况下
-      // 直接 addCompletion()，等于「未开始就自动完成」。
-      // 现在自动化的唯一动作是 start() 下一个未完成的 EC。
-      // 进入后仍由原版永恒结算按本期最高 IP 与限制条件逐次完成，
-      // 因此这里的语义仅是「自动开始」，不会补写完成次数或奖励。
       if (EternityChallenge.isRunning) return;
       const nextChallenge = this.nextChallenge;
-      if (nextChallenge === undefined) return;
+      if (!nextChallenge) return;
 
-      // 解锁「即时 EC」后不再按间隔节流，直接开始；否则维持原版间隔积攒节奏。
-      if (!Ra.unlocks.instantECAndRealityUpgradeAutobuyers.canBeApplied) {
-        const interval = this.interval;
-        if (!(player.reality.lastAutoEC - interval > 0)) {
-          player.reality.lastAutoEC %= interval;
-          return;
-        }
-        player.reality.lastAutoEC -= interval;
-        player.reality.lastAutoEC %= interval;
+      // 周期只授权尝试进入；通关仍由原版结算检查目标和限制。
+      if (this.isImmediate) {
+        nextChallenge.start(true);
+        return;
       }
-      nextChallenge.start(true);
+      const interval = this.interval;
+      const elapsed = player.reality.lastAutoEC;
+      if (!Number.isFinite(interval) || interval <= 0 || elapsed < interval) return;
+      if (nextChallenge.start(true)) player.reality.lastAutoEC = elapsed % interval;
     },
 
     get nextChallenge() {
-      return EternityChallenges.all.find(ec => !ec.isFullyCompleted);
+      const challenge = EternityChallenge(player.challenge.eternity.unlocked);
+      return challenge?.isFullyCompleted ? undefined : challenge;
+    },
+
+    get isImmediate() {
+      return Ra.unlocks.instantECAndRealityUpgradeAutobuyers.canBeApplied;
+    },
+
+    get hasUpgradeLock() {
+      return RealityUpgrade(12).isLockingMechanics ||
+        (ImaginaryUpgrade(15).isLockingMechanics && TimeDimension(1).amount.gt(0) &&
+          !Array.range(1, 6).some(ec => !EternityChallenge(ec).isFullyCompleted));
     },
 
     get interval() {

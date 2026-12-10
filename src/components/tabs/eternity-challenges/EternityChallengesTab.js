@@ -17,8 +17,10 @@ export default {
       isAutoECVisible: false,
       hasUpgradeLock: false,
       remainingECTiers: 0,
+      hasAutoECTarget: false,
+      autoECIsImmediate: false,
+      isECRunning: false,
       untilNextEC: TimeSpan.zero,
-      untilAllEC: TimeSpan.zero,
       hasECR: false,
     };
   },
@@ -32,14 +34,11 @@ export default {
         : ImaginaryUpgrade(15).name;
     },
     nextECText() {
-      return this.untilNextEC.totalMilliseconds === 0 && !this.autoEC
-        ? "重新启用自动完成永恒挑战时"
-        : `现实时间经过 ${this.untilNextEC} 后`;
-    },
-    allECText() {
-      return this.untilAllEC.totalMilliseconds === 0 && !this.autoEC
-        ? "重新启用自动完成永恒挑战时"
-        : `现实时间经过 ${this.untilAllEC} 后`;
+      if (!this.autoEC) return "已暂停";
+      if (this.isECRunning) return "等待当前挑战结束";
+      if (!this.hasAutoECTarget) return "请先解锁一个未完成的挑战";
+      if (this.autoECIsImmediate || this.untilNextEC.totalMilliseconds === 0) return "可尝试启动";
+      return "还需 " + this.untilNextEC + "（游戏内计时）";
     }
   },
   methods: {
@@ -50,17 +49,14 @@ export default {
         .length;
       this.isAutoECVisible = Perk.autocompleteEC1.canBeApplied;
       this.autoEC = player.reality.autoEC;
-      const shouldPreventEC7 = TimeDimension(1).amount.gt(0);
-      this.hasUpgradeLock = RealityUpgrade(12).isLockingMechanics ||
-        (ImaginaryUpgrade(15).isLockingMechanics && shouldPreventEC7 &&
-          !Array.range(1, 6).some(ec => !EternityChallenge(ec).isFullyCompleted));
-      const remainingCompletions = EternityChallenges.remainingCompletions;
-      this.remainingECTiers = remainingCompletions;
-      if (remainingCompletions !== 0) {
-        const autoECInterval = EternityChallenges.autoComplete.interval;
-        const untilNextEC = Math.max(autoECInterval - player.reality.lastAutoEC, 0);
-        this.untilNextEC.setFrom(untilNextEC);
-        this.untilAllEC.setFrom(untilNextEC + (autoECInterval * (remainingCompletions - 1)));
+      const autoStart = EternityChallenges.autoComplete;
+      this.hasUpgradeLock = autoStart.hasUpgradeLock;
+      this.remainingECTiers = EternityChallenges.remainingCompletions;
+      this.hasAutoECTarget = Boolean(autoStart.nextChallenge);
+      this.autoECIsImmediate = autoStart.isImmediate;
+      this.isECRunning = EternityChallenge.isRunning;
+      if (this.isAutoECVisible && this.hasAutoECTarget) {
+        this.untilNextEC.setFrom(Math.max(autoStart.interval - player.reality.lastAutoEC, 0));
       }
       this.hasECR = Perk.studyECRequirement.isBought;
     },
@@ -73,7 +69,7 @@ export default {
   <div class="l-challenges-tab">
     <ChallengeTabHeader />
     <div v-if="isAutoECVisible">
-      启用自动完成永恒挑战后，将按序号顺序自动完成永恒挑战。完成下一个永恒挑战之前，需要完成所有序号在该永恒挑战之前的永恒挑战。
+      启用自动启动后，计时到期会尝试进入当前已解锁且未完成的永恒挑战。达到挑战目标并满足限制后，才可正常结算。
     </div>
     <div
       v-if="isAutoECVisible && remainingECTiers > 0"
@@ -85,13 +81,10 @@ export default {
           class="l-emphasis"
           data-v-eternity-challenges-tab
         >
-          因升级“{{ upgradeLockNameText }}”的条件锁，暂时禁用自动完成永恒挑战的功能。
+          因升级“{{ upgradeLockNameText }}”的条件锁，暂时禁用自动启动永恒挑战。
         </span>
-        <span v-if="remainingECTiers > 0">
-          下一个自动永恒挑战完成：{{ nextECText }}
-        </span>
-        <span>
-          全部自动永恒挑战完成：{{ allECText }}
+        <span v-else>
+          自动启动状态：{{ nextECText }}
         </span>
         <br>
       </div>

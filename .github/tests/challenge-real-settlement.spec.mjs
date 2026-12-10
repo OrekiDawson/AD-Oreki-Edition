@@ -244,3 +244,54 @@ test("spent eternity currency preserves evidence of a completed Eternity", async
   });
   expect(pageErrors, "Unhandled browser errors").toEqual([]);
 });
+
+
+test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成功后扣除间隔", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.reality.perks.add(Perk.autocompleteEC1.id);
+    player.reality.autoEC = true;
+    const autoEC = EternityChallenges.autoComplete;
+    const interval = autoEC.interval;
+    player.challenge.eternity.unlocked = 7;
+    TimeDimension(1).amount = new Decimal(1);
+    ImaginaryUpgrade(15).hasPlayerLock = true;
+    const restrictionActive = ImaginaryUpgrade(15).isLockingMechanics;
+    player.reality.lastAutoEC = interval + 123;
+    autoEC.tick();
+    const denied = { current: player.challenge.eternity.current, elapsed: player.reality.lastAutoEC };
+
+    ImaginaryUpgrade(15).hasPlayerLock = false;
+    player.reality.lastAutoEC = interval - 1;
+    autoEC.tick();
+    const notDue = { current: player.challenge.eternity.current, elapsed: player.reality.lastAutoEC };
+
+    player.reality.lastAutoEC = interval;
+    autoEC.tick();
+    return {
+      restrictionActive,
+      interval,
+      denied,
+      notDue,
+      started: player.challenge.eternity.current,
+      left: player.reality.lastAutoEC,
+      completions: EternityChallenge(7).completions,
+    };
+  });
+
+  expect(result.restrictionActive).toBe(true);
+  expect(result.denied).toEqual({ current: 0, elapsed: result.interval + 123 });
+  expect(result.notDue).toEqual({ current: 0, elapsed: result.interval - 1 });
+  expect(result.started).toBe(7);
+  expect(result.left).toBe(0);
+  expect(result.completions).toBe(0);
+
+  await page.evaluate(() => {
+    Tab.challenges.eternity.show(true);
+    GameUI.update();
+  });
+  await expect(page.getByRole("button", { name: "自动启动永恒挑战： 开启" })).toBeVisible();
+  await expect(page.getByText("自动启动状态：等待当前挑战结束")).toBeVisible();
+});

@@ -254,11 +254,11 @@ export const perks = {
     label: "PEC1",
     family: PERK_FAMILY.AUTOMATION,
     get description() {
-      return `现实时间每经过 ${formatInt(60)} 分钟，按数字顺序自动完成永恒挑战。完成下一个永恒挑战之前，需要先完成在它之前所有的永恒挑战`;
+      return `每累计 ${formatInt(60)} 分钟的游戏内计时，自动尝试启动当前已解锁且未完成的永恒挑战`;
     },
     effect: 60,
     automatorPoints: 5,
-    shortDescription: () => `每${formatInt(60)}分钟自动完成一个永恒挑战`,
+    shortDescription: () => `每${formatInt(60)}分钟尝试启动永恒挑战`,
     layoutPosList: [90660, 79402, 81002, 79803, 79397, 46664],
   },
   autocompleteEC2: {
@@ -266,7 +266,7 @@ export const perks = {
     label: "PEC2",
     family: PERK_FAMILY.AUTOMATION,
     get description() {
-      return `现实时间每经过 ${formatInt(40)} 分钟，按数字顺序自动完成一个永恒挑战`;
+      return `将永恒挑战的自动启动间隔缩短至 ${formatInt(40)} 分钟`;
     },
     effect: 40,
     layoutPosList: [95485, 79002, 81402, 79804, 79400, 53486],
@@ -276,11 +276,11 @@ export const perks = {
     label: "PEC3",
     family: PERK_FAMILY.AUTOMATION,
     get description() {
-      return `现实时间每经过 ${formatInt(20)} 分钟，按数字顺序自动完成一个永恒挑战`;
+      return `将永恒挑战的自动启动间隔缩短至 ${formatInt(20)} 分钟`;
     },
     effect: 20,
     automatorPoints: 10,
-    shortDescription: () => `每${formatInt(20)}分钟自动完成一个永恒挑战`,
+    shortDescription: () => `每${formatInt(20)}分钟尝试启动永恒挑战`,
     layoutPosList: [96311, 78602, 81401, 80204, 79403, 61903],
   },
   studyActiveEP: {

@@ -524,14 +524,32 @@ check("applyFromPolicy 在总开关关闭时同样写回原值", () => {
   assert.strictEqual(bigCrunch.time, 30, "applyFromPolicy 入口也必须写回");
 });
 
-check("释放后清理 localStorage 记录", () => {
+check("实际落盘后才清理大坍缩回滚记录", () => {
   reset({ time: 30 });
   M.apply(60, "resume:x", 1);
-  assert.ok(storage.has(managedRecordKey(111)), "写入后应有持久化记录");
+  const key = managedRecordKey(111);
+  assert.ok(storage.has(key), "写入后应有持久化记录");
   globalThis.OrekiSmartExecutor.enabled = false;
   M.releaseToPlayer();
-  assert.strictEqual(storage.get(managedRecordKey(111)), undefined,
-    "释放后不得保留记录");
+  assert.ok(storage.has(key), "保存恢复设置之前保留回滚记录");
+  M.captureReleasedSave(bigCrunch)();
+  assert.equal(storage.has(key), false, "回执成功后清理记录");
+});
+
+check("新接管不继承旧基线或接受旧释放回执", () => {
+  reset({ time: 30 });
+  M.apply(60, "resume:x", 1);
+  globalThis.OrekiSmartExecutor.enabled = false;
+  M.releaseToPlayer();
+  const confirmOlderSave = M.captureReleasedSave(bigCrunch);
+  bigCrunch.time = 60;
+  globalThis.OrekiSmartExecutor.enabled = true;
+  M.apply(5, "resume:x", 2);
+  confirmOlderSave();
+  assert.ok(storage.has(managedRecordKey(111)));
+  globalThis.OrekiSmartExecutor.enabled = false;
+  M.releaseToPlayer();
+  assert.equal(bigCrunch.time, 60, "应使用玩家关闭托管后设定的新基线");
 });
 
 check("刷新后存档落后一拍（actual 命中历史写出值）仍写回原值", () => {
@@ -731,6 +749,8 @@ check("唯一归属的旧恢复记录仍可用，重复身份的旧记录保留"
     OrekiSmartExecutor.enabled = false;
     assert.equal(M.releaseToPlayer(), !hasCopy);
     assert.equal(bigCrunch.time, hasCopy ? 60 : 30);
+    assert.equal(storage.has(legacyKey), true);
+    M.captureReleasedSave(bigCrunch)?.();
     assert.equal(storage.has(legacyKey), hasCopy);
   }
 });
@@ -745,6 +765,8 @@ check("存储配额不足时仍能用确认归属的旧记录恢复", () => {
   try {
     assert.equal(M.releaseToPlayer(), true);
     assert.equal(bigCrunch.time, 30);
+    assert.equal(storage.has(legacyKey), true);
+    M.captureReleasedSave(bigCrunch)();
     assert.equal(storage.has(legacyKey), false);
   } finally {
     localStorage.setItem = originalWrite;

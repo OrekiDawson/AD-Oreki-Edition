@@ -9,6 +9,7 @@ import { GameIntervals as RealGameIntervals } from "../../src/core/intervals.js"
 import { waitForSteamAchievements } from "../../src/core/achievements/Steam成就同步.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
+import { OrekiRealityAutomation } from "../../src/core/oreki-reality-automation.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
@@ -483,6 +484,53 @@ test("莱特拉低熵超时退出只影响本存档中由调度器启动的挑�
   now += 8100;
   automation.driveLaitela();
   assert.equal(exits, 1, "切换存档后不得撤销另一个玩家对象的挑战");
+});
+
+test("四符文升级沿用已装备的合格符文，并保护背包空间", t => {
+  const originalGlyphs = globalThis.Glyphs;
+  t.after(() => { globalThis.Glyphs = originalGlyphs; });
+  const glyph = (idx, effects, type = "time") => ({ idx, effects, type, level: 20, strength: 1.5 });
+  const retained = [glyph(0, 3), glyph(1, 3)];
+  const replaced = [glyph(2, 1), glyph(3, 1)];
+  const companion = glyph(4, 3, "companion");
+  const stored = [glyph(7, 3), glyph(8, 3)];
+  const active = [...retained, ...replaced, companion];
+  const inventory = [...stored];
+  let space = 1;
+  const equips = [];
+  const unequips = [];
+  globalThis.Glyphs = {
+    active,
+    activeSlotCount: active.length,
+    inventoryList: inventory,
+    get activeWithoutCompanion() { return active.filter(item => item && item.type !== "companion"); },
+    get activeList() { return active.filter(Boolean); },
+    get freeInventorySpace() { return space; },
+    equip(item, slot) {
+      assert.equal(active[slot], null, "自动装备不得触发已占用槽的现实重置");
+      assert.ok(inventory.includes(item));
+      inventory.splice(inventory.indexOf(item), 1);
+      item.idx = slot;
+      active[slot] = item;
+      equips.push(item);
+    },
+    unequip(slot) {
+      assert.ok(active[slot] && space > 0);
+      space--;
+      inventory.push(active[slot]);
+      unequips.push(active[slot]);
+      active[slot] = null;
+    },
+  };
+  const qualifies = item => item.effects === 3;
+  assert.equal(OrekiRealityAutomation._glyphFormFour(qualifies), 0);
+  assert.deepEqual(unequips, []);
+  space = 2;
+  assert.equal(OrekiRealityAutomation._glyphFormFour(qualifies), 2);
+  assert.deepEqual(equips, stored);
+  assert.deepEqual(unequips, replaced);
+  assert.deepEqual(active, [...retained, ...stored, companion]);
+  assert.equal(OrekiRealityAutomation._glyphFormFour(qualifies), 0);
 });
 
 test("成就工具的无效范围不预览或写入任何成就", async t => {
