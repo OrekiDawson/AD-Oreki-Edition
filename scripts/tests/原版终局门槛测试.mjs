@@ -12,6 +12,63 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("成就工具的无效范围不预览或写入任何成就", async t => {
+  const previousWindow = globalThis.window;
+  globalThis.window = {};
+  t.after(() => { globalThis.window = previousWindow; });
+  const { OrekiAchievementTool } = await import("../../src/core/oreki-tools.js");
+  const getPool = t.mock.method(OrekiAchievementTool, "getPool", () => [
+    { id: 11, isUnlocked: false }, { id: 12, isUnlocked: true }, { id: 13, isUnlocked: false },
+  ]);
+  for (const invalid of [NaN, Infinity, "", "12", undefined, -1, 1.5]) {
+    const opts = { scope: "normal", from: invalid, to: 13 };
+    assert.deepEqual(OrekiAchievementTool.preview(opts), { pending: 0, done: 0 });
+    assert.deepEqual(OrekiAchievementTool.unlockRange(opts), { unlocked: 0, already: 0, considered: 0 });
+  }
+  assert.equal(getPool.mock.callCount(), 0);
+  assert.deepEqual(OrekiAchievementTool.preview({ scope: "normal", from: 13, to: 12 }), { pending: 1, done: 1 });
+});
+
+test("现实等待的达标宽限不能越过本轮绝对截止时间", () => {
+  const source = readFileSync(new URL("../../src/core/oreki-dilation-automation.js", import.meta.url), "utf8");
+  const moduleSource = source.replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiDilationAutomation/m, "const OrekiDilationAutomation");
+  let now = 1_000;
+  let dilation = false;
+  const automation = vm.runInNewContext(`${moduleSource}\nOrekiDilationAutomation;`, {
+    Date: { now: () => now },
+    OREKI_V_UNLOCK_REALITIES: 60,
+    OREKI_V_UNLOCK_DILATED_TIME: new Decimal("1e30"),
+    Decimal,
+    player: {
+      auto: { autobuyersOn: true },
+      records: { thisReality: { maxDT: new Decimal("1e31") } },
+    },
+    Pelle: { isDoomed: false },
+    ImaginaryUpgrade: () => ({ isBought: false }),
+    VUnlocks: { vAchievementUnlock: { isUnlocked: false } },
+    Laitela: { isUnlocked: false },
+    Currency: { realities: { value: 59 } },
+    EternityChallenge: () => ({ isFullyCompleted: true, completions: 5 }),
+    PlayerProgress: { dilationUnlocked: () => dilation },
+  });
+  assert.equal(automation.hold, true);
+  now += 44_000;
+  dilation = true;
+  assert.equal(automation.hold, true);
+  now += 999;
+  assert.equal(automation.hold, true);
+  now += 1;
+  assert.equal(automation.hold, false);
+  assert.equal(automation._lastRelease, "timeout");
+  assert.equal(automation._earlyHoldUsedMs, 45_000);
+  now += 30_000;
+  automation._earlyHoldUsedMs = 119_000;
+  assert.equal(automation.hold, true);
+  now += 1_000;
+  assert.equal(automation.hold, false);
+  assert.equal(automation._earlyHoldUsedMs, 120_000);
+});
+
 test("佩勒快速复制只保留购买星系重置之后的增长", () => {
   const source = readFileSync(new URL("../../src/core/replicanti.js", import.meta.url), "utf8");
   const fastPath = source.slice(source.indexOf("function addReplicantiGalaxies("),

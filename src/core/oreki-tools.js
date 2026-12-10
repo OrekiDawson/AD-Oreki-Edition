@@ -45,6 +45,13 @@ export const OrekiAchievementTool = {
     return this.normalAll;
   },
 
+  achievementsInRange({ scope, from, to }) {
+    if (!Number.isSafeInteger(from) || from < 1 || !Number.isSafeInteger(to) || to < 1) return [];
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    return this.getPool(scope).filter(achievement => achievement.id >= lo && achievement.id <= hi);
+  },
+
   /**
    * 解锁指定范围内的成就。
    * @param {object} opts
@@ -55,15 +62,10 @@ export const OrekiAchievementTool = {
    */
   unlockRange({ scope, from, to }) {
     // 只遍历游戏实际存在的成就集合，因此不可能写入无效 ID
-    const pool = this.getPool(scope);
-    const lo = Math.min(from, to);
-    const hi = Math.max(from, to);
+    const selection = this.achievementsInRange({ scope, from, to });
     let unlocked = 0;
     let already = 0;
-    let considered = 0;
-    for (const achievement of pool) {
-      if (achievement.id < lo || achievement.id > hi) continue;
-      considered++;
+    for (const achievement of selection) {
       if (achievement.isUnlocked) {
         already++;
         continue;
@@ -73,18 +75,15 @@ export const OrekiAchievementTool = {
       unlocked++;
     }
     if (unlocked > 0) Achievements._power.invalidate();
-    return { unlocked, already, considered };
+    return { unlocked, already, considered: selection.length };
   },
 
   /** 统计如果执行会发生什么（用于确认弹窗预览，不做任何写入） */
   preview({ scope, from, to }) {
-    const pool = this.getPool(scope);
-    const lo = Math.min(from, to);
-    const hi = Math.max(from, to);
+    const selection = this.achievementsInRange({ scope, from, to });
     let pending = 0;
     let done = 0;
-    for (const achievement of pool) {
-      if (achievement.id < lo || achievement.id > hi) continue;
+    for (const achievement of selection) {
       if (achievement.isUnlocked) done++;
       else pending++;
     }
