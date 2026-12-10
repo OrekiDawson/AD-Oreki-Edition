@@ -1,5 +1,23 @@
 import { expect, test } from "@playwright/test";
 
+test("a failed eternity challenge study purchase leaves the challenge locked", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const challenge = EternityChallenge(2);
+    const before = player.reality.unlockedEC;
+    const purchased = TimeStudy.eternityChallenge(2).purchase(false);
+    return {
+      purchased,
+      everUnlocked: challenge.hasUnlocked,
+      unlockBitsUnchanged: player.reality.unlockedEC === before,
+      activeSlot: player.challenge.eternity.unlocked,
+    };
+  });
+  expect(result).toEqual({ purchased: false, everUnlocked: false, unlockBitsUnchanged: true, activeSlot: 0 });
+});
+
 test("challenge entry waiting preserves autobuyer settings and cannot carry them to another save", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();

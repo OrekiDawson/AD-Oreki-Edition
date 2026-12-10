@@ -12,6 +12,51 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("永恒挑战研究只有满足门槛并真实扣费后才记为曾解锁", () => {
+  const source = readFileSync(new URL("../../src/core/time-studies/ec-time-study.js", import.meta.url), "utf8");
+  const classSource = source.slice(source.indexOf("class ECTimeStudyState"), source.indexOf("ECTimeStudyState.studies ="));
+  let theoremBalance = 0;
+  let primaryStudyBought = false;
+  const eternity = { current: 0, unlocked: 0, requirementBits: 0 };
+  const challenge = { hasUnlocked: false };
+  const studies = [];
+  let navigated = false;
+  const ECTimeStudyState = vm.runInNewContext(`${classSource}\nECTimeStudyState;`, {
+    TimeStudyState: class {
+      constructor(config) { this.config = config; }
+      get id() { return this.config.id; }
+      get cost() { return this.config.cost; }
+      get isAffordable() { return theoremBalance >= this.cost; }
+    },
+    TIME_STUDY_TYPE: { ETERNITY_CHALLENGE: 1 },
+    player: { challenge: { eternity } },
+    GameEnd: { creditsEverClosed: false },
+    EternityChallenge: () => challenge,
+    ui: {},
+    TimeStudy: Object.assign(() => ({ isBought: primaryStudyBought }), { eternityChallenge: id => id }),
+    Currency: { timeTheorems: { subtract: cost => { theoremBalance -= cost; } } },
+    TimeStudyTree: { commitToGameState: selected => studies.push(...selected) },
+    Tab: { challenges: { eternity: { show() { navigated = challenge.hasUnlocked; } } } },
+  });
+  const study = new ECTimeStudyState({ id: 2, cost: 10, requirement: [171] });
+  Object.defineProperty(study, "allSecondaryRequirementsMet", { value: true });
+  assert.equal(study.purchase(false), false);
+  assert.equal(challenge.hasUnlocked, false);
+  theoremBalance = 12;
+  assert.equal(study.purchase(false), false);
+  assert.equal(challenge.hasUnlocked, false);
+  assert.equal(theoremBalance, 12);
+  assert.equal(eternity.unlocked, 0);
+  primaryStudyBought = true;
+  assert.equal(study.purchase(false), true);
+  assert.equal(challenge.hasUnlocked, true);
+  assert.equal(eternity.unlocked, 2);
+  assert.equal(eternity.requirementBits, 1 << 2);
+  assert.equal(theoremBalance, 2);
+  assert.deepEqual(studies, [2]);
+  assert.equal(navigated, true);
+});
+
 test("佩勒裂痕只扣除实际填入量并保留最后一单位复制器", () => {
   const source = readFileSync(new URL("../../src/core/celestials/pelle/rifts.js", import.meta.url), "utf8");
   const classSource = source.slice(source.indexOf("class RiftMilestoneState"), source.indexOf("export const PelleRifts"));

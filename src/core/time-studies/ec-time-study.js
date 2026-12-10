@@ -21,7 +21,6 @@ export class ECTimeStudyState extends TimeStudyState {
 
   purchase(auto) {
     if (GameEnd.creditsEverClosed) return false;
-    EternityChallenge(this.id).hasUnlocked = true;
     const clickTime = Date.now();
 
     if (this.isBought && player.challenge.eternity.current === 0 && !auto) {
@@ -40,12 +39,13 @@ export class ECTimeStudyState extends TimeStudyState {
       ui.lastClickTime = 0;
 
       player.challenge.eternity.unlocked = this.id;
-      if (!auto) {
-        Tab.challenges.eternity.show();
-      }
       player.challenge.eternity.requirementBits |= 1 << this.id;
       Currency.timeTheorems.subtract(this.cost);
       TimeStudyTree.commitToGameState([TimeStudy.eternityChallenge(this.id)]);
+      EternityChallenge(this.id).hasUnlocked = true;
+      if (!auto) {
+        Tab.challenges.eternity.show();
+      }
       return true;
     }
     return false;
