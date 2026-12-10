@@ -836,12 +836,11 @@ export const AutomatorBackend = {
 
   singleStep() {
     if (this.stack.isEmpty) return;
-    // SAME_INSTRUCTION is used to enter blocks; this means we've successfully
-    // advanced a line. Otherwise, we always advance a line, regardless of return
-    // state.
+    // 进入子块时，新栈顶已指向首条命令。等待中的指令也保留在原行。
     // HALT and RESTART are exceptions, as these are called by commands which force
     // program flow to do something else other than simply advancing to the next line
     switch (this.runCurrentCommand()) {
+      case AUTOMATOR_COMMAND_STATUS.SAME_INSTRUCTION:
       case AUTOMATOR_COMMAND_STATUS.NEXT_TICK_SAME_INSTRUCTION:
         break;
       case AUTOMATOR_COMMAND_STATUS.HALT:

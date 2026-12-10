@@ -1,5 +1,31 @@
 import { expect, test } from "@playwright/test";
 
+test("自动机单步进入 IF 或 WHILE 时停在块内首条命令", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const lines = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      return ["if", "while"].map(command => {
+        const script = AutomatorBackend.newScript();
+        AutomatorBackend.saveScript(script.id, `${command} AM >= 0 {\nnotify "块内"\n}\nnotify "块外"`);
+        if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+        AutomatorBackend.singleStep();
+        const inside = AutomatorBackend.currentLineNumber;
+        AutomatorBackend.singleStep();
+        const after = AutomatorBackend.currentLineNumber;
+        AutomatorBackend.stop();
+        return { inside, after };
+      });
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(lines).toEqual([{ inside: 2, after: 4 }, { inside: 2, after: 1 }]);
+});
+
 test("脚本导入核对完整片段及研究预设槽位", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
