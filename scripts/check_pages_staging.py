@@ -48,7 +48,11 @@ def validate_site(folder: Path) -> list[str]:
     parser.feed(index.read_text(encoding="utf-8"))
     try:
         base = urljoin(SITE_URL, parser.base_href or "")
-        base_folder = posixpath.dirname(urlsplit(base).path)
+        base_reference = urlsplit(base)
+        if base_reference.scheme in {"data", "javascript"}:
+            base, base_folder = SITE_URL, "/"
+        else:
+            base_folder = posixpath.dirname(base_reference.path)
     except ValueError:
         base, base_folder = SITE_URL, "/"
     for url in parser.refs:
