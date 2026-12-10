@@ -25,6 +25,7 @@
 !/serve.mjs
 !/package-lock.json
 !/Cargo.toml
+!/deny.toml
 !/VERSION
 !/LICENSE
 !/MOD-LICENSE

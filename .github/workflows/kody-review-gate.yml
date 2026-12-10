@@ -9,7 +9,7 @@ name: 核验 Kody 审查
   issue_comment:
     types: [created, edited, deleted]
   workflow_run:
-    workflows: [接收 PR 审查变更]
+    workflows: [接收 PR 审查变更, 游戏依赖验证, Web 持续集成, Web 静态制品验证, 共享游戏核心验证, Android 客户端测试包构建, Windows 客户端候选构建, Web 云端真实新档长跑]
     types: [completed]
   schedule:
     - cron: '17-57/10 * * * *'
@@ -32,10 +32,12 @@ jobs:
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' &&
-       github.event.workflow_run.path == '.github/workflows/kody-review-event.yml' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       (github.event.workflow_run.event == 'pull_request_review' ||
-        github.event.workflow_run.event == 'pull_request_review_comment')) ||
+       ((github.event.workflow_run.path == '.github/workflows/kody-review-event.yml' &&
+         github.event.workflow_run.conclusion == 'success' &&
+         (github.event.workflow_run.event == 'pull_request_review' ||
+          github.event.workflow_run.event == 'pull_request_review_comment')) ||
+        (github.event.workflow_run.head_repository.id == 1457557422 &&
+         contains(fromJSON('[".github/workflows/dependency-validation.yml",".github/workflows/ci.yml",".github/workflows/web-static-candidate.yml",".github/workflows/oreki-core-ci.yml",".github/workflows/android-client-ci.yml",".github/workflows/windows-client-ci.yml",".github/workflows/gameplay-long-run.yml"]'), github.event.workflow_run.path)))) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        (github.event.comment.author_association == 'OWNER' || github.event.comment.user.login == 'kody-ai[bot]')) ||
       (github.event.check_run.app.id == 413034 && github.event.check_run.name == 'Kody Code Review'))
@@ -94,6 +96,7 @@ jobs:
     needs: candidates
     if: needs.candidates.outputs.rows != '[]'
     permissions:
+      actions: read
       checks: write
       contents: read
       issues: read
@@ -132,25 +135,51 @@ jobs:
             echo 'PR HEAD 已变化，跳过过期核验' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          title="$name"
+          status_sha="$sha"
           result=failure
-          if summary="$(bash "$checker" "$sha" "$number")"; then
-            result=success
-            summary="${summary:-已核验官方审查结果与所有线程。}"
-          else
-            summary="${summary:-独立校验器异常退出，详见执行日志。}"
+          dependency="$(python3 scripts/check_dependabot_review.py "$number" "$sha")"
+          decision="$(jq -er .decision <<< "$dependency")"
+          summary="$(jq -er .summary <<< "$dependency")"
+          case "$decision" in
+            ordinary)
+              if summary="$(bash "$checker" "$sha" "$number")"; then
+                result=success
+                summary="${summary:-已核验官方审查结果与所有线程。}"
+              else
+                summary="${summary:-独立校验器异常退出，详见执行日志。}"
+              fi
+              ;;
+            neutral)
+              status_sha="$(jq -er '.subject | select(test("^[a-f0-9]{40}$"))' <<< "$dependency")"
+              title='可信依赖更新 · Kody 不适用'
+              result=neutral
+              ;;
+            waiting) ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$decision" != ordinary ]]; then
+            test_merge="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/pull/$number/merge" --jq .object.sha)"
+            [[ "$test_merge" =~ ^[a-f0-9]{40}$ && "$test_merge" != "$sha" ]]
+            if [[ "$result" == neutral ]]; then
+              [[ "$test_merge" == "$status_sha" ]]
+            else
+              previous="$(gh api "repos/$GITHUB_REPOSITORY/commits/$test_merge/check-runs?check_name=Kody%20Review%20Gate"                 --jq '[.check_runs[] | select(.app.id == 15368)] | length')"
+              if [[ "$previous" =~ ^[1-9][0-9]*$ ]]; then status_sha="$test_merge"; fi
+            fi
           fi
           current_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')"
           if [[ "$current_head" != "$sha" ]]; then
             echo '核验期间 PR HEAD 已变化，跳过写入' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          existing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=Kody%20Review%20Gate&per_page=100" \
+          existing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$status_sha/check-runs?check_name=Kody%20Review%20Gate&per_page=100" \
             --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate")] | max_by(.id).id // empty')"
           if [[ -n "$existing" ]]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$existing" \
-              -f status=completed -f "conclusion=$result" -f "output[title]=$name" -f "output[summary]=$summary" >/dev/null
+              -f status=completed -f "conclusion=$result" -f "output[title]=$title" -f "output[summary]=$summary" >/dev/null
           else
             gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" \
-              -f "name=$name" -f "head_sha=$sha" -f status=completed -f "conclusion=$result" \
-              -f "output[title]=$name" -f "output[summary]=$summary" >/dev/null
+              -f "name=$name" -f "head_sha=$status_sha" -f status=completed -f "conclusion=$result" \
+              -f "output[title]=$title" -f "output[summary]=$summary" >/dev/null
           fi

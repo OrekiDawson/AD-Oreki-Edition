@@ -178,12 +178,12 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package-lock.json') }}-1.65.0-v1
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package-lock.json') }}-v2
       - name: 缓存 npm 下载包
         uses: actions/cache@v6
         with:
           path: ~/.npm
-          key: npm-playwright-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package-lock.json') }}-1.65.0-v1
+          key: npm-playwright-${{ runner.os }}-${{ runner.arch }}-node26-${{ hashFiles('package-lock.json') }}-v2
       # 说明（R111 CI-1）：这里不再缓存 node_modules。后续步骤固定执行 `npm ci --ignore-scripts`，
       # 而 npm ci 会先删除 node_modules 再从 lockfile 安装——缓存 node_modules 只会带来下载与解压开销，
       # 命中也不会减少安装时间。保留 ~/.npm 下载缓存（加速安装）与精确 Chromium 缓存（避免重复下载浏览器）。
@@ -191,7 +191,7 @@ jobs:
         run: npm ci --ignore-scripts
       - name: 拒绝过期或错误的 Playwright 缓存模块
         run: |
-          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('node_modules/@playwright/test/package.json','utf8')); if(p.version!=='1.65.0') process.exit(1)"
+          node --input-type=module -e "import fs from 'node:fs'; const p=JSON.parse(fs.readFileSync('node_modules/@playwright/test/package.json','utf8')); const lock=JSON.parse(fs.readFileSync('package-lock.json','utf8')); if(p.version!==lock.packages['node_modules/@playwright/test'].version) process.exit(1)"
       # install --with-deps remains idempotent; on a cache hit no browser download.
       # System libraries are still installed on each fresh GitHub-hosted runner.
       - name: 安装 Chromium 及运行时依赖

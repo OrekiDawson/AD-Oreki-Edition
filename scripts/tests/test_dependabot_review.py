@@ -1,0 +1,73 @@
+"""Dependency-only exemptions depend on verified metadata and official gates."""
+import sys
+from pathlib import Path
+from unittest import TestCase, mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from check_dependabot_review import stable_manifest, evaluate, trusted_scope
+
+
+REPO = "OrekiDawson/AD-Oreki-Edition"
+REPO_ID = 1457557422
+SOURCE = "a" * 40
+BOT = {"id": 49699333, "login": "dependabot[bot]", "type": "Bot"}
+
+
+class DependabotReviewTests(TestCase):
+    def test_account_identity_is_bound_to_the_github_id(self):
+        spoof = {"state": "open", "draft": False, "user": {**BOT, "id": 9}}
+        with mock.patch("check_dependabot_review.github", return_value=spoof):
+            self.assertEqual(evaluate(REPO, REPO_ID, 20, SOURCE), ("ordinary", "", ""))
+
+    def test_exact_bot_commit_and_manifest_lock_scope(self):
+        pr = {"number": 20, "changed_files": 2, "commits": 1}
+        files = [{"filename": name, "status": "modified"} for name in ("package.json", "package-lock.json")]
+        commit = {"sha": SOURCE, "author": BOT, "commit": {"verification": {"verified": True, "reason": "valid"}}}
+        with mock.patch("check_dependabot_review.paginated", side_effect=[[files], [[commit]]]):
+            self.assertEqual(trusted_scope(REPO, pr, SOURCE), {"npm"})
+        with mock.patch("check_dependabot_review.paginated", return_value=[[files[0], {
+            "filename": ".github/workflows/deploy.yml", "status": "modified",
+        }]]):
+            self.assertEqual(trusted_scope(REPO, pr, SOURCE), set())
+        with mock.patch("check_dependabot_review.paginated", side_effect=[[files], [[{**commit, "sha": "b"*40}]]]):
+            self.assertEqual(trusted_scope(REPO, pr, SOURCE), set())
+
+    def test_manifest_keeps_scripts_and_cargo_package_version(self):
+        first = b'{"scripts":{"build":"node build.js"},"devDependencies":{"foo":"1.0.0"}}'
+        second = b'{"scripts":{"build":"node changed.js"},"devDependencies":{"foo":"1.0.1"}}'
+        self.assertNotEqual(stable_manifest(first, "package.json", {"devDependencies"}),
+                            stable_manifest(second, "package.json", {"devDependencies"}))
+        cargo = b'[package]\nversion="0.1.0"\n[dependencies]\nfoo="2"'
+        self.assertEqual(stable_manifest(cargo, "Cargo.toml", {"dependencies"}), {"package": {"version": "0.1.0"}})
+
+    def test_long_run_requires_a_legitimate_in_budget_pass(self):
+        from hashlib import sha256
+        from io import BytesIO
+        import json
+        from zipfile import ZipFile
+        from find_long_run_result import proves_result
+
+        summary = {
+            "source": {"sha": SOURCE, "dirtyTracked": ""},
+            "environment": {"actionsRunId": "3", "platform": "web"},
+            "runConfiguration": {"hostingBackend": "wasm", "wasmSha256": "0" * 64},
+            "timing": {"endIso": "now", "maxWallSeconds": 10_800, "gameEndWallSeconds": 10_799},
+            "freshness": {"verified": True},
+            "gates": {"pacing": "PASS", "endgame": "PASS", "postEndgame": "PASS"},
+            "result": "GAMEEND-PASS",
+        }
+
+        def check(required=True):
+            buffer = BytesIO()
+            with ZipFile(buffer, "w") as archive:
+                archive.writestr("summary.json", json.dumps(summary))
+            raw = buffer.getvalue()
+            return proves_result(raw, "sha256:" + sha256(raw).hexdigest(), 3, SOURCE, "web", "wasm",
+                                 require_pass=required)
+
+        self.assertTrue(check())
+        summary["timing"]["gameEndWallSeconds"] = 10_801
+        self.assertFalse(check())
+        summary["result"] = "PACING-FAIL"
+        self.assertFalse(check())
+        self.assertTrue(check(required=False))

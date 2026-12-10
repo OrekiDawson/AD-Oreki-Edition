@@ -33,7 +33,7 @@ def request_github(endpoint, *options, allow_missing=False):
     raise RuntimeError(f"GitHub 查询失败：{endpoint}：{detail}")
 
 
-def proves_result(archive, digest, run_id, source, platform, backend):
+def proves_result(archive, digest, run_id, source, platform, backend, *, require_pass=False):
     if len(archive) > MAX_ARCHIVE_BYTES or "sha256:" + sha256(archive).hexdigest() != digest:
         return False
     try:
@@ -49,6 +49,10 @@ def proves_result(archive, digest, run_id, source, platform, backend):
                 or not summary["timing"]["endIso"] or summary["timing"]["maxWallSeconds"] != 10_800
                 or summary["result"] not in TERMINAL_RESULTS):
             return False
+        if require_pass and (summary["result"] != "GAMEEND-PASS"
+                or not 0 < summary["timing"]["gameEndWallSeconds"] <= 10_800
+                or any(summary["gates"][gate] != "PASS" for gate in ("pacing", "endgame", "postEndgame"))):
+            return False
         if backend == "wasm" and not re.fullmatch("[0-9a-f]{64}", configuration["wasmSha256"]):
             return False
         if platform == "android-webview":
@@ -61,7 +65,7 @@ def proves_result(archive, digest, run_id, source, platform, backend):
         return False
 
 
-def find_result(repository, repository_id, source, platform, backend):
+def find_result(repository, repository_id, source, platform, backend, *, require_pass=False):
     if platform == "android-webview" and backend != "wasm":
         raise ValueError("Android 长跑仅支持 WASM")
     name = (f"android-long-run-verdict-{source}" if platform == "android-webview"
@@ -88,7 +92,8 @@ def find_result(repository, repository_id, source, platform, backend):
                 continue
             archive = request_github(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip",
                                      allow_missing=True)
-            if archive is not None and proves_result(archive, artifact.get("digest"), run_id, source, platform, backend):
+            if archive is not None and proves_result(archive, artifact.get("digest"), run_id, source, platform,
+                                                      backend, require_pass=require_pass):
                 return run_id
     return None
 
