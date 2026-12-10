@@ -12,6 +12,41 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("虚幻升级 25 仅在余额和背包足够时卸下多余符文", () => {
+  const source = readFileSync(new URL("../../src/core/oreki-endgame-automation.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiEndgameAutomation/m, "const OrekiEndgameAutomation");
+  const equipped = [{ idx: 0 }, { idx: 1 }, { idx: 2 }];
+  const stored = [{ idx: 10 }];
+  let freeSpace = 1;
+  const machines = { value: 4 };
+  const sandbox = {
+    Laitela: { isRunning: true, maxAllowedDimension: 0 },
+    TimeStudy: { reality: { isBought: true } },
+    Currency: { imaginaryMachines: machines },
+    OREKI_IU25_COST: 5,
+    Glyphs: {
+      get activeWithoutCompanion() { return equipped; },
+      get freeInventorySpace() { return freeSpace; },
+      unequip(index) {
+        assert.ok(freeSpace > 0);
+        freeSpace--;
+        stored.push(...equipped.splice(equipped.findIndex(glyph => glyph.idx === index), 1));
+      },
+    },
+  };
+  vm.runInNewContext(source, sandbox);
+  const { OrekiEndgameAutomation: automation } = sandbox;
+  assert.equal(automation.iu25ConditionsReady(), false);
+  assert.deepEqual(equipped.map(glyph => glyph.idx), [0, 1, 2]);
+  machines.value = 5;
+  assert.equal(automation.iu25ConditionsReady(), false);
+  assert.deepEqual(stored.map(glyph => glyph.idx), [10]);
+  freeSpace = 2;
+  assert.equal(automation.iu25ConditionsReady(), true);
+  assert.deepEqual(equipped.map(glyph => glyph.idx), [0]);
+  assert.deepEqual(stored.map(glyph => glyph.idx), [10, 1, 2]);
+});
+
 test("成就工具的无效范围不预览或写入任何成就", async t => {
   const previousWindow = globalThis.window;
   globalThis.window = {};

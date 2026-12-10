@@ -401,28 +401,24 @@ export const OrekiEndgameAutomation = {
     }
   },
 
-  /**
-   * IU25 的**全部**前置是否就位（逐条对齐 `imaginary-upgrades.js:296-305`）。
-   * 只读判定；购买动作本身仍由 `ImaginaryUpgrade(25).purchase()` 里的
-   * `checkRequirement` 再核一遍，不存在「绕过条件直接买」。
-   */
+  /** 按原版卸装入口准备 IU25，保留一个符文和全部背包内容。 */
+  prepareIu25Glyphs() {
+    const equipped = Glyphs.activeWithoutCompanion;
+    const toStore = equipped.slice(1);
+    if (!toStore.length) return true;
+    if (Glyphs.freeInventorySpace < toStore.length) return false;
+    for (const glyph of toStore) Glyphs.unequip(glyph.idx);
+    return Glyphs.activeWithoutCompanion.length <= 1;
+  },
+
+  /** 检查真实前置，余额足够时才调整装备。 */
   iu25ConditionsReady() {
     try {
       if (!Laitela.isRunning) return false;
       if (Laitela.maxAllowedDimension !== 0) return false;
       if (!TimeStudy.reality.isBought) return false;
-      if (Glyphs.activeWithoutCompanion.length > 1) {
-        // 临门卸符文：原版「卸下全部」按钮的同一条路径
-        Glyphs.unequipAll(true);
-        return Glyphs.activeWithoutCompanion.length <= 1;
-      }
-      // [Oreki R39] 这里原本写的是 `.gte(OREKI_IU25_COST)`。
-      // 本作的 `Currency.imaginaryMachines.value` 是**普通 Number**（没有 Decimal 方法），
-      // 调用 `.gte` 会抛 TypeError，被外层 catch 吞掉后恒返回 false ——
-      // 结果 IU25 的前置判定**永远是「不就位」**，即使 tier 8 / 研究 / 符文 / IM 全部满足。
-      // 这与本文件 176 行刚记录过的同类 bug 是同一个坑（IM 不是 Decimal）。
-      // 实测（R39 probe.mjs）：imLog10=10、OREKI_IU25_COST=5e9 时仍返回 false。
-      return Number(Currency.imaginaryMachines.value) >= OREKI_IU25_COST;
+      if (!(Number(Currency.imaginaryMachines.value) >= OREKI_IU25_COST)) return false;
+      return this.prepareIu25Glyphs();
     } catch (e) {
       // [Oreki R42-C] 这里原来只有 `return false`。正是这个写法让 R39 那处 `.gte()`
       // 的 TypeError 伪装成「前置不满足」，连续两轮都没人发现。
@@ -527,15 +523,6 @@ export const OrekiEndgameAutomation = {
           return;
         }
         this._iu25HoldSince = 0;
-        // 「至少 4 个符文槽为空」：先卸符文。卸不干净时补一刀「删除全部未保护符文」
-        // （与玩家点同名按钮走的是同一条 `deleteAllUnprotected()`），腾出仓库格再卸。
-        if (Glyphs.activeWithoutCompanion.length > 1) {
-          Glyphs.unequipAll(true);
-          if (Glyphs.activeWithoutCompanion.length > 1) {
-            try { Glyphs.deleteAllUnprotected(); } catch (e) { /* 无可用删除时忽略 */ }
-            Glyphs.unequipAll(true);
-          }
-        }
         // 「进 run → 买不上 → 本帧撤 run」如果一直重复，就是每帧一次起/撤 churn。
         // 撤 run 后压 1.5 s 再进，既不给熵留出填满的机会，也不会把日志刷爆。
         if (this._iu25RetryAt && now < this._iu25RetryAt) return;
@@ -550,6 +537,10 @@ export const OrekiEndgameAutomation = {
             this._laiEntropySkipAt = now;
             console.warn(`[R45-LAI] 熵残量 ${ent.toFixed(3)} 未清零，本帧不起 run（等现实重置；tier=${tier}）`);
           }
+          return;
+        }
+        if (!this.prepareIu25Glyphs()) {
+          this._laiHold = false;
           return;
         }
         if (!Laitela.isRunning) Laitela.initializeRun();
