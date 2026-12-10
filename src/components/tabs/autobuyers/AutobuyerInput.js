@@ -65,6 +65,10 @@ export default {
     handleFocus() {
       this.isFocused = true;
     },
+    handleBlur() {
+      this.isFocused = false;
+      this.updateActualValue();
+    },
     handleChange(event) {
       if (this.displayValue === "69") {
         SecretAchievement(28).unlock();
@@ -89,6 +93,7 @@ export default {
     type="text"
     :inputmode="type === 'int' ? 'numeric' : null"
     class="o-autobuyer-input"
+    @blur="handleBlur"
     @change="handleChange"
     @focus="handleFocus"
     @input="handleInput"
