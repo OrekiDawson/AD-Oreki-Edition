@@ -15,6 +15,11 @@ name: 核验 Kody 审查
   schedule:
     - cron: '17-57/10 * * * *'
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: 只核验指定的 PR，留空则核验当前队列
+        type: string
+        required: false
 
 permissions:
   checks: write
@@ -26,6 +31,7 @@ jobs:
   candidates:
     name: 定位需要重算的 PR
     if: >-
+      github.repository_id == '1457557422' && (
       github.event_name == 'pull_request_target' ||
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
@@ -33,7 +39,7 @@ jobs:
       github.event_name == 'pull_request_review_comment' ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        (github.event.comment.author_association == 'OWNER' || github.event.comment.user.login == 'kody-ai[bot]')) ||
-      (github.event.check_run.app.id == 413034 && github.event.check_run.name == 'Kody Code Review')
+      (github.event.check_run.app.id == 413034 && github.event.check_run.name == 'Kody Code Review'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -46,11 +52,12 @@ jobs:
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
           HEAD_SHA: ${{ github.event.check_run.head_sha }}
         run: |
           set -euo pipefail
-          if [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+          if [[ -n "$PR_NUMBER" ]]; then
+            [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
             candidates="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq '[[.]]')"
           elif [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             candidates="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls?per_page=100")"
@@ -93,16 +100,53 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ matrix.candidate.number }}
           SHA: ${{ matrix.candidate.sha }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           number="$NUMBER"
           sha="$SHA"
           name='Kody Review Gate'
-          result=failure
-          if summary="$(bash scripts/check_kody_review.sh "$sha" "$number")"; then
-            result=success
+          checker=scripts/check_kody_review.sh
+          if [[ ! -r "$checker" || ! -r scripts/select_kody_review_receipt.jq ]]; then
+            if [[ "$EVENT_NAME" != workflow_dispatch ]]; then
+              echo '::error::main 尚未迁入独立 Kody 校验器，请由主责人运行固定版本的过渡核验'
+              exit 1
+            fi
+            # 两个文件来自已保存的迁移候选，核验与目标 PR 的可变内容隔离。
+            checker_sha=b8d1b56f5e71c9ea41ae2ddfb6a6d2df4b79f0b9
+            checker_dir="$(mktemp -d "$RUNNER_TEMP/kody-gate-XXXXXXXX")"
+            gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/$GITHUB_REPOSITORY/contents/scripts/check_kody_review.sh?ref=$checker_sha" \
+              > "$checker_dir/check_kody_review.sh"
+            gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/$GITHUB_REPOSITORY/contents/scripts/select_kody_review_receipt.jq?ref=$checker_sha" \
+              > "$checker_dir/select_kody_review_receipt.jq"
+            (
+              cd "$checker_dir"
+              sha256sum --check --status <<'DIGESTS'
+          6a369570e08c604231ca7be7667aba0470885fdf11b3db3d9f76392e5fa8ae68  check_kody_review.sh
+          f1e223527c0c69fe328343df657a44cdd2c36b9aed6ddbd1d9cda10c906350fe  select_kody_review_receipt.jq
+          DIGESTS
+            )
+            checker="$checker_dir/check_kody_review.sh"
           fi
-          if [[ -z "$summary" ]]; then summary='已核验官方审查结果与所有线程。'; fi
+          current_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')"
+          if [[ "$current_head" != "$sha" ]]; then
+            echo 'PR HEAD 已变化，跳过过期核验' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          result=failure
+          if summary="$(bash "$checker" "$sha" "$number")"; then
+            result=success
+            summary="${summary:-已核验官方审查结果与所有线程。}"
+          else
+            summary="${summary:-独立校验器异常退出，详见执行日志。}"
+          fi
+          current_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')"
+          if [[ "$current_head" != "$sha" ]]; then
+            echo '核验期间 PR HEAD 已变化，跳过写入' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           existing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=Kody%20Review%20Gate&per_page=100" \
             --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate")] | max_by(.id).id // empty')"
           if [[ -n "$existing" ]]; then
