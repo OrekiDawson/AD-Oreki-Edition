@@ -49,10 +49,17 @@ def proves_result(archive, digest, run_id, source, platform, backend, *, require
                 or not summary["timing"]["endIso"] or summary["timing"]["maxWallSeconds"] != 10_800
                 or summary["result"] not in TERMINAL_RESULTS):
             return False
-        if require_pass and (summary["result"] != "GAMEEND-PASS"
-                or not 0 < summary["timing"]["gameEndWallSeconds"] <= 10_800
-                or any(summary["gates"][gate] != "PASS" for gate in ("pacing", "endgame", "postEndgame"))):
-            return False
+        if require_pass:
+            gates = summary["gates"]
+            confirm = summary["confirm"]
+            game_end_seconds = summary["timing"]["gameEndWallSeconds"]
+            # 长跑证明实际终局与持续观察。节奏全程、终局后存档等独立验收由发布回执证明。
+            if (summary["result"] != "GAMEEND-PASS" or gates["endgame"] != "PASS"
+                    or not 4_200 <= gates["firstReality"]["wallSeconds"] <= game_end_seconds <= 10_800
+                    or any(gates[gate] not in {"PASS", "NOT RUN"} for gate in ("pacing", "postEndgame"))
+                    or not 120 <= confirm["requiredSeconds"] <= confirm["observedSeconds"]
+                    or confirm["regressions"] != 0):
+                return False
         if backend == "wasm" and not re.fullmatch("[0-9a-f]{64}", configuration["wasmSha256"]):
             return False
         if wasm_sha256 is not None and configuration["wasmSha256"] != wasm_sha256:
@@ -93,7 +100,7 @@ def find_result(repository, repository_id, source, platform, backend, *,
             if (run["repository"]["id"] != repository_id or run["head_repository"]["id"] != repository_id
                     or run["head_sha"] != source or run["path"] != WORKFLOW_PATHS[platform]
                     or run["event"] not in {"push", "workflow_dispatch"} or run["status"] != "completed"
-                    or run["conclusion"] not in {"success", "failure"}):
+                    or run["conclusion"] not in ({"success"} if require_pass else {"success", "failure"})):
                 continue
             archive = request_github(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip",
                                      allow_missing=True)

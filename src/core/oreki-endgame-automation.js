@@ -172,7 +172,6 @@ export const OrekiEndgameAutomation = {
   /** [Oreki R38-A] 本次 tick 是否要求压住现实（供 `OrekiCelestialAutomation.holdReality` 读取） */
   _laiHold: false,
   /** [Oreki R38-A] tier 8 起 run 的时刻（真实毫秒），用于「买不上就撤 run」的兜底计时 */
-  _laiRunAtMs0: 0,
   /** [Oreki R40] tier 8 后「护住 DS6 / 等 IM」的有界准备期起点（真实毫秒，0 = 未开始） */
   _iu25HoldSince: 0,
   /** [Oreki R45·4] tier 8 进 run 但没买成、被本帧撤 run 的次数（只读观测）。 */
@@ -358,7 +357,7 @@ export const OrekiEndgameAutomation = {
     // 没有 Decimal 方法。R38-A 实测 `_r38a/diag-iu25.mjs` 报
     // `Currency.imaginaryMachines.value.lte is not a function`，异常被外层 catch 吞掉，
     // 结果整条 IU 购买链**一次都没执行过**（IU15 是冲刺模块自己买的，掩盖了这个 bug）。
-    if (!(Number(Currency.imaginaryMachines.value) > 0)) return;
+    if (!(Number(Currency.imaginaryMachines.value) > 0) || ImaginaryUpgrade(25).isBought) return;
 
     // ── [Oreki R50] 先抬 IM 上限，否则 IU25 **物理上买不起** ──────────────────
     //
@@ -372,7 +371,7 @@ export const OrekiEndgameAutomation = {
     //     与已买的一次性 IU 一起把上限乘上去。
     //
     // 实测（R50 `r50-save1`，03:0x）：`im` 连续 2 分钟平在 **1.98e9** 一动不动，
-    // `iu25ConditionsReady()` 恒 false —— 不是条件没满足，是上限本身低于成本。
+    // 当时余额无法到达购买门槛，因为上限本身低于成本。
     // 抬上限用的是原版 `purchase()`，不写任何字段、不改成本。
     // 护栏：cap 一旦到 IU25 成本的 1.5 倍就停手，把 IM 留给 IU25 本体。
     try {
@@ -388,50 +387,27 @@ export const OrekiEndgameAutomation = {
       }
     } catch (e) { /* 上限读取失败不影响后续 IU15/IU25 */ }
 
-    for (const id of [15, 25]) {
-      try {
-        const up = ImaginaryUpgrade(id);
-        if (!up || up.isBought) continue;
-        // IU25 需要「临门一脚」的前置：莱特拉 tier 8 + 符文≤1
-        if (id === 25 && !this.iu25ConditionsReady()) continue;
-        if (up.purchase() === true) {
-          this._iuBought[id] = (this._iuBought[id] || 0) + 1;
-        }
-      } catch (e) { /* 单项异常不击穿主循环 */ }
+    // IU25 由 driveLaitela 独占，保证购买和挑战离场在同一拍处理。
+    try {
+      const laitelaUnlockUpgrade = ImaginaryUpgrade(15);
+      if (!laitelaUnlockUpgrade.isBought && laitelaUnlockUpgrade.purchase() === true) {
+        this._iuBought[15] = (this._iuBought[15] || 0) + 1;
+      }
+    } catch (error) {
+      this._lastError = `iu15: ${error?.message ?? error}`;
     }
   },
 
-  /**
-   * IU25 的**全部**前置是否就位（逐条对齐 `imaginary-upgrades.js:296-305`）。
-   * 只读判定；购买动作本身仍由 `ImaginaryUpgrade(25).purchase()` 里的
-   * `checkRequirement` 再核一遍，不存在「绕过条件直接买」。
-   */
-  iu25ConditionsReady() {
-    try {
-      if (!Laitela.isRunning) return false;
-      if (Laitela.maxAllowedDimension !== 0) return false;
-      if (!TimeStudy.reality.isBought) return false;
-      if (Glyphs.activeWithoutCompanion.length > 1) {
-        // 临门卸符文：原版「卸下全部」按钮的同一条路径
-        Glyphs.unequipAll(true);
-        return Glyphs.activeWithoutCompanion.length <= 1;
-      }
-      // [Oreki R39] 这里原本写的是 `.gte(OREKI_IU25_COST)`。
-      // 本作的 `Currency.imaginaryMachines.value` 是**普通 Number**（没有 Decimal 方法），
-      // 调用 `.gte` 会抛 TypeError，被外层 catch 吞掉后恒返回 false ——
-      // 结果 IU25 的前置判定**永远是「不就位」**，即使 tier 8 / 研究 / 符文 / IM 全部满足。
-      // 这与本文件 176 行刚记录过的同类 bug 是同一个坑（IM 不是 Decimal）。
-      // 实测（R39 probe.mjs）：imLog10=10、OREKI_IU25_COST=5e9 时仍返回 false。
-      return Number(Currency.imaginaryMachines.value) >= OREKI_IU25_COST;
-    } catch (e) {
-      // [Oreki R42-C] 这里原来只有 `return false`。正是这个写法让 R39 那处 `.gte()`
-      // 的 TypeError 伪装成「前置不满足」，连续两轮都没人发现。
-      // 现在把异常存进 `_lastError`（debugState 与探针都会读它），仍然返回 false ——
-      // 记录与判定分开，不改变任何游戏行为。
-      const msg = `iu25: ${(e && e.message) || e}`;
-      if (this._lastError !== msg) this._lastError = msg;
-      return false;
+  /** 按原版卸装入口准备 IU25，保留一个符文和全部背包内容。 */
+  prepareIu25Glyphs() {
+    const equipped = Glyphs.activeWithoutCompanion;
+    const toStore = equipped.slice(1);
+    if (!toStore.length) return true;
+    if (Glyphs.freeInventorySpace < toStore.length) return false;
+    for (const glyph of toStore) {
+      if (!Glyphs.unequip(glyph.idx)) return false;
     }
+    return Glyphs.activeWithoutCompanion.length <= 1;
   },
 
   // ── ② 莱特拉：把 difficultyTier 从 0 刷到 8（完全不稳定）────────────────
@@ -472,10 +448,12 @@ export const OrekiEndgameAutomation = {
         // 而 `game.js:1165` 的 `difficultyTier++` 没有上限（见本分支下面撤 run 那段注释）。
         // 一旦发生就只可能是上一轮「进 run 没买成」留下的，这里只记录、不写存档字段 ——
         // 真正让它不再发生的是下面「买不上就本帧撤 run」那条。
-        if (tier > 8 && this._tierOverflowLogged !== tier) {
-          this._tierOverflowLogged = tier;
-          console.warn(`[R45-LAI] difficultyTier=${tier} 已越过 8：`
-            + `maxAllowedDimension=${Laitela.maxAllowedDimension}，IU25 的「=== 0」不再成立，需人工处理`);
+        if (tier > 8) {
+          if (this._tierOverflowLogged !== tier) {
+            this._tierOverflowLogged = tier;
+            console.warn(`莱特拉难度为 ${tier}，超过虚幻升级 25 所需的第 8 层`);
+          }
+          return;
         }
         // ── [Oreki R47-A] 这里原来是「EC 链打完后压现实 90 s 等 DS6 / IM 到账」──
         //
@@ -527,15 +505,6 @@ export const OrekiEndgameAutomation = {
           return;
         }
         this._iu25HoldSince = 0;
-        // 「至少 4 个符文槽为空」：先卸符文。卸不干净时补一刀「删除全部未保护符文」
-        // （与玩家点同名按钮走的是同一条 `deleteAllUnprotected()`），腾出仓库格再卸。
-        if (Glyphs.activeWithoutCompanion.length > 1) {
-          Glyphs.unequipAll(true);
-          if (Glyphs.activeWithoutCompanion.length > 1) {
-            try { Glyphs.deleteAllUnprotected(); } catch (e) { /* 无可用删除时忽略 */ }
-            Glyphs.unequipAll(true);
-          }
-        }
         // 「进 run → 买不上 → 本帧撤 run」如果一直重复，就是每帧一次起/撤 churn。
         // 撤 run 后压 1.5 s 再进，既不给熵留出填满的机会，也不会把日志刷爆。
         if (this._iu25RetryAt && now < this._iu25RetryAt) return;
@@ -552,62 +521,24 @@ export const OrekiEndgameAutomation = {
           }
           return;
         }
-        if (!Laitela.isRunning) Laitela.initializeRun();
-        // 原版的解锁位是 `player.reality.imaginaryUpgReqs`（`imaginary-upgrades.js:63`），
-        // 由 `tryUnlock()` 在条件成立时置位、**且跨现实保留**（`player.js:496` 只在
-        // 新存档初始化）。这里显式补一次 tryUnlock：它自己会再核一遍
-        // `checkRequirement()`，不成立就不置位，不存在绕过条件。
-        const iu25 = ImaginaryUpgrade(25);
-        if (!iu25.isAvailableForPurchase) iu25.tryUnlock();
-        this._laiHold = true;
-        // 同一次 tick 内立刻尝试真实购买：符文可能被现实自动化的 manageGlyphs
-        // 在下一帧重新装上，拖到下一个 IM tick（2 s）条件就可能又变了。
+        if (Laitela.maxAllowedDimension !== 0 || !this.prepareIu25Glyphs()) return;
+        // 第八层的临时挑战只用于这一拍的真实购买，任何结果都立即释放维度限制。
+        let bought = false;
         try {
-          if (iu25.purchase() === true) {
-            this._iuBought[25] = (this._iuBought[25] || 0) + 1;
-            console.log(`[R38-IU25] 已买入（tier=8 im=${im.toExponential(2)} ` +
-              `符文=${Glyphs.activeWithoutCompanion.length}）`);
-          } else {
-            // 诊断用：每 5 s 打一次「为什么没买成」
-            if (now - (this._iu25LogAt || 0) > 5000) {
-              this._iu25LogAt = now;
-              console.log(`[R38-IU25] 未买成：要求=${iu25.isAvailableForPurchase} ` +
-                `可能=${iu25.isPossible} 符文=${Glyphs.activeWithoutCompanion.length} ` +
-                `研究=${TimeStudy.reality.isBought} run=${Laitela.isRunning} ` +
-                `maxDim=${Laitela.maxAllowedDimension}`);
-            }
-            // run 在位会让 EP 彻底冻结；20 s 还买不上就撤掉，让现实循环推进再来一次
-            if (this._laiRunAtMs0 && now - this._laiRunAtMs0 > 20000) {
-              clearCelestialRuns();
-              this._laiRunAtMs0 = 0;
-              this._laiHold = false;
-            } else if (!this._laiRunAtMs0) {
-              this._laiRunAtMs0 = now;
-            }
-            // [Oreki R45·4] **本帧就撤 run，不要等那 20 秒**。
-            //
-            // 事实链（源码可判，不需实测）：
-            //   · tier 8 时 `maxAllowedDimension = 0`，8 层无限维度全停产
-            //     （infinity-dimension.js:126-129），但**反物质不清零**；
-            //   · 熵增速 `clamp((log10AM/2e7)²,0,100)/200`（laitela.js:82）用的是账面 AM，
-            //     AM 指数 ≥2e8 时就是满速 0.5/s ⇒ **2 秒**填满（`_r45` 验收跑的 amL 全程 ≥1e9）；
-            //   · `game.js:1164-1165` 只要这次完成落在 `thisRealityRealTime < 30 s` 内，
-            //     就无条件 `difficultyTier++` —— **没有 Math.min(…, 8)**，全仓也没有别的钳制；
-            //   · 而 IU25 的 `checkRequirement` 要的是 `maxAllowedDimension === 0`
-            //     （imaginary-upgrades.js:362），tier 一变 9 就是 `-1`，**永远不再成立**。
-            // ⇒ 「进 run 却没买成」如果不立刻撤 run，2 秒后这一档存档就永久废掉。
-            // 原来的 20 s 兜底比 2 秒晚了一个数量级，等于没有。
-            // 这里用原版 `clearCelestialRuns()` 撤销，不写任何 player 字段；
-            // 购买位 `player.reality.imaginaryUpgReqs` 跨现实保留，下一轮只需重新进 run。
-            if (Laitela.isRunning) {
-              this._iu25Aborts = (this._iu25Aborts || 0) + 1;
-              this._iu25RetryAt = now + 1500;
-              clearCelestialRuns();
-              this._laiRunAtMs0 = 0;
-              this._laiHold = false;
-            }
+          if (!Laitela.isRunning) Laitela.initializeRun();
+          const upgrade = ImaginaryUpgrade(25);
+          if (!upgrade.isAvailableForPurchase) upgrade.tryUnlock();
+          this._laiHold = true;
+          bought = upgrade.purchase() === true;
+          if (bought) this._iuBought[25] = (this._iuBought[25] || 0) + 1;
+        } finally {
+          this._laiHold = false;
+          if (!bought) {
+            this._iu25Aborts++;
+            this._iu25RetryAt = now + 1500;
           }
-        } catch (e) { /* 购买失败下个 tick 重试 */ }
+          if (Laitela.isRunning) clearCelestialRuns();
+        }
         return;
       }
 

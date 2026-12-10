@@ -12,6 +12,116 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("原版卸装无法入库时保留符文，成功时只通知完整状态", () => {
+  const source = readFileSync(new URL("../../src/core/glyphs/glyph-core.js", import.meta.url), "utf8");
+  const start = source.indexOf("export const Glyphs = ");
+  const end = source.indexOf("class GlyphSacrificeState", start);
+  const glyph = { idx: 0, id: 10, type: "time", strength: 2 };
+  const occupant = { idx: 0, id: 20 };
+  const state = { active: [glyph], inventory: [occupant], protectedRows: 0 };
+  const events = [];
+  const gameEvents = { GLYPHS_CHANGED: "changed", GLYPHS_EQUIPPED_CHANGED: "equipped" };
+  const glyphs = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\nGlyphs;`, {
+    player: {
+      reality: { glyphs: state },
+      records: { bestReality: { glyphStrength: 1 } },
+      requirementChecks: { reality: { maxGlyphs: 1 } },
+    },
+    Ra: { unlocks: { allGamespeedGlyphs: { canBeApplied: false } } },
+    Math: { clampMin: Math.max, max: Math.max },
+    GAME_EVENT: gameEvents,
+    EventHub: { dispatch: event => {
+      assert.ok(state.active.includes(glyph) !== state.inventory.includes(glyph));
+      events.push(event);
+    } },
+  });
+  glyphs.active = [glyph];
+  glyphs.inventory = [occupant];
+  assert.equal(glyphs.unequip(0), false);
+  assert.equal(state.active[0], glyph);
+  assert.equal(glyphs.active[0], glyph);
+  assert.deepEqual(events, []);
+  glyphs.inventory.push(null);
+  assert.equal(glyphs.unequip(0), true);
+  assert.equal(state.active.length, 0);
+  assert.equal(glyphs.active[0], null);
+  assert.equal(glyphs.inventory[1], glyph);
+  assert.deepEqual(state.inventory, [occupant, glyph]);
+  assert.ok(events.includes(gameEvents.GLYPHS_EQUIPPED_CHANGED));
+});
+
+test("虚幻升级 25 无法安全卸装时保全背包和符文", () => {
+  const source = readFileSync(new URL("../../src/core/oreki-endgame-automation.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiEndgameAutomation/m, "const OrekiEndgameAutomation");
+  const equipped = [{ idx: 0 }, { idx: 1 }, { idx: 2 }];
+  const stored = [{ idx: 10 }];
+  let freeSpace = 1;
+  const sandbox = {
+    Glyphs: {
+      get activeWithoutCompanion() { return equipped; },
+      get freeInventorySpace() { return freeSpace; },
+      unequip(index) {
+        assert.ok(freeSpace > 0);
+        freeSpace--;
+        stored.push(...equipped.splice(equipped.findIndex(glyph => glyph.idx === index), 1));
+        return true;
+      },
+    },
+  };
+  vm.runInNewContext(source, sandbox);
+  const { OrekiEndgameAutomation: automation } = sandbox;
+  assert.equal(automation.prepareIu25Glyphs(), false);
+  assert.deepEqual(equipped.map(glyph => glyph.idx), [0, 1, 2]);
+  assert.deepEqual(stored.map(glyph => glyph.idx), [10]);
+  freeSpace = 2;
+  assert.equal(automation.prepareIu25Glyphs(), true);
+  assert.deepEqual(equipped.map(glyph => glyph.idx), [0]);
+  assert.deepEqual(stored.map(glyph => glyph.idx), [10, 1, 2]);
+});
+
+test("虚幻升级 25 尝试结束时同拍退出莱特拉并释放现实", () => {
+  const source = readFileSync(new URL("../../src/core/oreki-endgame-automation.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiEndgameAutomation/m, "const OrekiEndgameAutomation");
+  for (const outcome of ["余额不足", "拒绝", "解锁异常", "购买异常", "成功"]) {
+    let running = false;
+    let closed = 0;
+    let paid = false;
+    const upgrade = {
+      get isBought() { return paid; },
+      isAvailableForPurchase: outcome !== "解锁异常",
+      tryUnlock() { throw new Error("解锁错误"); },
+      purchase() {
+        if (outcome === "购买异常") throw new Error("购买错误");
+        paid = outcome === "成功";
+        return paid;
+      },
+    };
+    const sandbox = {
+      Date: { now: () => 10000 },
+      player: { records: { thisReality: { realTime: 1000 } }, celestials: { laitela: { entropy: 0 } } },
+      Pelle: { isDoomed: false, isUnlocked: false },
+      Laitela: {
+        isUnlocked: true, difficultyTier: 8, maxAllowedDimension: 0,
+        get isRunning() { return running; },
+        initializeRun() { running = true; },
+      },
+      TimeStudy: { reality: { isBought: true } },
+      Currency: { imaginaryMachines: { value: outcome === "余额不足" ? 4 : 5 } },
+      MachineHandler: { currentIMCap: 10 },
+      OREKI_IU25_COST: 5,
+      Glyphs: { activeWithoutCompanion: [] },
+      ImaginaryUpgrade: () => upgrade,
+      clearCelestialRuns() { closed++; running = false; },
+    };
+    vm.runInNewContext(source, sandbox);
+    sandbox.OrekiEndgameAutomation.driveLaitela();
+    assert.equal(running, false, outcome);
+    assert.equal(closed, outcome === "余额不足" ? 0 : 1, outcome);
+    assert.equal(sandbox.OrekiEndgameAutomation.holdForLaitela, false, outcome);
+    assert.equal(paid, outcome === "成功", outcome);
+  }
+});
+
 test("成就工具的无效范围不预览或写入任何成就", async t => {
   const previousWindow = globalThis.window;
   globalThis.window = {};

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
+import { observedOutcome } from "../web-long-run-observer.mjs";
 import {
   buildGateSummary,
   confirmationElapsedSeconds,
@@ -16,6 +17,23 @@ import {
   recordPageContinuity,
   validateRunnerOptions,
 } from "../web-full-run-policy.mjs";
+
+test("运行器超时、中断或异常时不会发布终局通过", () => {
+  const summary = { result: "GAMEEND-PASS", resultReason: "已观察到终局" };
+  assert.equal(observedOutcome(summary, null).status, "RUNNING");
+  assert.equal(observedOutcome(summary, { code: 0 }).status, "GAMEEND-PASS");
+  for (const [exit, expected] of [
+    [{ code: 124 }, "RUNNER-TIMEOUT"],
+    [{ code: 137 }, "RUNNER-INTERRUPTED"],
+    [{ signal: "SIGTERM" }, "RUNNER-INTERRUPTED"],
+    [{ code: 2 }, "RUNNER-ERROR"],
+  ]) {
+    const outcome = observedOutcome(summary, exit);
+    assert.equal(outcome.status, expected);
+    assert.notEqual(outcome.reason, summary.resultReason);
+  }
+  assert.equal(observedOutcome({ result: "PACING-FAIL" }, { code: 2 }).status, "PACING-FAIL");
+});
 
 test("宿主暂停导致的墙钟与单调时钟分离必须阻断", () => {
   assert.deepEqual(

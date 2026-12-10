@@ -546,7 +546,7 @@ export const OrekiRealityAutomation = {
     while (removed < 8) {
       const idx = Glyphs.active.findIndex(g => g && g.type !== "companion");
       if (idx < 0) break;
-      Glyphs.unequip(idx);
+      if (!Glyphs.unequip(idx)) break;
       removed++;
     }
     return removed;

@@ -75,7 +75,11 @@ class DependabotReviewTests(TestCase):
             "runConfiguration": {"hostingBackend": "wasm", "wasmSha256": "0" * 64},
             "timing": {"endIso": "now", "maxWallSeconds": 10_800, "gameEndWallSeconds": 10_799},
             "freshness": {"verified": True},
-            "gates": {"pacing": "PASS", "endgame": "PASS", "postEndgame": "PASS"},
+            "gates": {
+                "pacing": "NOT RUN", "endgame": "PASS", "postEndgame": "NOT RUN",
+                "firstReality": {"status": "PASS-BAND", "wallSeconds": 4_450},
+            },
+            "confirm": {"requiredSeconds": 120, "observedSeconds": 120, "regressions": 0},
             "result": "GAMEEND-PASS",
         }
 
