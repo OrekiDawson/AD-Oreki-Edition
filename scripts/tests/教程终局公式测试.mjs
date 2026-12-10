@@ -4,7 +4,25 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import vm from "node:vm";
 import { splitsNiceWithEnds } from "../../src/components/modals/FormulaGraphModal.js";
+
+test("曲线拟合对缺失结果和高误差都限制细分深度", () => {
+  const source = fs.readFileSync("src/core/math.js", "utf8");
+  const pathSource = source.slice(source.indexOf("window.PiecewisePath ="), source.indexOf("// https://stackoverflow.com/a/9201081"));
+  let attempts = 0;
+  let fit = null;
+  const environment = { window: {}, CubicBezier: { fitCurveSection() { attempts++; return fit; } } };
+  const Path = vm.runInNewContext(`${pathSource}\nwindow.PiecewisePath;`, environment);
+  const curve = { shapeAt: t => ({ t }), position: t => t };
+  for (fit of [null, { minimumDistanceTo: () => 10 }]) {
+    attempts = 0;
+    assert.throws(() => Path.cubicBezierFitToCurveSection(curve, 0, 1), /subdivision limit/);
+    assert.equal(attempts, 9);
+  }
+  fit = { minimumDistanceTo: () => 0 };
+  assert.equal(Path.cubicBezierFitToCurveSection(curve, 0, 1).path.length, 1);
+});
 
 test("公式图超大且狭窄的区间生成有限且递增的坐标刻度", () => {
   const graph = { valToPos: value => value };
