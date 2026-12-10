@@ -124,6 +124,17 @@ test("页面从缓存回到可见时可再次保存，解除监听后无写入",
   assert.deepEqual(state.lifecycle, ["suspend", "offline", "resume", "suspend"]);
 });
 
+test("只在实际恢复时发出事件，且早于离线补算", () => {
+  const { state, visibility, pageTarget } = makeLifecycle();
+  pageTarget.addEventListener("oreki-client-resuming", () => state.lifecycle.push("resuming"));
+  pageTarget.dispatchEvent(new Event("oreki-client-pause"));
+  visibility("hidden");
+  pageTarget.dispatchEvent(new Event("oreki-client-resume"));
+  assert.deepEqual(state.lifecycle, ["suspend"]);
+  visibility("visible");
+  assert.deepEqual(state.lifecycle, ["suspend", "resuming", "offline", "resume"]);
+});
+
 test("Activity 暂停可保存可见的 WebView，原生和页面恢复各到达一次后才继续", () => {
   const { state, remove, visibility, pageTarget } = makeLifecycle();
   const pause = () => pageTarget.dispatchEvent(new Event("oreki-client-pause"));

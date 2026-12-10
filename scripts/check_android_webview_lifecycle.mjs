@@ -85,20 +85,25 @@ try {
   receipt.background = "PASS";
   // 从确认实际暂停和落盘开始等待，确保达到生产快速离线模拟的真实窗口。
   await delay(12_000);
+  await page.evaluate(() => {
+    window.addEventListener("oreki-client-resuming", () => {
+      window.orekiObservedResumeTime = Date.now();
+    }, { once: true });
+  });
   start();
   assert.equal(adb("pidof", app), pid, "返回前台运行于原进程");
   await page.waitForFunction(offlineMs =>
     document.visibilityState === "visible" && GameIntervals.gameLoop.isStarted &&
-    player.speedrun.offlineTimeUsed > offlineMs,
+    Number.isFinite(window.orekiObservedResumeTime) && player.speedrun.offlineTimeUsed > offlineMs,
   firstPause.before.offlineMs, { timeout: 30_000 });
   const resumed = await page.evaluate(() => ({
     offlineMs: player.speedrun.offlineTimeUsed,
-    wallTime: Date.now(),
+    wallTime: window.orekiObservedResumeTime,
   }));
   const offlineDeltaMs = resumed.offlineMs - firstPause.before.offlineMs;
   const offlineWindowMs = resumed.wallTime - firstPause.checkpoint.savedUpdate;
   assert.ok(offlineDeltaMs > 10_000 && offlineDeltaMs <= offlineWindowMs + 2_000);
-  Object.assign(receipt, { offlineProgress: "PASS", offlineDeltaMs });
+  Object.assign(receipt, { offlineProgress: "PASS", offlineDeltaMs, offlineWindowMs });
 
   const { checkpoint: latest } = await backgroundCheckpoint(page);
   assert.ok(latest.savedUpdate > firstPause.checkpoint.savedUpdate, "终止进程前应观察到不同的检查点");

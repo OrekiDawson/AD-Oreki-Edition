@@ -37,6 +37,7 @@ export function installClientCheckpoint({
     if (nativePaused || documentTarget.visibilityState !== "visible" || !background) return;
     background = false;
     savedWhileHidden = false;
+    pageTarget.dispatchEvent(new Event("oreki-client-resuming"));
     getStorage()?.resumeClientAfterBackground();
     getIntervals()?.resumeFromBackground();
   }
