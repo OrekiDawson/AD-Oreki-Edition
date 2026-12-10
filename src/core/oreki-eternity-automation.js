@@ -286,12 +286,15 @@ export const OrekiEternityAutomation = {
         return bought;
       }
 
+      const reserve = this.eternityUpgradeReserve();
       for (let tier = 8; tier >= 1; tier--) {
         const td = TimeDimension(tier);
         if (!td.isUnlocked) continue;
         if (!td.isAffordable) continue;
         // 只认真实返回值；失败不计入 bought，避免「假成功」掩盖没买到。
-        if (buyMaxTimeDimension(tier, 0.5) === true) bought = true;
+        const spendLimit = reserve === null ? null : Currency.eternityPoints.value.minus(reserve);
+        if (spendLimit !== null && spendLimit.lte(0)) break;
+        if (buyMaxTimeDimension(tier, 0.5, false, spendLimit) === true) bought = true;
       }
       return bought;
     } catch (e) {

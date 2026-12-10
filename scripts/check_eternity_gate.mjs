@@ -823,7 +823,7 @@ try {
     src.includes("if (!needsFirstSeed && !this.isEternityPointsBeyondReserve()) return false;"));
   check("不再无条件置 bought=true（只认真实返回值）",
     !src.includes("buyMaxTimeDimension(tier, 0.5);\n        bought = true;")
-    && src.includes("if (buyMaxTimeDimension(tier, 0.5) === true) bought = true;"));
+    && src.includes("if (buyMaxTimeDimension(tier, 0.5, false, spendLimit) === true) bought = true;"));
   {
     const tickBody = src.split("tick() {")[1]?.split("this._frame++;")[0] || "";
     check("tick 顺序：先买永恒升级，再买时间维度",
@@ -832,6 +832,35 @@ try {
   }
 }
 
+{
+  const savedDimension = globalThis.TimeDimension;
+  const savedBuy = globalThis.buyMaxTimeDimension;
+  const savedReserve = A.eternityUpgradeReserve;
+  const savedCurrency = globalThis.Currency;
+  let balance = new Decimal(10);
+  const budgets = [];
+  try {
+    globalThis.Currency = { ...savedCurrency, eternityPoints: { get value() { return balance; } } };
+    globalThis.TimeDimension = tier => ({ bought: tier === 1 ? 1 : 0, isUnlocked: tier <= 2, isAffordable: true });
+    A.eternityUpgradeReserve = () => new Decimal(10);
+    globalThis.buyMaxTimeDimension = (tier, fraction, maxAll, limit) => {
+      const budget = Decimal.min(balance.times(fraction), limit ?? balance);
+      budgets.push(budget.toNumber());
+      balance = balance.minus(budget);
+      return budget.gt(0);
+    };
+    check("TD 不可花掉刚好够下一项永恒升级的全部预留", A.buyTimeDimensions() === false && balance.eq(10));
+    balance = new Decimal(13);
+    budgets.length = 0;
+    check("TD 批购只花当前余额中超过预留的部分",
+      A.buyTimeDimensions() === true && balance.eq(10) && budgets.length === 1 && budgets[0] === 3);
+  } finally {
+    globalThis.TimeDimension = savedDimension;
+    globalThis.buyMaxTimeDimension = savedBuy;
+    globalThis.Currency = savedCurrency;
+    A.eternityUpgradeReserve = savedReserve;
+  }
+}
 // ---------------- ⑬ R101 P0：原版「自动永恒」单项开关（与 Android 同语义） ----------------
 //
 // 缺陷背景：tickEternity() 直接调原版「无确认永恒」入口，历史上只看 MOD 总开关
