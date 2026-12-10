@@ -21,6 +21,26 @@ test("page assets can finish after game initialization without exposing the game
   await expect(page.locator("#loading")).toBeHidden();
 });
 
+test("failed save reads report a startup error and leave the game stopped", async ({ page }) => {
+  await page.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    Storage.prototype.getItem = function(key) {
+      if (key === "dimensionSave") throw new DOMException("测试存档读取失败", "SecurityError");
+      return getItem.call(this, key);
+    };
+  });
+
+  const originalError = page.waitForEvent("pageerror");
+  await page.goto("/");
+  await expect(page.getByRole("alert")).toContainText("游戏未能启动");
+  await expect(page.locator("#ui-container")).toHaveCount(0);
+  expect(await page.evaluate(() => ({
+    initialized: GameUI.initialized,
+    gameLoopRequested: GameIntervals.gameLoop.isRequested,
+  }))).toEqual({ initialized: false, gameLoopRequested: false });
+  expect((await originalError).message).toContain("测试存档读取失败");
+});
+
 for (const strictWritesAvailable of [true, false]) {
   test(`Android journal startup with strict writes ${strictWritesAvailable ? "available" : "unavailable"}`, async ({
     page, baseURL,

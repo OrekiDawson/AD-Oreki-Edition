@@ -8,6 +8,19 @@ import { GameStorage } from "./core/storage/storage.js";
 import { DEFAULT_HOSTING_CLOCK } from "./oreki-build-profile.js";
 import { installWasmOfflineSimulationPolicy } from "./core/storage/oreki-offline-simulation-policy.js";
 
+function showStartupFailure(text) {
+  const loading = document.getElementById("loading");
+  Object.assign(loading.style, {
+    display: "block", boxSizing: "border-box", overflow: "auto",
+    background: "#141416", color: "#f3f3f4", padding: "2rem",
+  });
+  const message = document.createElement("p");
+  message.setAttribute("role", "alert");
+  message.textContent = text;
+  loading.replaceChildren(message);
+  return loading;
+}
+
 if (browserCheck()) {
   // 迁移期保留显式对照入口。未指定有效值时，使用当前构建的默认时钟。
   const requestedClock = new URL(window.location.href).searchParams.get("oreki-hosting-clock");
@@ -40,16 +53,8 @@ if (browserCheck()) {
       await GameStorage.installClientSaveJournal(journal);
     } catch (error) {
       console.error("无法打开 Android 存档，请重启应用", error);
-      const loading = document.getElementById("loading");
+      const loading = showStartupFailure("无法打开持久存档，游戏已暂停。请重启应用。");
       loading.dataset.saveRecovery = "true";
-      Object.assign(loading.style, {
-        display: "block", boxSizing: "border-box", overflow: "auto",
-        background: "#141416", color: "#f3f3f4", padding: "2rem",
-      });
-      const message = document.createElement("p");
-      message.setAttribute("role", "alert");
-      message.textContent = "无法打开持久存档，游戏已暂停。请重启应用。";
-      loading.replaceChildren(message);
 
       let previousSave;
       try {
@@ -79,7 +84,13 @@ if (browserCheck()) {
       throw error;
     }
   }
-  init();
+  try {
+    init();
+  } catch (error) {
+    GameIntervals.stop();
+    showStartupFailure("游戏未能启动。请刷新页面或重新打开应用。");
+    throw error;
+  }
 } else {
   GameIntervals.stop();
   document.getElementById("loading").style.display = "none";
