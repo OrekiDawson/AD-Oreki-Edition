@@ -63,9 +63,11 @@ def lifecycle_age(created_at: datetime, observed_at: datetime) -> dict:
     return {"age_seconds": age_seconds, "action": action}
 
 
-def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime) -> list[str]:
+def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime) -> dict[str, list]:
     open_pulls = {f"{pull['repository']}#{pull['number']}": pull for pull in pulls}
-    inactive = []
+    closed_successors = []
+    unverified_successors = []
+    registered_successors = set()
     for handoff in handoffs:
         successor, separator, origin = handoff.partition("=")
         successor_match = PULL_REFERENCE.fullmatch(successor)
@@ -77,12 +79,26 @@ def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime
         repository, number = origin_match.groups()
         if repository not in (*ACTIVE_REPOSITORIES, ARCHIVED_ANDROID):
             raise ValueError(f"原 PR 不属于项目：{origin}")
+        if successor in registered_successors:
+            raise ValueError(f"重复登记接续 PR：{successor}")
+        registered_successors.add(successor)
         if successor not in open_pulls:
-            inactive.append(successor)
+            successor_repo, successor_number = successor_match.groups()
+            try:
+                result = subprocess.run(
+                    ["gh", "api", f"repos/OrekiDawson/{successor_repo}/pulls/{successor_number}",
+                     "--jq", ".state"],
+                    check=True, capture_output=True, encoding="utf-8", timeout=30,
+                )
+                state = result.stdout.strip()
+            except READ_ERRORS:
+                state = None
+            if state == "closed":
+                closed_successors.append(successor)
+            else:
+                unverified_successors.append({"successor": successor, "original_pull": origin, "state": state})
             continue
         pull = open_pulls[successor]
-        if "original_pull" in pull:
-            raise ValueError(f"重复登记接续 PR：{successor}")
         result = subprocess.run(
             ["gh", "api", f"repos/OrekiDawson/{repository}/pulls/{number}", "--jq", ".created_at"],
             check=True, capture_output=True, encoding="utf-8", timeout=30,
@@ -93,7 +109,7 @@ def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime
             raise ValueError(f"原 PR 晚于接续 PR：{handoff}")
         pull.update(lifecycle_age(started_at, observed_at))
         pull.update(original_pull=origin, original_created_at=original_created_at)
-    return inactive
+    return {"closed_successors": closed_successors, "unverified_successors": unverified_successors}
 
 
 def run_pr_lifecycle() -> int:
@@ -108,7 +124,7 @@ def run_pr_lifecycle() -> int:
     observed_at = now_local()
     try:
         active = [pull for repo in ACTIVE_REPOSITORIES for pull in read_open_pulls(repo, observed_at)]
-        inactive_handoffs = apply_handoffs(active, args.inherits, observed_at)
+        handoff_status = apply_handoffs(active, args.inherits, observed_at)
     except READ_ERRORS as error:
         print(f"无法核对完整 PR 队列，暂停分配新名额：{error}", file=sys.stderr)
         return 1
@@ -127,7 +143,7 @@ def run_pr_lifecycle() -> int:
         "reserved": args.reserved,
         "available_slots": max(0, OPEN_LIMIT - len(active) - args.reserved),
         "pulls": sorted(active, key=lambda pull: -pull["age_seconds"]),
-        "handoff_successors_not_open": inactive_handoffs,
+        "handoffs": handoff_status,
         "archived_android": archived,
         "archived_android_error": archived_error,
     }, ensure_ascii=False, indent=2))
