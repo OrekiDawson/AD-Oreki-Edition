@@ -824,13 +824,13 @@ export const AutomatorCommands = [
           AutomatorData.logCommandEvent(`因已解锁永恒挑战 ${ecNumber}, 跳过该指令`, ctx.startLine);
           return AUTOMATOR_COMMAND_STATUS.NEXT_INSTRUCTION;
         }
-        if (nowait) {
-          AutomatorData.logCommandEvent(`因出现 NOWAIT, 且未满足解锁永恒挑战的要求，跳过解锁永恒挑战${ecNumber}的指令`, ctx.startLine);
-          return AUTOMATOR_COMMAND_STATUS.NEXT_INSTRUCTION;
-        }
         const purchased = TimeStudy.eternityChallenge(ecNumber).purchase(true);
         if (purchased) {
           AutomatorData.logCommandEvent(`已解锁永恒挑战 ${ecNumber}`, ctx.startLine);
+          return AUTOMATOR_COMMAND_STATUS.NEXT_INSTRUCTION;
+        }
+        if (nowait) {
+          AutomatorData.logCommandEvent(`因出现 NOWAIT, 且未满足解锁永恒挑战的要求，跳过解锁永恒挑战${ecNumber}的指令`, ctx.startLine);
           return AUTOMATOR_COMMAND_STATUS.NEXT_INSTRUCTION;
         }
         return AUTOMATOR_COMMAND_STATUS.NEXT_TICK_SAME_INSTRUCTION;

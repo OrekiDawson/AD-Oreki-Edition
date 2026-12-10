@@ -1,5 +1,36 @@
 import { expect, test } from "@playwright/test";
 
+test("自动机 NOWAIT 仍尝试一次合法挑战解锁", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    const study = TimeStudy.eternityChallenge(1);
+    const originalPurchase = study.purchase;
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      return [[true, true], [true, false], [false, false]].map(([nowait, available]) => {
+        const attempts = [];
+        study.purchase = auto => { attempts.push(auto); return available; };
+        const script = AutomatorBackend.newScript();
+        const command = nowait ? "unlock nowait ec 1" : "unlock ec 1";
+        AutomatorBackend.saveScript(script.id, `${command}\nnotify "后续"`);
+        if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+        AutomatorBackend.singleStep();
+        const line = AutomatorBackend.currentLineNumber;
+        AutomatorBackend.stop();
+        return { attempts, line };
+      });
+    } finally {
+      study.purchase = originalPurchase;
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(results).toEqual([{ attempts: [true], line: 2 }, { attempts: [true], line: 2 },
+    { attempts: [true], line: 1 }]);
+});
+
 test("自动机外层 UNTIL 接收嵌套子块运行期间的重置事件", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
