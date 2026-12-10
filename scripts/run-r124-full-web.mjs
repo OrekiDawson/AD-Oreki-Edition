@@ -215,7 +215,7 @@ function initPageProbe(startOffsetMs = 0) {
       const modal = document.querySelector(
         "[data-v-modal-progress-bar], .c-modal-message",
       );
-      const modalText = String(modal?.innerText || "");
+      const modalText = modal?.textContent ?? "";
       const offlineCatchupVisible = Boolean(modal)
         && /离线进度模拟|在你离开的/.test(modalText);
       if (offlineCatchupVisible && !window.__r124.offlineCatchupSeen) {
@@ -490,14 +490,30 @@ async function persistCheckpoint(reason) {
 }
 
 async function collect() {
-  const current = await readPage(() => ({
-    events: window.__r124.events,
-    birth: window.__r124.birth || null,
-    last: window.__r124.last,
-    storageAtStart: window.__r124.storageAtStart,
-    probeError: window.__r124.probeError || null,
-    visibility: document.visibilityState,
-  }));
+  const current = await readPage(() => {
+    const { player: save, __r124: probe } = window;
+    const sampleEc2 = save?.challenge?.eternity?.current === 2;
+    const log10 = amount => {
+      const exponent = amount?.log10?.();
+      return Number.isFinite(exponent) ? exponent : null;
+    };
+    return {
+      events: probe.events,
+      birth: probe.birth || null,
+      last: probe.last,
+      storageAtStart: probe.storageAtStart,
+      probeError: probe.probeError || null,
+      visibility: document.visibilityState,
+      ec2: sampleEc2 ? {
+        studies: [...save.timestudy.studies],
+        timeDimensionsBought: save.dimensions.time.map(dimension => dimension.bought),
+        peakAntimatterLog10: log10(save.records.thisEternity.maxAM),
+        recentCrunches: save.records.recentInfinities
+          .filter(([, wallMs]) => wallMs < Number.MAX_VALUE)
+          .map(([_time, wallMs, gainedIP, _count, challenge]) => ({ wallMs, gainedIPLog10: log10(gainedIP), challenge })),
+      } : null,
+    };
+  });
   const sample = {
     wallSeconds: wallSeconds(),
     ...current,
@@ -732,6 +748,7 @@ async function main() {
         secondsWithoutObservedProgress: sample.secondsWithoutObservedProgress,
         events: sample.events.map(event => event.key),
         state: sample.last,
+        ec2: sample.ec2,
       }));
       if (summary.runtimeErrors.length > 0) {
         summary.resultReason = summary.runtimeErrors[0];
@@ -765,8 +782,8 @@ async function main() {
     confirmRegressions: summary.confirm.regressions,
     firstRealityWallSeconds: summary.timing.firstRealityWallSeconds,
   });
-  summary.gates = quarantineRuntimeGates(summary.gates, summary.runtimeErrors.length);
   await screenshot("结束");
+  summary.gates = quarantineRuntimeGates(summary.gates, summary.runtimeErrors.length);
   summary.result = overallResult(summary.gates, {
     gameEnd,
     totalWallSeconds: summary.timing.totalWallSeconds,
