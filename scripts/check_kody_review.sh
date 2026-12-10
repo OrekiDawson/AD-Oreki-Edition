@@ -98,10 +98,12 @@ if ! comments="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$num
 fi
 if ! jq -e --arg sha "$head_sha" '
     [.[][]] as $comments |
+    reduce ($comments[] | select(.author_association == "OWNER") | .body | split("\n")[] |
+      select(startswith("Kody disposition ") and endswith(" " + $sha))) as $line
+      ({}; .[$line] = true) as $dispositions |
     all($comments[] | select(.user.login == "kody-ai[bot]" and
       ((.body | split("\n")[0]) | test("severity_level-(critical|high|medium|blocker)-"; "i")));
-      .id as $id | any($comments[]; .author_association == "OWNER" and
-        (.body | split("\n") | index("Kody disposition " + ($id|tostring) + " " + $sha)) != null))
+      $dispositions["Kody disposition " + (.id | tostring) + " " + $sha] == true)
   ' <<< "$comments" >/dev/null; then
   echo 'Kody 主评论中有未处置的阻断发现'
   exit 1
