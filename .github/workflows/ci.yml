@@ -103,6 +103,7 @@ jobs:
           node scripts/check_crunch_policy.mjs
           node --test scripts/tests/test_web_full_run_policy.mjs
           node --test scripts/tests/原版终局门槛测试.mjs
+          node --test scripts/tests/test_reality_glyph_settlement.mjs
           node --test scripts/tests/test_hard_reset_recovery.mjs
           node scripts/test-r100-newgame-autobuyers.mjs
           node scripts/test-scheduler-beat.mjs
