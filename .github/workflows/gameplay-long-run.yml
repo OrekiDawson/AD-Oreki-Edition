@@ -8,7 +8,6 @@ run-name: Web 真实新档 ${{ inputs.backend || 'wasm' }} ${{ github.sha }}
       - codex/monorepo-main-migration
       - 'codex/gameplay-long-run/**'
     paths:
-      - '.github/workflows/gameplay-long-run.yml'
       - 'scripts/web-long-run-observer.mjs'
       - 'scripts/run-r124-full-web.mjs'
       - 'scripts/build_web_release.py'
@@ -57,6 +56,10 @@ jobs:
       EXPECTED_SHA: ${{ inputs.source_sha || github.sha }}
       OREKI_LONG_RUN_ISSUE: ${{ vars.OREKI_LONG_RUN_ISSUE || '47' }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: 核对源码与已有运行证据
         id: candidate
         env:
@@ -69,18 +72,12 @@ jobs:
           evidence="web-long-run-verdict-$RUN_BACKEND-$GITHUB_SHA"
           echo "evidence=$evidence" >> "$GITHUB_OUTPUT"
           # 同类任务串行后再查有效终态证据。基础设施中断的跑次可以重试。
-          existing="$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
-            -f name="$evidence" -F per_page=100 --jq '.artifacts[] | select(.expired == false) | .workflow_run.id')"
+          existing="$(python3 scripts/find_long_run_result.py "$GITHUB_SHA" web "$RUN_BACKEND")"
           if [[ -n "$existing" ]]; then
             printf '相同源码与配置已有真实运行结果，复用 Run ID：%s\n' "$existing" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo 'run=true' >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
-        if: steps.candidate.outputs.run == 'true'
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
       - uses: actions/setup-node@v7
         if: steps.candidate.outputs.run == 'true'
         with:
@@ -127,14 +124,17 @@ jobs:
         run: |
           set -euo pipefail
           summary="$RUNNER_TEMP/web-gameplay/summary.json"
-          [[ -s "$summary" ]] || exit 0
+          runner_exit="$RUNNER_TEMP/web-gameplay/runner-exit.json"
+          [[ -s "$summary" && -s "$runner_exit" ]] || exit 0
+          jq -e '.signal == null and (.code == 0 or .code == 2)' "$runner_exit" >/dev/null || exit 0
           echo '### Web 真实新档结果' >> "$GITHUB_STEP_SUMMARY"
           jq -r '"结果：\(.result)；\(.resultReason)\n源码：\(.source.sha)\n游戏墙钟秒数：\(.timing.totalWallSeconds)"' \
             "$summary" >> "$GITHUB_STEP_SUMMARY"
           if jq -e --arg sha "$GITHUB_SHA" --arg backend "$RUN_BACKEND" '
             .source.sha == $sha and .source.dirtyTracked == "" and
             .runConfiguration.hostingBackend == $backend and
-            .freshness.verified == true and .timing.endIso != null and
+            .environment.platform == "web" and .environment.actionsRunId == env.GITHUB_RUN_ID and
+            .freshness.verified == true and .timing.endIso != null and .timing.maxWallSeconds == 10800 and
             (.result | IN("GAMEEND-PASS", "PACING-FAIL", "TIMEOUT-FAIL", "GAMEEND-FAIL", "POST-ENDGAME-FAIL"))
           ' "$summary" >/dev/null; then
             echo 'valid=true' >> "$GITHUB_OUTPUT"

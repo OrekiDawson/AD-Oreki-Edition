@@ -21,6 +21,7 @@ on:
       - 'scripts/gradle-kotlin-central-mirror.init.gradle'
       - 'scripts/tests/test_android_candidate.py'
       - 'scripts/test_android_candidate_emulator.sh'
+      - 'scripts/find_long_run_result.py'
       - 'scripts/check_android_webview_lifecycle.mjs'
       - 'scripts/connect_android_webview.mjs'
       - 'scripts/run-r124-full-web.mjs'
@@ -61,6 +62,11 @@ jobs:
     outputs:
       proceed: ${{ steps.identity.outputs.proceed }}
     steps:
+      - uses: actions/checkout@v7
+        if: inputs.mode == 'full'
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - id: identity
         env:
           GH_TOKEN: ${{ github.token }}
@@ -74,9 +80,7 @@ jobs:
             [[ "$REPOSITORY_ID" == '1457557422' &&
                "$GITHUB_REF" =~ ^refs/heads/(main|codex/monorepo-main-migration)$ &&
                "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
-            prior="$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/artifacts" \
-              -f name="android-long-run-verdict-$GITHUB_SHA" -F per_page=100 \
-              --jq '.artifacts[] | select(.expired == false) | .workflow_run.id')"
+            prior="$(python3 scripts/find_long_run_result.py "$GITHUB_SHA" android-webview wasm)"
             if [[ -n "$prior" ]]; then
               printf '复用同 SHA 与配置的 Android 长跑 Run ID：%s\n' "$prior" >> "$GITHUB_STEP_SUMMARY"
               exit 0
@@ -233,14 +237,18 @@ jobs:
           set -euo pipefail
           summary="$RUNNER_TEMP/oreki-android-device-evidence/gameplay/summary.json"
           manifest="$RUNNER_TEMP/oreki-android-debug/manifest.json"
-          [[ -s "$summary" && -s "$manifest" ]] || exit 0
+          runner_exit="$RUNNER_TEMP/oreki-android-device-evidence/runner-exit.json"
+          [[ -s "$summary" && -s "$manifest" && -s "$runner_exit" ]] || exit 0
+          jq -e '.signal == null and (.code == 0 or .code == 2)' "$runner_exit" >/dev/null || exit 0
           artifact_sha="$(jq -er '.sha256' "$manifest")"
           wasm_sha="$(jq -er '.wasm_sha256 | strings | select(test("^[a-f0-9]{64}$"))' "$manifest")"
           jq -r '"结果：\(.result) · \(.resultReason)\n源码：\(.source.sha)\n墙钟秒数：\(.timing.totalWallSeconds)"' \
             "$summary" >> "$GITHUB_STEP_SUMMARY"
           if jq -e --arg sha "$GITHUB_SHA" --arg apk "$artifact_sha" --arg wasm "$wasm_sha" '
             .source.sha == $sha and .source.dirtyTracked == "" and .android.apkSha256 == $apk and
-            .environment.platform == "android-webview" and .runConfiguration.hostingBackend == "wasm" and
+            .environment.platform == "android-webview" and .environment.actionsRunId == env.GITHUB_RUN_ID and
+            .android.freshInstall == true and .android.sourceSha == $sha and .android.wasmSha256 == $wasm and
+            .runConfiguration.hostingBackend == "wasm" and .timing.maxWallSeconds == 10800 and
             .runConfiguration.wasmSha256 == $wasm and .freshness.verified and .timing.endIso != null and
             (.result | IN("GAMEEND-PASS", "PACING-FAIL", "TIMEOUT-FAIL", "GAMEEND-FAIL", "POST-ENDGAME-FAIL"))
           ' "$summary" >/dev/null; then

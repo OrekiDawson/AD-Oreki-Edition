@@ -12,6 +12,8 @@ on:
       - 'src-tauri/tauri.conf.json'
       - 'index.html'
       - 'modules/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'public/**'
       - 'VERSION'
       - 'LICENSE'
