@@ -24,7 +24,7 @@
 ## 2. 项目技术与边界
 
 ### 2.1 跨仓项目与技术边界
-- AD MOD 采用三仓布局。Workspace 更名后的 `AD-Oreki-Edition` 统一维护游戏源码、Rust、Tauri、版本、任务、验收和发行。`AD-Oreki-Edition-Web` 在切换验收后承载 oreki.net 静态制品。`AD-Oreki-Wiki` 独立维护 wiki.oreki.net。旧 Android 已归档，保留源码、审查和历史发行；原版参考、REA 与独立观测工具继续作为外部参考。项目数据上限 80 GiB，64 GiB 预警，72 GiB 启动清理或暂停重型写入，保护 WIP、密钥、存档和唯一证据。
+- AD MOD 长期采用三仓布局，游戏源码集中在唯一主工程。Workspace 更名后的 `AD-Oreki-Edition` 统一维护游戏源码、Rust、Tauri、版本、任务、验收和发行。`AD-Oreki-Edition-Web` 在切换验收后承载 oreki.net 静态制品。`AD-Oreki-Wiki` 独立维护 wiki.oreki.net。旧 Android 已归档，保留源码、审查和历史发行。禁止恢复独立 Android 游戏开发或拆出新的独立游戏源码仓；原版参考、REA 与独立观测工具继续作为外部参考。项目数据上限 80 GiB，64 GiB 预警，72 GiB 启动清理或暂停重型写入，保护 WIP、密钥、存档和唯一证据。
 - 统一核心在各发行平台真实合法、可见行为一致；新档 ≤180 分钟，五阶段 0–30/30–75/75–130/130–165/165–180 分钟；边界 ±5 分钟，首次现实早于 70 分钟触发 PACING FAIL。首次无限、打破无限、永恒及终局体验目标见专项细则；爽玩不等于秒过。默认倍率和阶段策略依据原版公式、实测与定向实验自主研究确定，不预设固定倍率、不逐次数值审批；各平台共用策略，不以拖延后期补偿前期过快。不得按时钟强制解锁/等待、伪造任何资源/结算/成就/存档/通关。
 - 调度器独占所有自动购买器和全局控制项；玩家修改下一有效 tick 按合法状态恢复；周期 1–60 秒、默认 10 秒；总开关关闭即停止托管。保留有趣手动玩法。
 - 各平台移除 STD/IAP 商店、支付、商店/广告加成及商店时间跳；保留历史购买字段，原版↔MOD 存档双向实际验证。教程简体中文一致，MOD 内容仅附录 F。
@@ -40,7 +40,7 @@
 
 ### 4.1 GitHub 质量与合并门禁
 - 活跃 AD MOD 仓及过渡部署仓的开放 PR 合计上限 5，含 Draft 和机器人 PR。单列归档 Android 的历史开放 PR，保全独有成果。满额优先收口；明确授权的例外仍计数并遵守门禁。
-- Kody 跨仓规则及实际配置见 [唯一远端快照](项目管理/Kody规则快照.md)。AD MOD 六仓的 `businessLogic.requireTask` 已设仓库级 `false`，不再强制 R 任务；Global R 规则本身已有六仓排除清单，其余项目不受影响。Workspace `automatedReviewActive=false` 保持；Balanced/BYOK、Android/Web 共享额度与 Wiki 独立额度不变。规则维护不触发审查；集中配置状态需 team-key 回读，本次因当前认证缺少 team-key 标为 NOT VERIFIED。
+- Kody 跨仓规则及实际配置见 [唯一远端快照](项目管理/Kody规则快照.md)。AD MOD 六仓的 `businessLogic.requireTask` 已设仓库级 `false`，不再强制 R 任务；Global R 规则本身已有六仓排除清单，其余项目不受影响。主工程继承 `automatedReviewActive=false`；Balanced/BYOK、Android/Web 共享额度与 Wiki 独立额度不变。规则维护不触发审查；集中配置状态需 team-key 回读，本次因当前认证缺少 team-key 标为 NOT VERIFIED。
 - 一 PR 一独立目标、2 小时优先收口、4 小时强制处理真实阻断（必要长测或外部等待允许有证据超期）；CI 与 Kody 独立并行，Ruleset 统一仲裁；Kodus CLI 只执行已确认不额外收费的查询/规则配置等操作，不主动付费审查。Kody Balanced；全项目最多 3 个授权在途付费审查；Android/Web 每日共享 100 次，80 次预警；Wiki 独立统计。相同 HEAD/配置不重复收费；真实 skipped 不计额度，不等于 PASS。
 - 合并前核对最新 HEAD、完整 Diff、评论/Reviews/Threads、Required Checks、审批、Ruleset；真实阻断修复或充分反证；已授权执行方 自主发布绑定当前 HEAD 的真实 Kody 主评论处置、回复和解决线程，无需逐条请求用户确认；不得代替独立审查或明确保留的人工审批。禁止强推、绕过保护。规则迁移必须逐条保全有效约束。
 - [PR、Kody、规则继承及合并细则](项目管理/Agent规则/04-审查与合并.md)，涉及 PR/收费/发布前必须读相关段。

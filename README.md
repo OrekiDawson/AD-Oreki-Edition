@@ -18,7 +18,7 @@ Oreki Edition 希望保留这种乐趣，同时缩短重复等待，让玩家把
 | [归档 Android](https://github.com/OrekiDawson/AD-Oreki-Edition-Android) | 历史版本、发布记录及旧版存档兼容参考 |
 
 
-浏览器使用共享 Rust 模块编译的 WASM，Tauri 复用同一界面和核心。现有 JavaScript 逻辑按模块迁移并通过行为对照后切换。生产 Web 在迁移验收前沿用[现网发布记录](https://github.com/OrekiDawson/OrekiDawson.github.io/deployments)。
+主工程候选的浏览器制品与 Tauri 客户端已经共用 Web 界面，并用共享 Rust 模块的 WASM 实现托管节拍。其余 JavaScript 业务逐模块迁移并通过行为对照后切换。生产 Web 目前沿用[现网发布记录](https://github.com/OrekiDawson/OrekiDawson.github.io/deployments)。
 
 ## 我们想做怎样的 MOD？
 
