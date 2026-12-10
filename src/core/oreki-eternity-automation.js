@@ -45,6 +45,10 @@ import { PlayerProgress } from "./player-progress.js";
 /** 每多少帧跑一次「买时间研究」（233 次尝试比较重，不宜每帧跑） */
 const STUDY_TICK_INTERVAL = 30;
 
+function shouldSkipEternityChallenge(id) {
+  return id === 7 && globalThis.OrekiIu15Sprint?.skipEc7 === true;
+}
+
 /**
  * [R96] 永恒升级 EP 预留的「遥不可及」判定（数量级差）。
  *
@@ -659,6 +663,7 @@ export const OrekiEternityAutomation = {
           // （ec-time-study.js:80 `if (player.challenge.eternity.unlocked !== 0) return false;`）。
           // 不 break 的话，后面的 id 会白跑一轮「补前置研究」，白白烧掉 TT。
           if (player.challenge.eternity.unlocked !== 0) break;
+          if (shouldSkipEternityChallenge(id)) continue;
 
           const study = TimeStudy.eternityChallenge(id);
           if (!study || study.isBought) continue;
@@ -750,6 +755,7 @@ export const OrekiEternityAutomation = {
       // Android 同源门禁：OrekiAutoEternityGate.challengeAutoStartAllowed()。
       // [R114-03] 统一走单一门禁 realEternityAllowed()（与 dilation/celestial 的 5 处同源）。
       if (!this.realEternityAllowed()) return false;
+      if (shouldSkipEternityChallenge(unlockedId)) return false;
       return challenge.start(true) === true;
     } catch (e) {
       this._err("buyEcStudiesAndStart", e);
@@ -819,11 +825,8 @@ export const OrekiEternityAutomation = {
       // （infinity-dimension.js:373-375）。⇒ 只要 EC7 完成过，ID1 的 amount 必然 > 0，
       // `player.requirementChecks.reality.maxID1` 同帧变正，IU15 永久失败。
       // 现实重置会清空 EC 完成记录，所以「不重打 EC7」= ID1 全程恒 0。
-      const skipEc7 = (() => {
-        try { return globalThis.OrekiIu15Sprint?.skipEc7 === true; } catch (e) { return false; }
-      })();
       for (let id = 1; id <= 12; id++) {
-        if (id === 7 && skipEc7) continue;
+        if (shouldSkipEternityChallenge(id)) continue;
         const challenge = EternityChallenge(id);
         if (challenge && challenge.completions < challenge.maxCompletions) return id;
       }
