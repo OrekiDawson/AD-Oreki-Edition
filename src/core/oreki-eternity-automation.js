@@ -869,8 +869,7 @@ export const OrekiEternityAutomation = {
       // 若这里立刻释放，下一帧永恒仍可能清空 EC4 刚达到的无限次数。
       // 但这个扩展等待只能用于 EC4：其它 EC 的入口还有 TT/禁用研究等独立门槛，
       // 若它们已达标却因这些因素暂未买下，继续压永恒会停止 EP 增长并形成自锁。
-      if (id !== 4 || study.wasRequirementPreviouslyMet) return false;
-      return true;
+      return id === 4 && !study.wasRequirementPreviouslyMet && study.canBeBought;
     } catch (e) {
       this._err("ecEntryPending", e);
       return false;
