@@ -2,43 +2,45 @@
 
 **从一点反物质开始，走过无限、永恒与现实。**
 
-[在线游玩](https://oreki.net/) · [下载 Android 版](https://github.com/OrekiDawson/AD-Oreki-Edition-Android/releases) · [阅读中文 Wiki](https://wiki.oreki.net/)
+[在线游玩](https://oreki.net/) · [Android 安装与升级](https://wiki.oreki.net/player/download-and-version/android) · [阅读中文 Wiki](https://wiki.oreki.net/)
 
 《反物质维度》（Antimatter Dimensions）是一款关于数字增长、重置与探索的增量游戏。当一个数量级已经远远不够，新的机制便会改变你理解增长的方式。
 
 Oreki Edition 希望保留这种乐趣，同时缩短重复等待，让玩家把更多时间花在发现新机制、作出选择和迎接下一次突破上。
 
-## 五个仓库，一款游戏
+## 工程与站点
 
 | 项目 | 你能在这里找到什么 |
 | --- | --- |
-| [Android](https://github.com/OrekiDawson/AD-Oreki-Edition-Android) | 手机上的游戏、Kotlin 扩展与移动端体验 |
-| [Web](https://github.com/OrekiDawson/AD-Oreki-Edition-Web) | 浏览器中的游戏与前端实现 |
+| 主工程 | 游戏、共享 Rust 核心、Tauri 客户端、任务与发行 |
+| [Web 发布仓](https://github.com/OrekiDawson/AD-Oreki-Edition-Web) | 迁移验收后承载 oreki.net 的静态制品 |
 | [中文 Wiki](https://github.com/OrekiDawson/AD-Oreki-Wiki) | 游戏百科、攻略、原版译文和工程知识 |
-| [Frame Observer](https://github.com/OrekiDawson/frame-observer) | 用真实截图、控件树与日志观察 Android 应用 |
-| [网站部署](https://github.com/OrekiDawson/OrekiDawson.github.io) | oreki.net 的静态发布副本 |
+| [归档 Android](https://github.com/OrekiDawson/AD-Oreki-Edition-Android) | 历史版本、发布记录及旧版存档兼容参考 |
 
-本仓库是这些独立项目的协作地图：维护共同设计、技术事实、开发资料和交付证据，而不是另一份游戏源码。各项目保留独立的 Git 历史。
+
+主工程候选的浏览器制品与 Tauri 客户端已经共用 Web 界面，并用共享 Rust 模块的 WASM 实现托管节拍。其余 JavaScript 业务逐模块迁移并通过行为对照后切换。生产 Web 目前沿用[现网发布记录](https://github.com/OrekiDawson/OrekiDawson.github.io/deployments)。
 
 ## 我们想做怎样的 MOD？
 
 - **快，但不跳过游戏。** 以约三小时的真实新档体验为目标，保留无限、永恒、现实、天神及最终突破的成长过程。
 - **自动化，但不替玩家造进度。** 让调度器处理重复操作，资源、挑战、成就与重置仍由合法游戏机制结算。
-- **两端，同一套玩法。** Android 与 Web 采用不同工程实现，目标是让玩家获得一致的核心机制与体验。
+- **跨平台共用同一套规则。** Web、Android 与桌面复用核心及界面，分别验证运行、生命周期和存档。
 - **不靠商店加速。** 移除额外付费商店与数值加成，以原版双向存档兼容为目标和发布门禁。
 
 这些是持续开发与验收的目标，不是对每一份已发布版本的通关时间或兼容性的保证。
 
 ## 从哪里开始贡献？
 
-想修改玩法，去 Android 或 Web 源码仓库；想讲清楚一个机制，去 Wiki；想研究实际运行画面，试试 Frame Observer。
+源码迁移通过 [#134](https://github.com/OrekiDawson/AD-Oreki-Edition/pull/134) 集成。迁移合并前，从该 PR 的候选分支检出统一游戏源码；原 Web 仓的源码仍可用作原行为对照。旧 Android 仓保留归档版本与历史发行。
+
+检出迁移候选后，玩法源码位于 `src/`，共享 Rust 模块位于 `crates/`，Tauri 客户端位于 `src-tauri/`。从仓库根运行 `node serve.mjs 8080 --no-open` 启动浏览器版，或用 `scripts/build_web_release.py` 从 Git 提交生成静态制品。
 
 跨项目开发资料：
 
 - [项目导航](项目导航.md) · [仓库索引](项目管理/仓库索引.md)
 - [双端差异](WEB_ANDROID_DIFFERENCES.md) · [共享规范](shared/)
 - [事实索引](FACTS.md) · [任务索引](任务/INDEX.md) · [运行报告](reports/)
-- [协作规则](AGENTS.md) · [本地工作树映射](项目管理/工作树映射.md)
+- [协作规则](AGENTS.md) · [常驻任务书和完整续执行 Prompt](任务书.md#当前-goal-续执行-prompt)
 
 报告问题时，提供平台、版本、复现步骤及脱敏证据即可。不要公开私人存档、密码或密钥。
 
