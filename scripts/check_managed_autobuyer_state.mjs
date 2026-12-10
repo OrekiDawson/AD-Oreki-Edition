@@ -78,6 +78,7 @@ function resetFakes() {
     },
     realities: 0,
   };
+  globalThis.GameStorage = { currentSlot: 0, saves: { 0: player } };
   globalThis.OrekiSmartExecutor = { enabled: true };
   delete globalThis.OrekiIu15Sprint;
   delete globalThis.Pelle;
