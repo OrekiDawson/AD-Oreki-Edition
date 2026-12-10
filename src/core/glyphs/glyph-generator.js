@@ -13,7 +13,8 @@ class GlyphRNG {
   }
 
   constructor(seed, secondGaussian) {
-    this.seed = seed;
+    // xorshift32 的零状态不会变化，无法完成拒绝采样。
+    this.seed = (seed | 0) === 0 ? 1 : seed;
     this.secondGaussian = secondGaussian;
   }
 

@@ -71,6 +71,28 @@ test("旧档符文重复占位可无损恢复，真正超容量时不修改原�
   assert.equal(reserve.mock.callCount(), 0);
 });
 
+test("空转符文种子可恢复且合法种子的采样序列保持一致", () => {
+  const generator = readFileSync(new URL("../../src/core/glyphs/glyph-generator.js", import.meta.url), "utf8");
+  const start = generator.indexOf("class GlyphRNG");
+  const end = generator.indexOf("export const GlyphGenerator", start);
+  const math = readFileSync(new URL("../../src/core/math.js", import.meta.url), "utf8");
+  const mathStart = math.indexOf("window.xorshift32Update = function");
+  const mathEnd = math.indexOf("\n};", mathStart) + 3;
+  const output = vm.runInNewContext(`${math.slice(mathStart, mathEnd).replace("window.", "globalThis.")}\n` +
+    `${generator.slice(start, end)}\n` +
+    `const gaussian = GlyphRNG.SECOND_GAUSSIAN_DEFAULT_VALUE;
+     const normal = [0, 0x100000000, 1, 137].map(seed => new GlyphRNG(seed, gaussian).normal());
+     const regular = new GlyphRNG(137, gaussian);
+     regular.uniform();
+     JSON.stringify({ normal, unchangedState: regular.seed === xorshift32Update(137) });`,
+  {}, { timeout: 250 });
+  const { normal, unchangedState } = JSON.parse(output);
+  assert.ok(normal.every(Number.isFinite));
+  assert.equal(normal[0], normal[2]);
+  assert.equal(normal[1], normal[2]);
+  assert.equal(unchangedState, true);
+});
+
 test("特蕾莎最后一次注入只扣除实际进入容器的现实机器", () => {
   const source = readFileSync(new URL("../../src/core/celestials/teresa.js", import.meta.url), "utf8");
   const start = source.indexOf("export const Teresa = ");
