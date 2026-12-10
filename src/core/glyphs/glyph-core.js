@@ -164,31 +164,27 @@ export const Glyphs = {
     }
   },
   refresh() {
-    this.refreshActive();
-    this.inventory = new Array(this.totalSlots).fill(null);
-    // Glyphs could previously end up occupying the same inventory slot (Stacking)
-    const stacked = [];
+    const inventory = new Array(this.totalSlots).fill(null);
+    const displaced = [];
     for (const g of player.reality.glyphs.inventory) {
-      if (this.inventory[g.idx]) {
-        stacked.push(g);
+      if (inventory[g.idx] !== null) {
+        displaced.push(g);
       } else {
-        this.inventory[g.idx] = g;
+        inventory[g.idx] = g;
       }
     }
-    // Try to unstack glyphs:
-    while (stacked.length) {
-      const freeIndex = this.findFreeIndex();
-      if (freeIndex >= 0) {
-        const glyph = stacked.shift();
-        this.inventory[freeIndex] = glyph;
-        glyph.idx = freeIndex;
-      } else {
-        break;
+    // 旧档重复或越界的符文先在临时槽位表中复位。已有符文优先使用非保护空位。
+    for (const glyph of displaced) {
+      let index = inventory.findIndex((slot, slotIndex) => slot === null && slotIndex >= this.protectedSlots);
+      if (index < 0) index = inventory.indexOf(null);
+      if (index < 0) {
+        throw new Error("符文库存超过容量，无法无损恢复旧存档");
       }
+      inventory[index] = glyph;
     }
-    while (stacked.length) {
-      this.removeFromInventory(stacked.pop());
-    }
+    this.refreshActive();
+    inventory.forEach((glyph, index) => { if (glyph) glyph.idx = index; });
+    this.inventory = inventory;
     this.validate();
     EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
   },
@@ -814,9 +810,6 @@ export function recalculateAllGlyphs() {
   for (let i = 0; i < player.reality.glyphs.active.length; i++) {
     calculateGlyph(player.reality.glyphs.active[i]);
   }
-  // Delete any glyphs that are in overflow spots:
-  player.reality.glyphs.inventory = player.reality.glyphs.inventory.filter(
-    glyph => glyph.idx < Glyphs.totalSlots);
   for (let i = 0; i < player.reality.glyphs.inventory.length; i++) {
     calculateGlyph(player.reality.glyphs.inventory[i]);
   }

@@ -12,6 +12,65 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("旧档符文重复占位可无损恢复，真正超容量时不修改原记录", t => {
+  const source = readFileSync(new URL("../../src/core/glyphs/glyph-core.js", import.meta.url), "utf8");
+  const start = source.indexOf("export const Glyphs = ");
+  const end = source.indexOf("class GlyphSacrificeState", start);
+  const first = { id: 1, idx: 10 };
+  const stacked = { id: 2, idx: 10 };
+  const outOfBounds = { id: 3, idx: 120 };
+  const save = { inventory: [first, stacked, outOfBounds], active: [], protectedRows: 1 };
+  const notifications = [];
+  const glyphs = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\nGlyphs;`, {
+    player: { reality: { glyphs: save } }, Pelle: { isDoomed: false },
+    Effects: { sum: () => 0 }, RealityUpgrade: () => ({}),
+    EventHub: { dispatch: event => notifications.push(event) }, GAME_EVENT: { GLYPHS_CHANGED: "changed" },
+  });
+  glyphs.refresh();
+  assert.deepEqual(save.inventory, [first, stacked, outOfBounds]);
+  assert.deepEqual(save.inventory.map(glyph => glyph.idx), [10, 11, 12]);
+  assert.deepEqual(notifications, ["changed"]);
+
+  save.inventory = Array.from({ length: 120 }, (_, idx) => ({ idx, id: idx + 1 }));
+  const excess = { idx: 10, id: 121 };
+  save.inventory.push(excess);
+  const previous = glyphs.inventory;
+  assert.throws(() => glyphs.refresh(), /无法无损恢复/);
+  assert.equal(glyphs.inventory, previous);
+  assert.equal(save.inventory.length, 121);
+  assert.equal(save.inventory.at(-1), excess);
+  assert.equal(excess.idx, 10);
+  assert.deepEqual(notifications, ["changed"]);
+
+  const original = {
+    Glyphs: globalThis.Glyphs, Modal: globalThis.Modal, storage: globalThis.GameStorage,
+    slot: GameStorage.currentSlot, saves: GameStorage.saves,
+  };
+  t.after(() => {
+    Object.assign(globalThis, { Glyphs: original.Glyphs, Modal: original.Modal, GameStorage: original.storage });
+    Object.assign(GameStorage, { currentSlot: original.slot, saves: original.saves });
+  });
+  globalThis.Glyphs = glyphs;
+  globalThis.Modal = { message: { show: message => notifications.push(message) } };
+  globalThis.GameStorage = GameStorage;
+  const tooMany = { reality: { glyphs: save } };
+  const current = { antimatter: 10 };
+  GameStorage.currentSlot = 0;
+  GameStorage.saves = { 0: current, 1: tooMany };
+  t.mock.method(GameStorage, "recoverCarryoverBeforeLoad", () => true);
+  const write = t.mock.method(GameStorage, "save", () => true);
+  const reserve = t.mock.method(GameStorage, "saveToReserveSlot", () => true);
+  GameStorage.loadSlot(1);
+  GameStorage.overwriteSlot(0, tooMany);
+  BackupEntry.methods.load.call({ save: tooMany });
+  assert.throws(() => GameStorage.loadPlayerObject(tooMany), /无法无损加载/);
+  assert.equal(GameStorage.currentSlot, 0);
+  assert.equal(GameStorage.saves[0], current);
+  assert.equal(GameStorage.saves[1], tooMany);
+  assert.equal(write.mock.callCount(), 0);
+  assert.equal(reserve.mock.callCount(), 0);
+});
+
 test("特蕾莎最后一次注入只扣除实际进入容器的现实机器", () => {
   const source = readFileSync(new URL("../../src/core/celestials/teresa.js", import.meta.url), "utf8");
   const start = source.indexOf("export const Teresa = ");
