@@ -7,13 +7,14 @@ number=$2
 [[ "$number" =~ ^[1-9][0-9]*$ ]]
 helper="$(dirname "$0")/select_kody_review_receipt.jq"
 [[ -r "$helper" ]] || { echo '缺少 select_kody_review_receipt.jq，请同步共享 checker 的全部文件' >&2; exit 1; }
-receipt="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$head_sha/check-runs?check_name=Kody%20Code%20Review&filter=all&per_page=100" |
-  jq -er --arg sha "$head_sha" -f "$helper")" ||
-  { echo '当前 HEAD 缺少完整官方 Kody 审查回执'; exit 1; }
+receipts="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$head_sha/check-runs?check_name=Kody%20Code%20Review&filter=all&per_page=100")" ||
+  { echo '不可用 · 无法读取 GitHub 官方 Kody 回执'; exit 3; }
+receipt="$(jq -er --arg sha "$head_sha" -f "$helper" <<< "$receipts")" ||
+  { echo '未执行 · 当前 HEAD 尚无完整官方 Kody 回执'; exit 4; }
 check="$(jq -er '.id' <<< "$receipt")"
 if ! jq -e '.status == "completed"' <<< "$receipt" >/dev/null; then
-  echo '最新官方 Kody 审查尚未完成'
-  exit 1
+  echo '等待中 · 最新官方 Kody 审查尚未完成'
+  exit 2
 fi
 
 if jq -e '(.pull_requests // []) | length == 0' <<< "$receipt" >/dev/null; then
@@ -46,20 +47,27 @@ elif ! jq -e --arg sha "$head_sha" --argjson number "$number" --arg repo_id "${G
   exit 1
 fi
 
+exempt=false
 case "$(jq -r '.conclusion' <<< "$receipt")" in
   success) ;;
   skipped)
+    if jq -e '[(.output.title // ""), (.output.summary // "")] | join(" ") |
+      test("User Not Licensed|BYOK Configuration Required"; "i")' <<< "$receipt" >/dev/null; then
+      echo '不可用 · 官方 Kody 跳过，许可证或 BYOK 不可用'
+      exit 3
+    fi
     if ! jq -e '.output.title == "Code Review Skipped" and
       (.output.summary | startswith("All Files Ignored — ") and endswith("(Ignored: AGENTS.md)"))' \
       <<< "$receipt" >/dev/null ||
       ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$number/files?per_page=100" |
         jq -e '([.[][]] | length == 1 and .[0].filename == "AGENTS.md" and
           (.[0].status == "modified" or .[0].status == "added"))' >/dev/null; then
-      echo '官方 Kody 跳过回执未满足纯 AGENTS.md 例外'
-      exit 1
+      echo '未执行 · 官方 Kody 跳过，未满足纯 AGENTS.md 例外'
+      exit 4
     fi
+    exempt=true
     ;;
-  *) echo '官方 Kody 审查未通过'; exit 1 ;;
+  *) echo '失败 · 官方 Kody 审查未通过'; exit 1 ;;
 esac
 
 if ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/check-runs/$check/annotations?per_page=100" |
@@ -105,4 +113,9 @@ if ! jq -e --arg sha "$head_sha" '
   ' <<< "$comments" >/dev/null; then
   echo 'Kody 主评论中有未处置的阻断发现'
   exit 1
+fi
+
+if [[ "$exempt" == true ]]; then
+  echo '不适用 · 官方确认仅 AGENTS.md 的范围跳过，审查决定与线程已核验'
+  exit 5
 fi

@@ -76,13 +76,19 @@ export GITHUB_REPOSITORY=owner/repo GITHUB_REPOSITORY_ID=12345
 gh() {
   case "$*" in
     *'/commits/'*'/check-runs?'*)
-      jq -nc --arg sha "$TEST_REVIEW_SHA" --argjson repo_id "$TEST_RECEIPT_REPO_ID" '
+      [[ "${TEST_RECEIPT_STATE:-success}" != unreachable ]] || return 1
+      jq -nc --arg sha "$TEST_REVIEW_SHA" --argjson repo_id "$TEST_RECEIPT_REPO_ID" \
+        --arg state "${TEST_RECEIPT_STATE:-success}" '
         [{check_runs: [{
-          id: 1, status: "completed", conclusion: "success", head_sha: $sha,
+          id: 1, status: (if $state == "waiting" then "in_progress" else "completed" end),
+          conclusion: (if $state == "license" or $state == "exempt" then "skipped" else $state end), head_sha: $sha,
           name: "Kody Code Review", app: {id: 413034, slug: "kody-ai"},
+          output: {title: "Code Review Skipped", summary: (if $state == "license" then
+            "User Not Licensed — Assign seat to user" else "All Files Ignored — (Ignored: AGENTS.md)" end)},
           pull_requests: [{number: 1, head: {sha: $sha}, base: {ref: "main", repo: {id: $repo_id}}}]
-        }]}]'
+        }]}] | if $state == "missing" then [ {check_runs: []} ] else . end'
       ;;
+    *'/pulls/1/files?'*) printf '%s\n' '[[{"filename":"AGENTS.md","status":"modified"}]]' ;;
     *'/annotations?'*|*'/issues/1/comments?'*) printf '%s\n' '[[]]' ;;
     *' graphql '*) jq -nc --arg sha "$TEST_REVIEW_SHA" '
       [{data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads: {nodes: []}}}}}]' ;;
@@ -102,3 +108,12 @@ if [[ "$output" != *'官方 Kody 回执与当前 PR、受审 HEAD 或目标仓�
   exit 1
 fi
 echo "PASS: receipt associated with another repository is rejected"
+
+for state_and_code in failure:1 waiting:2 unreachable:3 license:3 missing:4 exempt:5; do
+  state="${state_and_code%:*}"
+  expected="${state_and_code#*:}"
+  actual=0
+  TEST_RECEIPT_STATE="$state" TEST_RECEIPT_REPO_ID=12345 bash "$root/scripts/check_kody_review.sh" "$sha" 1 || actual=$?
+  [[ "$actual" == "$expected" ]] || { echo "FAIL: $state expected $expected, got $actual"; exit 1; }
+done
+echo "PASS: official review status and verified exemption remain distinct"

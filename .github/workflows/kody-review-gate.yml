@@ -147,6 +147,13 @@ jobs:
                 result=success
                 summary="${summary:-已核验官方审查结果与所有线程。}"
               else
+                case "$?" in
+                  2) title='Kody 等待中' ;;
+                  3) title='Kody 不可用' ;;
+                  4) title='Kody 未执行' ;;
+                  5) title='仅 AGENTS.md · Kody 不适用'; result=neutral ;;
+                  *) title='Kody 门禁未满足' ;;
+                esac
                 summary="${summary:-独立校验器异常退出，详见执行日志。}"
               fi
               ;;
@@ -163,7 +170,7 @@ jobs:
                 summary='最新主干约束未生效，依赖例外不可用。'
               fi
               ;;
-            waiting) ;;
+            waiting) title='可信依赖更新 · 等待适用验证' ;;
             *) exit 1 ;;
           esac
           if [[ "$decision" == waiting || "$decision" == neutral ]]; then
