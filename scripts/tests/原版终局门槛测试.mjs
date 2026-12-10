@@ -22,6 +22,49 @@ test("读取旧档最高位掩码时只统计 32 位并及时结束", () => {
   assert.deepEqual(JSON.parse(counts), [0, 31, 1, 2, 32]);
 });
 
+test("退役商店标签后，初次进入佩勒仍恢复标签、显示台词并存档", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/pelle/pelle.js", import.meta.url), "utf8");
+  const start = source.indexOf("  initializeRun() {");
+  const end = source.indexOf("  get displayName()", start);
+  const options = { confirmations: {}, hiddenTabBits: -1, hiddenSubtabBits: [1, 1, 1] };
+  const player = {
+    options,
+    reality: { automator: { state: {} } },
+    celestials: { pelle: { doomed: false } },
+    auto: { antimatterDims: {} },
+    records: {},
+  };
+  const events = [];
+  const sandbox = {
+    player,
+    Glyphs: { harshAutoClean() {}, unequipAll: () => true, freeInventorySpace: 5,
+      addToInventory() {}, refreshActive() {} },
+    BASIC_GLYPH_TYPES: ["time", "dilation", "replication", "infinity", "power"],
+    GlyphGenerator: { doomedGlyph: type => ({ type }) },
+    BlackHoles: { arePaused: false },
+    respecTimeStudies() {},
+    Currency: { infinityPoints: { reset() {} } },
+    Autobuyer: { bigCrunch: {} },
+    AUTO_CRUNCH_MODE: { AMOUNT: 0 },
+    disChargeAll() {},
+    clearCelestialRuns() {},
+    AlchemyResources: { all: [] },
+    AutomatorBackend: { stop() {} },
+    GameDatabase: { tabs: [{ key: "dimensions", id: 0 }, { key: "statistics", id: 1 }, { key: "options", id: 2 }] },
+    GameStorage: { save: silent => events.push(["save", silent]) },
+    markReset: entering => events.push(["armageddon", entering]),
+    showQuote: () => events.push(["quote"]),
+  };
+  vm.runInNewContext(`const Pelle = { ${source.slice(start, end)}
+    get isDoomed() { return player.celestials.pelle.doomed; },
+    armageddon: markReset, quotes: { initial: { show: showQuote } } };
+    Pelle.initializeRun();`, sandbox);
+  assert.equal(player.celestials.pelle.doomed, true);
+  assert.equal(options.hiddenTabBits, 0);
+  assert.deepEqual(options.hiddenSubtabBits, [0, 1, 0]);
+  assert.deepEqual(events, [["armageddon", false], ["quote"], ["save", true]]);
+});
+
 test("薇的困难目标未解锁时保留纪录并及时返回", () => {
   const source = readFileSync(new URL("../../src/core/celestials/V.js", import.meta.url), "utf8");
   const start = source.indexOf("class VRunUnlockState");
