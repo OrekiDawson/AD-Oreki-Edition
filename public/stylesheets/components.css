@@ -3275,8 +3275,15 @@ perfectly the same. */
 .l-information-modal[data-v-information-modal] {
   display: flex;
   flex-direction: column;
-  width: 80vw;
-  justify-content: space-around;
+  width: min(80vw, 76rem);
+  max-height: calc(100vh - 5rem);
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.l-information-modal[data-v-information-modal] > * {
+  flex-shrink: 0;
 }
 
 .c-information-modal[data-v-information-modal] {
