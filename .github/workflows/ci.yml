@@ -133,6 +133,7 @@ jobs:
         run: |
           node scripts/check_deploy_workflow.mjs
           bash -n scripts/check_web_release_acceptance.sh
+            python3 -m unittest discover -s scripts/tests -p 'test_web_release_wasm.py'
       # Source JSON, generated tutorial, and player-visible terminology are
       # release-critical. The latest real CI already passed all 2189 checks.
       - name: 检查教程源、生成模块和术语契约

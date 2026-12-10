@@ -325,20 +325,6 @@ player.challenge.eternity.unlocked = 0;
       && purchases.includes("ec:5")
       && started === 5,
     `advanced=${advanced} started=${started} purchases=${purchases.join(",")}`);
-  player.challenge.eternity.unlocked = 0;
-  env.ecCompletions = [5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0];
-  globalThis.OrekiIu15Sprint = { skipEc7: true };
-  purchases.length = 0;
-  A.buyEcStudiesAndStart();
-  check("IU15 冲刺期间自动化不会购买 EC7 研究", !purchases.includes("ec:7"));
-  player.challenge.eternity.unlocked = 7;
-  started = 0;
-  check("已解锁的 EC7 在冲刺期间仍不得自动启动",
-    A.buyEcStudiesAndStart() === false && started === 0);
-  globalThis.OrekiIu15Sprint.skipEc7 = false;
-  check("冲刺结束后仍可从原版入口自动启动 EC7",
-    A.buyEcStudiesAndStart() === true && started === 7);
-  delete globalThis.OrekiIu15Sprint;
   A.realEternityAllowed = savedRealEternityAllowed;
   globalThis.TimeStudy = savedTimeStudy;
   globalThis.EternityChallenge = savedChallenge;

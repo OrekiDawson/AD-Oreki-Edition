@@ -18,7 +18,9 @@ assert.match(deploy, /actions\/workflows\/ci\.yml\/runs\?head_sha=/);
 assert.match(deploy, /event=push/);
 assert.match(deploy, /jq -er -f scripts\/web_ci_release_scope\.jq/);
 assert.match(deploy, /if \[\[ "\$scope" == non-web \]\]; then[\s\S]*?exit 0[\s\S]*?fi/);
-assert.match(deploy, /^      ready: \$\{\{ steps\.artifact\.outputs\.ready \}\}$/m);
+assert.match(deploy, /^      ready: \$\{\{ steps\.wasm\.outputs\.ready \}\}$/m);
+assert.match(deploy, /--release-run-id "\$WEB_LONG_RUN_ID" --release-wasm-sha256 "\$TESTED_WASM"/);
+assert.match(deploy, /if \[\[ "\$actual" != "\$TESTED_WASM" \]\]; then[\s\S]*?exit 1[\s\S]*?fi/);
 assert.match(deploy, /^  dispatch:\n    name: [^\n]+\n    needs: gate\n    if: needs\.gate\.outputs\.ready == 'true'$/m);
 assert.match(deploy, /environment: web-production/);
 assert.match(deploy, /^        id: acceptance\n        if: steps\.ci\.outputs\.sha != ''\n        run: bash scripts\/check_web_release_acceptance\.sh$/m);
@@ -90,12 +92,22 @@ try {
 
   const gates = Object.fromEntries(["gameplayLegality", "pacing", "endgame", "postEndgame", "saveCompatibility"]
     .map(gate => [gate, { status: "PASS", evidence: "https://example.invalid/test" }]));
-  const writeReceipt = (sha, results = gates, version = "1.2.3") => writeFileSync(join(workspace, ".github/web-release.json"),
-    JSON.stringify({ tested_sha: sha, mod_version: version, gates: results }));
+  const wasmSha256 = "c".repeat(64);
+  const runId = "42";
+  const writeReceipt = (sha, results = gates, version = "1.2.3", wasm = wasmSha256, run = runId) =>
+    writeFileSync(join(workspace, ".github/web-release.json"),
+      JSON.stringify({ tested_sha: sha, mod_version: version, gates: results, wasm_sha256: wasm, web_long_run_id: run }));
+  const accepted = `version=1.2.3\ntested_sha=${tested}\nwasm_sha256=${wasmSha256}\nweb_long_run_id=${runId}\nready=true\n`;
   writeReceipt(tested);
   const valid = checkReceipt();
   assert.equal(valid.status, 0, valid.stdout + valid.stderr);
-  assert.equal(readFileSync(output, "utf8"), "version=1.2.3\nready=true\n");
+  assert.equal(readFileSync(output, "utf8"), accepted);
+
+  for (const [wasm, run] of [["", runId], [wasmSha256, ""]]) {
+    writeReceipt(tested, gates, "1.2.3", wasm, run);
+    assert.notEqual(checkReceipt().status, 0);
+    assert.equal(existsSync(output), false);
+  }
 
   writeReceipt(tested, gates, "1.2.4");
   assert.notEqual(checkReceipt().status, 0);
@@ -143,7 +155,7 @@ try {
     git("commit", "-qm", "Restore shared core input");
     const restored = checkReceipt();
     assert.equal(restored.status, 0, restored.stdout + restored.stderr);
-    assert.equal(readFileSync(output, "utf8"), "version=1.2.3\nready=true\n");
+    assert.equal(readFileSync(output, "utf8"), accepted);
   }
 } finally {
   rmSync(workspace, { recursive: true });
