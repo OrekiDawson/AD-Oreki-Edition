@@ -136,7 +136,7 @@ jobs:
             exit 0
           fi
           title="$name"
-          status_sha="$sha"
+          subjects=("$sha")
           result=failure
           dependency="$(python3 scripts/check_dependabot_review.py "$number" "$sha")"
           decision="$(jq -er .decision <<< "$dependency")"
@@ -154,6 +154,14 @@ jobs:
               status_sha="$(jq -er '.subject | select(test("^[a-f0-9]{40}$"))' <<< "$dependency")"
               title='可信依赖更新 · Kody 不适用'
               result=neutral
+              rules="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/main")"
+              if ! jq -e 'any(.[]; .type == "required_status_checks" and
+                .parameters.strict_required_status_checks_policy == true and
+                (.parameters.required_status_checks | length > 0))' <<< "$rules" >/dev/null; then
+                title="$name"
+                result=failure
+                summary='最新主干约束未生效，依赖例外不可用。'
+              fi
               ;;
             waiting) ;;
             *) exit 1 ;;
@@ -164,20 +172,25 @@ jobs:
             if [[ "$result" == neutral ]]; then
               [[ "$test_merge" == "$status_sha" ]]
             fi
-            status_sha="$test_merge"
+            subjects+=("$test_merge")
           fi
           current_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')"
           if [[ "$current_head" != "$sha" ]]; then
             echo '核验期间 PR HEAD 已变化，跳过写入' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          existing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$status_sha/check-runs?check_name=Kody%20Review%20Gate&per_page=100" \
-            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate")] | max_by(.id).id // empty')"
-          if [[ -n "$existing" ]]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$existing" \
-              -f status=completed -f "conclusion=$result" -f "output[title]=$title" -f "output[summary]=$summary" >/dev/null
-          else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" \
-              -f "name=$name" -f "head_sha=$status_sha" -f status=completed -f "conclusion=$result" \
-              -f "output[title]=$title" -f "output[summary]=$summary" >/dev/null
-          fi
+          for status_sha in "${subjects[@]}"; do
+            existing="$(gh api "repos/$GITHUB_REPOSITORY/commits/$status_sha/check-runs?check_name=Kody%20Review%20Gate&per_page=100" \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions" and .name == "Kody Review Gate")] | .[].id')"
+            if [[ -n "$existing" ]]; then
+              while read -r check_id; do
+                [[ -n "$check_id" ]] || continue
+                gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$check_id" \
+                  -f status=completed -f "conclusion=$result" -f "output[title]=$title" -f "output[summary]=$summary" >/dev/null
+              done <<< "$existing"
+            else
+              gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" \
+                -f "name=$name" -f "head_sha=$status_sha" -f status=completed -f "conclusion=$result" \
+                -f "output[title]=$title" -f "output[summary]=$summary" >/dev/null
+            fi
+          done
