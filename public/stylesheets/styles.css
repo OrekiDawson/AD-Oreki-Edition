@@ -744,6 +744,13 @@ button:focus {
   background-size: cover;
 }
 
+@media (max-aspect-ratio: 1 / 1) {
+  #loading {
+    background-color: #000;
+    background-size: contain;
+  }
+}
+
 #browser-warning {
   display: none;
   width: 100%;
@@ -1658,6 +1665,7 @@ br {
 
 .o-primary-btn--option {
   display: flex;
+  font-weight: var(--oreki-weight-label);
   flex-direction: column;
   width: 22rem;
   height: 5.5rem;
