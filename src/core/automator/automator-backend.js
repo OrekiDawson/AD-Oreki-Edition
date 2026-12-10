@@ -197,6 +197,7 @@ export const AutomatorData = {
   },
   createNewScript(content, name) {
     const newScript = AutomatorScript.create(name, content);
+    AutomatorBackend._scripts.push(newScript);
     GameUI.notify.automator(`导入脚本 "${name}"`);
     player.reality.automator.state.editorScript = newScript.id;
     AutomatorData.clearUndoData();
@@ -623,9 +624,7 @@ export const AutomatorBackend = {
     if (!wasOn) return false;
     const scriptID = this.state.editorScript;
     const paused = this.mode === AUTOMATOR_MODE.PAUSE;
-    this.state.topLevelScript = scriptID;
-    this.start(scriptID, paused ? AUTOMATOR_MODE.PAUSE : AUTOMATOR_MODE.RUN);
-    return true;
+    return this.start(scriptID, paused ? AUTOMATOR_MODE.PAUSE : AUTOMATOR_MODE.RUN, false);
   },
 
   // Creates a new script from the supplied import string
@@ -634,7 +633,6 @@ export const AutomatorBackend = {
     if (!parsed) return false;
     const wasOn = this.isOn;
     AutomatorData.createNewScript(parsed.content, parsed.name);
-    this.initializeFromSave();
     return this.adoptImportedScript(wasOn);
   },
 
@@ -729,7 +727,6 @@ export const AutomatorBackend = {
     const parsed = this.parseFullScriptData(rawInput);
     if (!parsed) return false;
     const wasOn = this.isOn;
-    AutomatorData.createNewScript(parsed.content, parsed.name);
 
     if (!ignore.presets) {
       for (const preset of parsed.presets) {
@@ -743,7 +740,7 @@ export const AutomatorBackend = {
       }
     }
 
-    this.initializeFromSave();
+    AutomatorData.createNewScript(parsed.content, parsed.name);
     return this.adoptImportedScript(wasOn);
   },
 
@@ -1024,19 +1021,20 @@ export const AutomatorBackend = {
 
   start(scriptID = this.state.topLevelScript, initialMode = AUTOMATOR_MODE.RUN, compile = true) {
     // Automator execution behaves oddly across new games, so we explicitly stop it from running if not unlocked
-    if (!Player.automatorUnlocked) return;
+    if (!Player.automatorUnlocked) return false;
+    const scriptObject = this.findScript(scriptID);
+    if (!scriptObject) return false;
+    if (compile) scriptObject.compile();
+    if (!scriptObject.commands?.length) return false;
+
     this.hasJustCompleted = false;
     this.state.topLevelScript = scriptID;
     player.reality.automator.execTimer = 0;
-    const scriptObject = this.findScript(scriptID);
-    if (!scriptObject) return;
-    if (compile) scriptObject.compile();
-    if (scriptObject.commands) {
-      this.reset(scriptObject.commands);
-      this.state.mode = initialMode;
-    }
+    this.reset(scriptObject.commands);
+    this.state.mode = initialMode;
     this.clearWaitingState();
     if (player.options.automatorEvents.clearOnRestart) AutomatorData.clearEventLog();
+    return true;
   },
 
   restart() {

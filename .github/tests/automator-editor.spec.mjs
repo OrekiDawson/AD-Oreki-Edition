@@ -36,6 +36,42 @@ test("脚本导入核对完整片段及研究预设槽位", async ({ page }) => 
   });
 });
 
+test("无效导入保留在运行的脚本，有效导入继承暂停状态", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    const backend = AutomatorBackend;
+    const encode = (name, content) => GameSaveSerializer.encodeText(
+      backend.serializeAutomatorData([name, content]), "automator script",
+    );
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const original = backend.newScript();
+      backend.saveScript(original.id, "pause 1s");
+      const started = backend.start(original.id);
+      const previousStack = backend.stack.top;
+      const rejected = backend.importScriptContents(encode("待修改", "not a command"));
+      const draft = backend.findRawScriptObject(backend.state.editorScript);
+      const runningPreserved = backend.isRunning && backend.state.topLevelScript === original.id &&
+        previousStack === backend.stack.top;
+      backend.pause();
+      const adopted = backend.importScriptContents(encode("新脚本", "pause 2s"));
+      const suspended = backend.isOn && !backend.isRunning && backend.state.topLevelScript === backend.state.editorScript &&
+        backend.currentRunningScript.name === "新脚本";
+      backend.stop();
+      const stoppedImport = backend.importScriptContents(encode("仅编辑", "pause 3s"));
+      return { started, rejected, draft: draft.name, runningPreserved, adopted, suspended,
+        stopped: stoppedImport === false && !backend.isOn };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ started: true, rejected: false, draft: "待修改", runningPreserved: true,
+    adopted: true, suspended: true, stopped: true });
+});
+
 test("automator editor views preserve execution until the running script changes", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
