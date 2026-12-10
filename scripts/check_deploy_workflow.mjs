@@ -175,13 +175,24 @@ gh() {
     *"/branches/main"*) printf '%s\n' "$SHA" ;;
     *"/deploy-static-release.yml/runs?"*)
       local request_id='99-2'
-      [[ "$DELIVERY_MODE" != fresh ]] || request_id='100-1'
-      if [[ "$DELIVERY_MODE" == fresh && ! -e dispatched ]]; then
+      case "$DELIVERY_MODE" in fresh|transient|retry) request_id='100-1' ;; esac
+      if [[ "$DELIVERY_MODE" == transient && -e dispatched && ! -e checked ]]; then
+        touch checked
+        return 1
+      fi
+      if [[ ( "$DELIVERY_MODE" == fresh || "$DELIVERY_MODE" == transient || "$DELIVERY_MODE" == duplicate ) && ! -e dispatched ]]; then
         printf '[{"workflow_runs":[]}]\n'
+      elif [[ "$DELIVERY_MODE" == retry && ! -e dispatched ]]; then
+        jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · 99-2" '
+          [{workflow_runs:[{id:122,path:".github/workflows/deploy-static-release.yml",head_branch:"main",
+           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title,
+           status:"completed",conclusion:"failure"}]}]'
       else
+        [[ ! -e dispatched || "$*" == *"created=>="* ]] || return 1
         jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" --arg mode "$DELIVERY_MODE" '
           {id:123, path:".github/workflows/deploy-static-release.yml", head_branch:"main",
-           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title} |
+           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title,
+           status:"completed",conclusion:"success"} |
           if $mode == "duplicate" then [.,(.|.id=124)] else [.] end | [{workflow_runs:.}]'
       fi
       ;;
@@ -193,7 +204,7 @@ gh() {
        path:".github/workflows/ci.yml",event:"push",conclusion:"success"}' ;;
     *"run download"*)
       local request_id='99-2' tested="$TESTED_WASM"
-      [[ "$DELIVERY_MODE" != fresh ]] || request_id='100-1'
+      case "$DELIVERY_MODE" in fresh|transient|retry) request_id='100-1' ;; esac
       [[ "$DELIVERY_MODE" != bad_wasm ]] || tested="$(printf '%064d' 0)"
       mkdir -p pages-delivery-receipt
       jq -cn --arg request "$request_id" --arg key "$SHA-$ARTIFACT_ID" --arg sha "$SHA" \
@@ -208,7 +219,7 @@ gh() {
 timeout() { shift; "$@"; }
 sleep() { :; }
 `;
-  for (const scenario of ["fresh", "existing", "duplicate", "bad_wasm"]) {
+  for (const scenario of ["fresh", "existing", "transient", "retry", "duplicate", "bad_wasm"]) {
     rmSync(join(workspace, "dispatched"), { force: true });
     rmSync(output, { force: true });
     const delivery = spawnSync("bash", ["-s"], {
@@ -224,10 +235,10 @@ sleep() { :; }
       encoding: "utf8",
     });
     assert.ifError(delivery.error);
-    const success = scenario === "fresh" || scenario === "existing";
+    const success = scenario !== "duplicate" && scenario !== "bad_wasm";
     assert.equal(delivery.status === 0, success, `${scenario}: ${delivery.stderr} ${delivery.stdout}`);
     assert.equal(existsSync(output), success);
-    assert.equal(existsSync(join(workspace, "dispatched")), scenario === "fresh");
+    assert.equal(existsSync(join(workspace, "dispatched")), !["existing", "bad_wasm"].includes(scenario));
     if (scenario === "fresh") {
       const payload = JSON.parse(readFileSync(join(workspace, "dispatched"), "utf8")).client_payload;
       assert.equal(payload.delivery_key, `${tested}-46`);
