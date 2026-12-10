@@ -12,6 +12,36 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("膨胀研究以实际时间之理总量达标，单次获得量只计一次", () => {
+  const currencySource = readFileSync(new URL("../../src/core/currency.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export /gm, "");
+  const studySource = readFileSync(
+    new URL("../../src/core/secret-formula/eternity/time-studies/dilation-time-studies.js", import.meta.url), "utf8",
+  ).replace(/^export /gm, "");
+  const timeStudy = Object.assign(id => ({ isBought: id === 231 }), {
+    dilation: { totalTimeTheoremRequirement: 12900 },
+  });
+  const unlocked = vm.runInNewContext(`${currencySource}\n${studySource}\n` +
+    `Currency.timeTheorems.add(1);
+     const below = { total: Currency.timeTheorems.max.toNumber(), eligible: dilationTimeStudies[0].requirement() };
+     Currency.timeTheorems.add(new Decimal(1));
+     const reached = { total: Currency.timeTheorems.max.toNumber(), eligible: dilationTimeStudies[0].requirement() };
+     JSON.stringify({ below, reached });`, {
+    Decimal,
+    window: {},
+    player: { timestudy: { theorem: new Decimal(12878), maxTheorem: new Decimal(12898) } },
+    TimeTheorems: { calculateTimeStudiesCost: () => 20 },
+    TimeStudy: timeStudy,
+    Ra: { unlocks: { autoUnlockDilation: { canBeApplied: false } } },
+    Perk: { bypassECDilation: { canBeApplied: false } },
+    EternityChallenge: id => ({ isFullyCompleted: id === 11 || id === 12 }),
+  });
+  assert.deepEqual(JSON.parse(unlocked), {
+    below: { total: 12899, eligible: false },
+    reached: { total: 12900, eligible: true },
+  });
+});
+
 test("成就工具的无效范围不预览或写入任何成就", async t => {
   const previousWindow = globalThis.window;
   globalThis.window = {};
