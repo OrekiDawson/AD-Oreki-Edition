@@ -125,6 +125,25 @@ check("2. executor 成功动作严格遵守 1 秒边界", () => {
   assert.equal(log.at(-1)?.gapMs, 1000);
 });
 
+check("阶段真动作更新活性记录，空转请求不重置停滞窗口", () => {
+  const h = createHarness(false);
+  h.sandbox.OrekiSmartStrategy.evaluate = () => ({
+    ok: true, stage: { id: "infinity" }, goal: { id: "no-action", done: false },
+    strategy: { priority: [] }, blockers: [],
+  });
+  h.exec.tick({});
+  h.advance(65_000);
+  assert.equal(h.exec.debugState().stalledSec, 65);
+  h.exec.runCycle([["routine", 8, () => false]]);
+  assert.equal(h.exec.debugState().stalledSec, 65);
+  h.exec.runCycle([["routine", 8, () => true]]);
+  assert.equal(h.exec.debugState().stalledSec, 0);
+  assert.equal(h.exec.debugState().actionCount, 1);
+  assert.equal(h.exec.debugState().lastExecAgoSec, 0);
+  h.advance(2_000);
+  assert.equal(h.exec.debugState().lastExecAgoSec, 2);
+});
+
 check("3. runCycle 已真动作后 executor 同帧不得再动作", () => {
   const h = createHarness(true);
   h.exec.runCycle([["early", 20, () => true]]);
