@@ -34,3 +34,10 @@
 
 本项目为个人学习与自用目的的非官方修改版，与原作者 Hevipelle、aquamarine309、WYXkk 均无隶属关系，
 未获其背书。请勿将本项目用于商业用途。
+
+## 5. 界面字体与图标
+
+- **MiSans Variable、MiSans TC、MiSans L3** 由小米科技有限责任公司提供，保留原版字体内嵌的版权声明。使用遵循[小米官方字体许可协议](https://hyperos.mi.com/font/zh/download/)。Tauri 应用附带未经修改的原始字体和完整的 `public/fonts/MiSans-License.pdf`。公开浏览器版本优先使用用户设备上已安装的 MiSans。
+- **Noto Sans CJK SC** — Noto CJK 项目，SIL Open Font License 1.1。完整协议见制品内 `public/fonts/NotoSansCJK-OFL.txt`。
+- **JetBrains Mono** — JetBrains，SIL Open Font License 1.1。完整协议见制品内 `public/fonts/JetBrainsMono-OFL.txt`。
+- **Material Symbols Rounded** — Google，Apache License 2.0。完整协议见制品内 `public/fonts/MaterialSymbols-Apache.txt`。

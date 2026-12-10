@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,7 +10,11 @@ from unittest.mock import patch
 SCRIPT = Path(__file__).resolve().parents[1] / "prepare_tauri_assets.py"
 spec = importlib.util.spec_from_file_location("prepare_tauri_assets", SCRIPT)
 assets = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(assets)
+sys.path.insert(0, str(SCRIPT.parent))
+try:
+    spec.loader.exec_module(assets)
+finally:
+    sys.path.remove(str(SCRIPT.parent))
 
 
 class PrepareTauriAssetsTest(unittest.TestCase):
@@ -26,6 +31,9 @@ class PrepareTauriAssetsTest(unittest.TestCase):
         self.output_patch.start()
         self.addCleanup(self.root_patch.stop)
         self.addCleanup(self.output_patch.stop)
+        stage_font_assets = patch.object(assets, "stage_fonts")
+        self.stage_fonts = stage_font_assets.start()
+        self.addCleanup(stage_font_assets.stop)
         for name in assets.ASSETS:
             path = self.root / name
             if name in ("src", "modules", "public"):
@@ -46,6 +54,8 @@ class PrepareTauriAssetsTest(unittest.TestCase):
         assets.prepare(self.wasm)
         self.assertFalse((self.output / "stale.txt").exists())
         self.assertFalse((self.output / "private.txt").exists())
+        self.assertTrue(all(call.kwargs == {"native": True} for call in self.stage_fonts.call_args_list))
+        self.assertEqual(self.stage_fonts.call_count, 2)
         self.assertEqual((self.output / "src" / "asset.txt").read_text(encoding="utf-8"), "src")
         self.assertEqual((self.output / "LICENSE").read_text(encoding="utf-8"), "LICENSE")
         self.assertEqual((self.output / "VERSION").read_bytes(), (self.root / "VERSION").read_bytes())

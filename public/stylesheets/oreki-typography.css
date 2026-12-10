@@ -1,0 +1,66 @@
+@font-face {
+  font-family: "MiSans Variable";
+  src: local("MiSans VF"), local("MiSansVF");
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: "MiSans TC Variable";
+  src: local("MiSans TC VF"), local("MiSansTCVF");
+  font-weight: 100 900;
+}
+
+:root,
+[lang] {
+  --oreki-misans: "MiSans Variable", MiSans;
+  --oreki-font-fallbacks: "MiSans L3", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei",
+    "Oreki Noto CJK", system-ui, sans-serif;
+  --oreki-font-ui: var(--oreki-misans), var(--oreki-font-fallbacks);
+  --oreki-font-mono: "Oreki JetBrains Mono", "JetBrains Mono", ui-monospace, Consolas, var(--oreki-misans), var(--oreki-font-fallbacks), monospace;
+  --oreki-weight-body: 400;
+  --oreki-weight-label: 500;
+  --oreki-weight-title: 600;
+}
+
+:lang(zh-Hant)[lang],
+:lang(zh-TW)[lang],
+:lang(zh-HK)[lang],
+:lang(zh-MO)[lang] {
+  --oreki-misans: "MiSans TC Variable", "MiSans TC", "MiSans Variable", MiSans;
+  --oreki-font-fallbacks: "MiSans L3", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei",
+    "Oreki Noto CJK", system-ui, sans-serif;
+}
+
+body, [lang]:not(html) {
+  font-family: var(--oreki-font-ui);
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+code, kbd, pre, samp,
+.CodeMirror, .CodeMirror-hints {
+  font-family: var(--oreki-font-mono);
+}
+
+.c-game-header__antimatter,
+.c-sidebar-resource,
+.l-dimension-text-container {
+  font-variant-numeric: tabular-nums;
+}
+
+.oreki-material-icon {
+  display: none;
+}
+
+.o-tab-btn--active,
+.o-tab-btn--oreki-current,
+.o-subtab-btn--active {
+  font-weight: var(--oreki-weight-label);
+}
+
+.c-h2p-title,
+:where(h1, h2, h3, h4) {
+  font-weight: var(--oreki-weight-title);
+}

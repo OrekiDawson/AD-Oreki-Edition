@@ -10,6 +10,7 @@ import tempfile
 
 from check_mod_version import ROOT, verify_mod_version
 from check_pages_staging import validate_site
+from font_assets import NATIVE_STYLESHEET, stage_fonts
 from prepare_tauri_assets import ASSETS, BUILD_PROFILE, WASM_HEADER, WASM_NAME, build_shared_wasm
 
 
@@ -37,12 +38,17 @@ def build(destination: Path, run_id: str, run_attempt: str) -> None:
         with tarfile.open(archive) as asset_tree:
             for entry in asset_tree.getmembers():
                 name = Path(entry.name)
+                if name.as_posix() == NATIVE_STYLESHEET.as_posix() or (
+                    "misans" in name.name.casefold() and name.suffix.lower() in {".otf", ".ttf", ".woff", ".woff2", ".zip"}
+                ):
+                    raise ValueError(f"公开 Web 产物不能包含原生 MiSans 资源：{entry.name}")
                 if not (entry.isdir() or entry.isfile()) or any(
                     part.startswith(".") and part != ".nojekyll" for part in name.parts
                 ) or name.suffix.lower() in {".jks", ".keystore", ".key", ".p12", ".pfx", ".pem", ".log", ".apk"}:
                     raise ValueError(f"Web 产物包含不适用的文件：{entry.name}")
             asset_tree.extractall(stage, filter="data")
 
+        stage_fonts(stage)
         wasm_file = stage / "public" / WASM_NAME
         with wasm_file.open("xb") as output:
             output.write(wasm)

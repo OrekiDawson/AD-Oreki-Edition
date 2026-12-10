@@ -21,6 +21,7 @@ on:
       - 'scripts/build_web_release.py'
       - 'scripts/check_pages_staging.py'
       - 'scripts/prepare_tauri_assets.py'
+      - 'scripts/font_assets.py'
       - 'scripts/check_mod_version.py'
       - 'scripts/test-hosting-clock-wasm-parity.mjs'
   pull_request:

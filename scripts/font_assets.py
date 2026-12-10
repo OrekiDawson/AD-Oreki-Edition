@@ -1,0 +1,125 @@
+"""Verify pinned font sources and stage only the fonts allowed for each target."""
+
+from hashlib import file_digest
+from os import environ
+from pathlib import Path, PurePosixPath
+from shutil import copyfileobj
+from tempfile import NamedTemporaryFile, gettempdir
+from urllib.request import urlopen
+from zipfile import ZipFile
+
+
+XIAOMI = "https://hyperos.mi.com/font-download/"
+GITHUB_RAW = "https://raw.githubusercontent.com/"
+NOTO = GITHUB_RAW + "notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/"
+JETBRAINS = GITHUB_RAW + "JetBrains/JetBrainsMono/cd5227bd1f61dff3bbd6c814ceaf7ffd95e947d9/"
+SYMBOLS = GITHUB_RAW + "google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/"
+
+OPEN_FILES = {
+    "NotoSansCJKsc-Regular.otf": (
+        NOTO + "Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf",
+        "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+    ),
+    "NotoSansCJK-OFL.txt": (NOTO + "LICENSE", "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"),
+    "JetBrainsMono.woff2": (
+        JETBRAINS + "fonts/webfonts/JetBrainsMono-Regular.woff2",
+        "a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2",
+    ),
+    "JetBrainsMono-OFL.txt": (JETBRAINS + "OFL.txt", "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad"),
+    "MaterialSymbolsRounded-Close.woff2": (
+        "https://fonts.gstatic.com/l/font?kit=syl0-zNym6YjUruM-QrEh7-nyTnjDwKNJ_190FjpZIvDmUSVOK7BDB_"
+        "Qb9vUSzq3wzLK-P0J-V_Zs-QtQth3-jOcbTCVpeRL2w5rwZu2rIelXxeRKfsHdcF541MqS91y6Q"
+        "&skey=70ddea8fe54d532e&v=v390",
+        "f6377f3cb5dca92b2ae6d4e4ddb828858d17fb98271fbda0a5c299227e35888e",
+    ),
+    "MaterialSymbols-Apache.txt": (
+        SYMBOLS + "LICENSE", "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+    ),
+}
+MISANS_LICENSE = (
+    XIAOMI + "MiSans%E5%AD%97%E4%BD%93%E7%9F%A5%E8%AF%86%E4%BA%A7%E6%9D%83"
+    "%E8%AE%B8%E5%8F%AF%E5%8D%8F%E8%AE%AE.pdf",
+    "4a93a27cd2bd81b3b5ecfd0a853144a876fa26938a93a68443c67d74172fcb86",
+)
+MISANS_FONTS = (
+    ("MiSans.zip", "b6aa1fc827035922612df8edf36e5609bca1c5441e25cd57572204569b7b81d9",
+     "MiSansVF.ttf", "MiSans-Variable.ttf", "0ddef90648998900175cfdca9a6f087a2544c182f130b0ad4f7e94a03a115e79"),
+    ("MiSans_TC.zip", "417831f033601f1738fefb2ce9158586d0143385a9dd0c4cfa985bcc16c7443b",
+     "MisansTC VF.ttf", "MiSans-TC-Variable.ttf", "4236ee573cdc4fd7ef631e9b884fc112c8c2125824e3a4f3b47dc6c496e7467f"),
+    ("MiSans_L3.zip", "467fe0171ec9ea21d925aba9c032b1a775a3e756c458f075e7a2ee57568b0c79",
+     "MiSans L3.otf", "MiSans-L3.otf", "4c4d71526d260d13525f141f2333025c6c77368f598841e110e25c2cae02b29a"),
+)
+
+FONT_DIR = Path("public/fonts")
+OPEN_STYLESHEET = Path("public/stylesheets/oreki-open-fonts.css")
+NATIVE_STYLESHEET = Path("public/stylesheets/oreki-native-fonts.css")
+HTML_INSERTION_POINT = '  <link rel="stylesheet" href="./public/stylesheets/oreki-typography.css">\n'
+
+
+def verify(path: Path, expected: str) -> None:
+    with path.open("rb") as content:
+        actual = file_digest(content, "sha256").hexdigest()
+    if actual != expected:
+        raise ValueError(f"字体资源 SHA-256 不匹配: {path.name} ({actual})")
+
+
+def cached_file(cache: Path, filename: str, url: str, digest: str) -> Path:
+    path = cache / filename
+    if path.exists():
+        verify(path, digest)
+        return path
+    if environ.get("OREKI_FONT_OFFLINE") == "1":
+        raise FileNotFoundError(f"离线字体缓存缺少 {filename}: {cache}")
+    cache.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=cache, suffix=".part", delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        with urlopen(url, timeout=60) as response, temporary.open("wb") as output:
+            copyfileobj(response, output)
+        verify(temporary, digest)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return path
+
+
+def copy_verified(source: Path, destination: Path, digest: str) -> None:
+    with source.open("rb") as content, destination.open("xb") as output:
+        copyfileobj(content, output)
+    verify(destination, digest)
+
+
+def stage_fonts(site: Path, *, native: bool = False) -> None:
+    cache = Path(environ.get("OREKI_FONT_CACHE", Path(gettempdir()) / "oreki-official-font-cache"))
+    fonts = site / FONT_DIR
+    fonts.mkdir()
+    for filename, (url, digest) in OPEN_FILES.items():
+        copy_verified(cached_file(cache, filename, url, digest), fonts / filename, digest)
+    sheets = [OPEN_STYLESHEET]
+    if native:
+        for archive, archive_digest, member_name, output_name, output_digest in MISANS_FONTS:
+            source = cached_file(cache, archive, XIAOMI + archive, archive_digest)
+            with ZipFile(source) as package:
+                members = [item for item in package.infolist() if not item.is_dir()
+                           and "__MACOSX" not in PurePosixPath(item.filename).parts
+                           and PurePosixPath(item.filename).name == member_name]
+                if len(members) != 1:
+                    raise ValueError(f"字体压缩包成员不唯一或缺失: {archive}/{member_name}")
+                output = fonts / output_name
+                with package.open(members[0]) as original, output.open("xb") as extracted:
+                    copyfileobj(original, extracted)
+                verify(output, output_digest)
+        url, digest = MISANS_LICENSE
+        filename = "MiSans-License.pdf"
+        copy_verified(cached_file(cache, filename, url, digest), fonts / filename, digest)
+        native_css = Path(__file__).with_name(NATIVE_STYLESHEET.name)
+        (site / NATIVE_STYLESHEET).write_bytes(native_css.read_bytes())
+        sheets.append(NATIVE_STYLESHEET)
+
+    index = site / "index.html"
+    html = index.read_text(encoding="utf-8")
+    if html.count(HTML_INSERTION_POINT) != 1:
+        raise ValueError("字体样式挂载点缺失或重复")
+    links = "".join(f'  <link rel="stylesheet" href="./{sheet.as_posix()}">\n' for sheet in sheets)
+    index.write_text(html.replace(HTML_INSERTION_POINT, HTML_INSERTION_POINT + links),
+                     encoding="utf-8", newline="\n")
