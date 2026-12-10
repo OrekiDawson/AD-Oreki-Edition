@@ -18,6 +18,15 @@ test("a failed eternity challenge study purchase leaves the challenge locked", a
   expect(result).toEqual({ purchased: false, everUnlocked: false, unlockBitsUnchanged: true, activeSlot: 0 });
 });
 
+test("normal challenges read their own unlock threshold, including the final challenge", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const thresholds = await page.evaluate(() => [9, 10, 12].map(
+    id => NormalChallenge(id).lockedAt.toNumber()
+  ));
+  expect(thresholds).toEqual([0, 16, 16]);
+});
+
 test("challenge entry waiting preserves autobuyer settings and cannot carry them to another save", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
