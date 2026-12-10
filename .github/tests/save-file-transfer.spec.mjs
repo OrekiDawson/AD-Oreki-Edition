@@ -89,3 +89,46 @@ test("backup file imports update the live backup index and preserve it on invali
   expect(await getReserveBackup()).toEqual({ name: "Original backup", time: originalBackupTime });
   expect(pageErrors).toEqual([]);
 });
+
+for (const backup of [false, true]) {
+  test(`a pending ${backup ? "backup" : "save"} import cannot write after switching slots`, async ({ page }, testInfo) => {
+    await openSaveOptions(page);
+    await nameCurrentSave(page, "Source");
+    if (backup) {
+      await page.evaluate(() => GameStorage.saveToReserveSlot());
+      await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
+    }
+    const controls = backup ? page.locator(".c-modal") : page;
+    const path = testInfo.outputPath("存档文件", "延迟导入.txt");
+    await exportFile(page, controls, path);
+
+    await page.evaluate(() => {
+      const read = FileReader.prototype.readAsText;
+      FileReader.prototype.readAsText = function(file) {
+        FileReader.prototype.readAsText = read;
+        window.finishTestFileRead = () => read.call(this, file);
+      };
+    });
+    const chooser = backup
+      ? controls.getByRole("button", { name: "导入存档文件", exact: true })
+      : page.locator('input[type="file"]');
+    await chooseFile(page, chooser, path);
+    await expect.poll(() => page.evaluate(() => typeof window.finishTestFileRead)).toBe("function");
+
+    const destinationBeforeRead = await page.evaluate(() => {
+      GameStorage.loadSlot(1);
+      GameStorage.saveToReserveSlot();
+      const backupKey = GameStorage.backupDataKey(1, 8);
+      const original = localStorage.getItem(backupKey);
+      window.finishTestFileRead();
+      return original;
+    });
+    expect(destinationBeforeRead).not.toBeNull();
+    await expect(page.getByText("当前存档已变更，导入已取消。请重新选择文件。")).toBeVisible();
+    expect(await page.evaluate(() => ({
+      slot: GameStorage.currentSlot,
+      name: player.options.saveFileName,
+      backup: localStorage.getItem(GameStorage.backupDataKey(1, 8)),
+    }))).toEqual({ slot: 1, name: "", backup: destinationBeforeRead });
+  });
+}

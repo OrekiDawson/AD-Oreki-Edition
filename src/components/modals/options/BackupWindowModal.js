@@ -43,16 +43,7 @@ export default {
       this.ignoreOffline = !this.ignoreOffline;
     },
     importAsFile(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      event.target.value = "";
-
-      const reader = new FileReader();
-      reader.onload = function() {
-        GameStorage.importBackupsFromFile(reader.result);
-      };
-      reader.onerror = () => Modal.message.show("无法读取所选备份文件。");
-      reader.readAsText(file);
+      GameStorage.readSaveFile(event.target, text => GameStorage.importBackupsFromFile(text));
     },
   },
   template: `

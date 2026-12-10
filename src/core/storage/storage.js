@@ -248,11 +248,40 @@ export const GameStorage = {
     return true;
   },
 
-  importAsFile() {
+  importAsFile(input) {
     if (GameEnd.creditsEverClosed) return;
+    this.readSaveFile(input, text => {
+      // Use the destination save's offline settings, as for file imports before the migration.
+      this.offlineEnabled = player.options.offlineProgress;
+      this.offlineTicks = player.options.offlineTicks;
+      this.import(text);
+    });
+  },
+
+  readSaveFile(input, importContents) {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = "";
+
+    const slot = this.currentSlot;
+    const selectedPlayer = player;
     const reader = new FileReader();
-    const text = reader.readAsText(file);
-    this.import(text);
+    this.activeSaveFileReader = reader;
+    reader.onload = () => {
+      if (this.activeSaveFileReader !== reader) return;
+      this.activeSaveFileReader = undefined;
+      if (this.currentSlot !== slot || player !== selectedPlayer) {
+        Modal.message.show("当前存档已变更，导入已取消。请重新选择文件。");
+        return;
+      }
+      importContents(reader.result);
+    };
+    reader.onerror = () => {
+      if (this.activeSaveFileReader !== reader) return;
+      this.activeSaveFileReader = undefined;
+      Modal.message.show("无法读取所选存档文件。");
+    };
+    reader.readAsText(file);
   },
 
   overwriteSlot(slot, saveData) {
