@@ -75,20 +75,25 @@ export const OrekiEarlyAutomation = {
    * [R82] 返回值改成**真实购买增量**：旧实现统计的是「调用前已解锁且买得起」的
    * 层数，这一步发生在购买之前，既不等于真的买到，也会让调度器把空转当成动作、
    * 占掉本拍名额并把后面的 ipMult / 一次性升级挤掉。`InfinityDimensions.buyMax()`
-   * 本身不返回结果，所以这里只在购买前后读原版 `purchases` 字段做差，
+   * 本身不返回结果，所以在前后对照原版购买次数和真实解锁状态，
    * 不写任何 player 字段、不改成本，也不改变 buyMax 的解锁与购买顺序。
    *
-   * @returns {number} 本次实际买到的维度次数（>0 才算真动作）
+   * @returns {{ids: number, idsUnlocked: number}} 本次原版入口实际购买和解锁的数量
    */
   buyInfinityDimensions() {
     try {
-      if (!InfinityDimensions.canBuy()) return 0;
-      const before = InfinityDimensions.all.reduce((sum, dimension) => sum + dimension.purchases, 0);
+      if (!InfinityDimensions.canBuy()) return { ids: 0, idsUnlocked: 0 };
+      const dimensions = InfinityDimensions.all;
+      const locked = dimensions.filter(dimension => !dimension.isUnlocked);
+      const purchasesBefore = dimensions.reduce((sum, dimension) => sum + dimension.purchases, 0);
       InfinityDimensions.buyMax();
-      const after = InfinityDimensions.all.reduce((sum, dimension) => sum + dimension.purchases, 0);
-      return Math.max(0, after - before);
+      const purchasesAfter = dimensions.reduce((sum, dimension) => sum + dimension.purchases, 0);
+      return {
+        ids: Math.max(0, purchasesAfter - purchasesBefore),
+        idsUnlocked: locked.filter(dimension => dimension.isUnlocked).length,
+      };
     } catch (e) {
-      return 0;
+      return { ids: 0, idsUnlocked: 0 };
     }
   },
 
@@ -343,7 +348,7 @@ export const OrekiEarlyAutomation = {
 
   /**
    * 主循环入口。
-   * @returns {{ids: number, upgrades: boolean, infinityChallenge?: boolean}} 本次动作摘要
+   * @returns {{ids: number, idsUnlocked?: number, upgrades: boolean, infinityChallenge?: boolean}} 本次动作摘要
    */
   tick() {
     // IU15 先观察存档切换和总开关，之后才检查其他早期自动化的前置。
@@ -364,9 +369,9 @@ export const OrekiEarlyAutomation = {
       const upgrades = this.buyInfinityUpgrades();
       return { ids: 0, upgrades, iu15Sprint: true };
     }
-    const ids = this.buyInfinityDimensions();
+    const dimensions = this.buyInfinityDimensions();
     const upgrades = this.buyInfinityUpgrades();
-    return { ids, upgrades };
+    return { ...dimensions, upgrades };
   },
 
   /**

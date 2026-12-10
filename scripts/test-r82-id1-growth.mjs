@@ -255,7 +255,7 @@ function loadEarlyAutomation() {
   check("11. buyInfinityDimensions 返回真实购买增量（未买到必须为 0）", () => {
     sandbox.__buyMaxCalls = 0;
     sandbox.InfinityDimensions.buyMax = () => { sandbox.__buyMaxCalls++; };
-    assert.equal(EARLY.buyInfinityDimensions(), 0, "buyMax 未改变 purchases 时必须返回 0");
+    assert.deepEqual({ ...EARLY.buyInfinityDimensions() }, { ids: 0, idsUnlocked: 0 });
     assert.equal(sandbox.__buyMaxCalls, 1, "仍应调用原版 buyMax 一次");
   });
   check("12. 真实买到 3 次时返回 3（不是买前可买层数）", () => {
@@ -265,7 +265,14 @@ function loadEarlyAutomation() {
     ];
     sandbox.InfinityDimensions.all = dims;
     sandbox.InfinityDimensions.buyMax = () => { dims[0].purchases += 2; dims[1].purchases += 1; };
-    assert.equal(EARLY.buyInfinityDimensions(), 3);
+    assert.deepEqual({ ...EARLY.buyInfinityDimensions() }, { ids: 3, idsUnlocked: 0 });
+  });
+  check("只解锁且没有购买时确认真实动作", () => {
+    const dimension = { purchases: 0, isUnlocked: false };
+    sandbox.InfinityDimensions.all = [dimension];
+    sandbox.InfinityDimensions.buyMax = () => { dimension.isUnlocked = true; };
+    assert.deepEqual({ ...EARLY.buyInfinityDimensions() }, { ids: 0, idsUnlocked: 1 });
+    assert.deepEqual({ ...EARLY.buyInfinityDimensions() }, { ids: 0, idsUnlocked: 0 });
   });
   check("13. 自动化关闭时 tick 不产生任何动作", () => {
     sandbox.player.auto.autobuyersOn = false;
