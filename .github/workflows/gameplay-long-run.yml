@@ -130,7 +130,9 @@ jobs:
           summary="$RUNNER_TEMP/web-gameplay/summary.json"
           runner_exit="$RUNNER_TEMP/web-gameplay/runner-exit.json"
           [[ -s "$summary" && -s "$runner_exit" ]] || exit 0
-          jq -e '.signal == null and (.code == 0 or .code == 2)' "$runner_exit" >/dev/null || exit 0
+          jq -e --slurpfile summary "$summary" '
+            .signal == null and (.code == (if $summary[0].result == "GAMEEND-PASS" then 0 else 2 end))
+          ' "$runner_exit" >/dev/null || exit 0
           wasm_digest=''
           if [[ "$RUN_BACKEND" == wasm ]]; then
             wasm_digest="$(sha256sum "$OREKI_WEB_STATIC_ROOT/public/oreki-core.wasm" | cut -d ' ' -f 1)"

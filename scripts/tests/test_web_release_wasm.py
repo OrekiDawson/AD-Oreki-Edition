@@ -50,7 +50,11 @@ class WebReleaseWasmTests(TestCase):
             "freshness": {"verified": True},
             "timing": {"endIso": "now", "maxWallSeconds": 10_800, "gameEndWallSeconds": 10_799},
             "result": "GAMEEND-PASS",
-            "gates": {"pacing": "PASS", "endgame": "PASS", "postEndgame": "PASS"},
+            "gates": {
+                "pacing": "NOT RUN", "endgame": "PASS", "postEndgame": "NOT RUN",
+                "firstReality": {"status": "PASS-BAND", "wallSeconds": 4_450},
+            },
+            "confirm": {"requiredSeconds": 120, "observedSeconds": 120, "regressions": 0},
         }
 
         def verify(expected_digest=self.wasm_digest, run_id=7):
@@ -64,6 +68,15 @@ class WebReleaseWasmTests(TestCase):
         self.assertTrue(verify())
         self.assertFalse(verify("0" * 64))
         self.assertFalse(verify(run_id=8))
+        summary["confirm"]["observedSeconds"] = 119
+        self.assertFalse(verify())
+        summary["confirm"]["observedSeconds"] = 120
+        summary["gates"]["firstReality"]["wallSeconds"] = 4_199
+        self.assertFalse(verify())
+        summary["gates"]["firstReality"]["wallSeconds"] = 4_450
+        summary["gates"]["postEndgame"] = "FAIL"
+        self.assertFalse(verify())
+        summary["gates"]["postEndgame"] = "NOT RUN"
         summary["timing"]["gameEndWallSeconds"] = 10_801
         self.assertFalse(verify())
         summary["timing"]["gameEndWallSeconds"] = 10_799
