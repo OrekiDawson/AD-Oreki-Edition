@@ -175,6 +175,7 @@ function markerReadable(marker) {
  * 才采用 originalTime。
  */
 const MANAGED_TIME_STORAGE_PREFIX = "oreki.crunchInterval.managed";
+let pendingReleaseByConfig = new WeakMap();
 /** 仅用于区分“本会话写入”与“上一次会话遗留”，刷新后必须变化。 */
 function createSessionId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -239,14 +240,13 @@ function writePersistedManagedTime(record) {
   } catch (e) { /* 存储不可用不阻断托管 */ }
 }
 
-function clearPersistedManagedTime(saveKey) {
+function retainReleasedRecord(saveKey, config) {
+  if (saveKey === null || !config) return;
   try {
-    if (saveKey === null) return;
-    if (typeof localStorage === "undefined" || !localStorage) return;
-    const legacyKey = legacyManagedTimeStorageKey(saveKey);
-    if (legacyKey !== null) localStorage.removeItem(legacyKey);
-    localStorage.removeItem(managedTimeStorageKey(saveKey));
-  } catch (e) { /* 存储不可用不阻断托管 */ }
+    const keys = [managedTimeStorageKey(saveKey), legacyManagedTimeStorageKey(saveKey)].filter(Boolean);
+    const storedValues = keys.map(key => [key, localStorage.getItem(key)]).filter(([, raw]) => raw !== null);
+    if (storedValues.length > 0) pendingReleaseByConfig.set(config, { saveKey, storedValues });
+  } catch (e) { /* 无法读取时保留持久化记录 */ }
 }
 
 /** 一次性 release 窗口/决策残留：释放时必须清空，避免重开继承关闭期间的窗口。 */
@@ -378,7 +378,7 @@ export class OrekiManagedCrunchInterval {
       // 最近/紧邻上一次托管写出值，且原值与写出值不同，才复用它。
       const persistedBefore = readPersistedManagedTime(saveKey);
       const persistedBaseUsable = saveKey !== null &&
-        persistedBefore !== null &&
+        persistedBefore !== null && !pendingReleaseByConfig.has(config) &&
         (persistedBefore.sessionId !== MANAGED_TIME_SESSION_ID ||
           STATE.originalSaveKey !== saveKey);
       const timeRecordUsable = persistedBaseUsable &&
@@ -405,6 +405,8 @@ export class OrekiManagedCrunchInterval {
     }
     if (actualMode !== desiredMode) writeActualMode(desiredMode);
     if (!sameInterval(actual, desiredSeconds)) writeActualInterval(desiredSeconds);
+    // 重新接管后，旧快照的迟到落盘回执不能删除本轮恢复记录。
+    pendingReleaseByConfig.delete(config);
     STATE.released = false;
     STATE.releasedSaveKey = null;
     STATE.releasedConfig = null;
@@ -433,6 +435,22 @@ export class OrekiManagedCrunchInterval {
         `interval ${actual} -> ${desiredSeconds} (${reason})`
     );
     return true;
+  }
+
+  static captureReleasedSave(config) {
+    const pending = pendingReleaseByConfig.get(config);
+    if (!pending || pending.saveKey !== managedSaveKey()) return null;
+    return () => {
+      if (pendingReleaseByConfig.get(config) !== pending) return;
+      try {
+        const scoped = managedTimeStorageKey(pending.saveKey);
+        for (const [key, captured] of pending.storedValues) {
+          if (key !== scoped && !isUniqueLegacySave(pending.saveKey)) continue;
+          if (localStorage.getItem(key) === captured) localStorage.removeItem(key);
+        }
+        pendingReleaseByConfig.delete(config);
+      } catch (e) { /* 删除失败时留给下一次成功保存重试 */ }
+    };
   }
 
   /**
@@ -526,7 +544,7 @@ export class OrekiManagedCrunchInterval {
       STATE.released = true;
       STATE.releasedSaveKey = saveKey;
       STATE.releasedConfig = config;
-      clearPersistedManagedTime(saveKey);
+      retainReleasedRecord(saveKey, config);
       console.info(
         `[OrekiCrunchInterval] mod-off partial restore ` +
           `timeOverride=${timeOverridden} modeOverride=${modeOverridden} wrote=${wrote}`
@@ -553,7 +571,7 @@ export class OrekiManagedCrunchInterval {
       STATE.released = true;
       STATE.releasedSaveKey = saveKey;
       STATE.releasedConfig = config;
-      if (sameSave) clearPersistedManagedTime(saveKey);
+      if (sameSave) retainReleasedRecord(saveKey, config);
       if (persistedMismatch) {
         console.info(
           `[OrekiCrunchInterval] mod-off restore skipped: player override (persisted) ${actual}`
@@ -583,7 +601,7 @@ export class OrekiManagedCrunchInterval {
     STATE.released = true;
     STATE.releasedSaveKey = saveKey;
     STATE.releasedConfig = config;
-    clearPersistedManagedTime(saveKey);
+    retainReleasedRecord(saveKey, config);
     console.info(
       `[OrekiCrunchInterval] mod-off restore managed mode ${lastMode} -> ${originalMode}, ` +
         `interval ${lastValue} -> ${original}`
@@ -723,6 +741,7 @@ export class OrekiManagedCrunchInterval {
   }
 
   static resetForTest() {
+    pendingReleaseByConfig = new WeakMap();
     STATE.lastTick = 0;
     STATE.writes = 0;
     STATE.skips = 0;

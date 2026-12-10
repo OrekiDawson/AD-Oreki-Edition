@@ -3,6 +3,7 @@ import { ADNotations } from "../../../modules/notations.js";
 import { DEV } from "../../env.js";
 import { devMigrations } from "./dev-migrations.js";
 import { migrations } from "./migrations.js";
+import { OrekiManagedCrunchInterval } from "../oreki-managed-crunch-interval.js";
 import { OFFLINE_SIMULATION_MODE, offlineSimulationMode } from "./oreki-offline-simulation-policy.js";
 
 import { deepmergeAll } from "../../utility/deepmerge.js";
@@ -379,14 +380,18 @@ export const GameStorage = {
       current: this.currentSlot,
       saves: this.saves
     };
+    const savedCrunch = root.saves[root.current]?.auto?.bigCrunch;
+    const confirmCrunchRelease = OrekiManagedCrunchInterval.captureReleasedSave(savedCrunch);
     const encoded = GameSaveSerializer.serialize(root);
     localStorage.setItem(this.localStorageKey, encoded);
     if (this.clientSaveJournal) {
       this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);
-      this.clientSaveCommit.catch(error => {
+      this.clientSaveCommit.then(confirmCrunchRelease, error => {
         console.error("Android 存档持久化失败", error);
         GameUI.notify.error("存档未写入设备，请重试保存");
       });
+    } else {
+      confirmCrunchRelease?.();
     }
     const pending = this.pendingImportSteamSync;
     if (pending && !pending.inFlight && pending.player === player && pending.slot === this.currentSlot &&
