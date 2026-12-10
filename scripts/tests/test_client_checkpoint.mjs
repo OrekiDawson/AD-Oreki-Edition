@@ -97,6 +97,39 @@ test("只对本次后台实际保存发出落盘事件", () => {
   assert.deepEqual(savedEvents, [1, 2]);
 });
 
+test("Android 检查点仅在持久事务完成后发出回执", async () => {
+  const documentTarget = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  const pageTarget = new EventTarget();
+  const savedEvents = [];
+  pageTarget.addEventListener("oreki-client-checkpoint-saved", () => savedEvents.push("saved"));
+  const hide = () => pageTarget.dispatchEvent(new Event("pagehide"));
+  const error = new Error("持久化事务失败");
+  let rejectWrite;
+  let finishWrite;
+  let commit = new Promise((resolve, reject) => { rejectWrite = reject; });
+  const observed = [];
+  const remove = installClientCheckpoint({
+    documentTarget,
+    pageTarget,
+    getIntervals: () => ({ gameLoop: { isRequested: true }, suspendForBackground() {} }),
+    getStorage: () => ({ canSave: () => true, save: () => true, clientSaveCommit: commit }),
+    onSaveError: failure => observed.push(failure),
+  });
+  hide();
+  assert.deepEqual(savedEvents, []);
+  rejectWrite(error);
+  await Promise.resolve();
+  assert.deepEqual(observed, [error]);
+
+  commit = new Promise(resolve => { finishWrite = resolve; });
+  hide();
+  assert.deepEqual(savedEvents, []);
+  finishWrite();
+  await Promise.resolve();
+  assert.deepEqual(savedEvents, ["saved"]);
+  remove();
+});
+
 test("保存入口明确返回失败时仍允许后续补做检查点", () => {
   const { state, visibility, hide } = makeLifecycle();
   state.blocked = true;

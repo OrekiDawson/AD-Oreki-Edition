@@ -4,6 +4,7 @@ import "./shims.js";
 import "./merge-globals.js";
 import "./core/oreki-tools.js";
 import { browserCheck, init } from "./game.js";
+import { GameStorage } from "./core/storage/storage.js";
 import { DEFAULT_HOSTING_CLOCK } from "./oreki-build-profile.js";
 import { installWasmOfflineSimulationPolicy } from "./core/storage/oreki-offline-simulation-policy.js";
 
@@ -30,6 +31,21 @@ if (browserCheck()) {
       console.warn("WASM 托管时钟不可用，继续使用原有调度器", error);
     } finally {
       clearTimeout(timer);
+    }
+  }
+  if (window.__TAURI_INTERNALS__ && location.hostname === "tauri.localhost" && /\bAndroid\b/i.test(navigator.userAgent)) {
+    try {
+      const { openAndroidSaveJournal } = await import("./core/storage/oreki-android-save-journal.js");
+      const journal = await openAndroidSaveJournal();
+      await GameStorage.installClientSaveJournal(journal);
+    } catch (error) {
+      console.error("无法打开 Android 存档，请重启应用", error);
+      const loading = document.getElementById("loading");
+      loading.style.background = "var(--color-base)";
+      loading.style.color = "var(--color-text)";
+      loading.textContent = "无法打开存档。请重启应用。";
+      loading.setAttribute("role", "alert");
+      throw error;
     }
   }
   init();

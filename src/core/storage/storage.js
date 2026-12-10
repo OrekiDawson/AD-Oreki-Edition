@@ -104,8 +104,22 @@ export const GameStorage = {
     return DEV ? `backupTestTimes-${saveSlot}` : `backupTimes-${saveSlot}`;
   },
 
+  async installClientSaveJournal(journal) {
+    const saved = await journal.read(this.localStorageKey);
+    if (saved !== undefined) {
+      const root = GameSaveSerializer.deserialize(saved);
+      if (!Number.isInteger(root?.current) || root.current < 0 || root.current > 2 ||
+          !root.saves || this.checkPlayerObject(root.saves[root.current]) !== "") {
+        throw new Error("Android 持久存档格式无效");
+      }
+    }
+    this.clientSaveJournal = journal;
+    this.clientSaveOnLoad = saved;
+  },
+
   load() {
-    const save = localStorage.getItem(this.localStorageKey);
+    const save = this.clientSaveOnLoad ?? localStorage.getItem(this.localStorageKey);
+    this.clientSaveOnLoad = undefined;
     const root = GameSaveSerializer.deserialize(save);
 
     this.loadRoot(root);
@@ -221,7 +235,14 @@ export const GameStorage = {
       GameUI.notify.error(this.lastImportError, 10000);
       return false;
     }
-    GameUI.notify.info("已导入存档");
+    if (this.clientSaveCommit) {
+      const importCommit = this.clientSaveCommit;
+      importCommit.then(() => {
+        if (this.clientSaveCommit === importCommit) GameUI.notify.info("已导入存档");
+      }, () => {});
+    } else {
+      GameUI.notify.info("已导入存档");
+    }
     return true;
   },
 
@@ -306,7 +327,15 @@ export const GameStorage = {
       current: this.currentSlot,
       saves: this.saves
     };
-    localStorage.setItem(this.localStorageKey, GameSaveSerializer.serialize(root));
+    const encoded = GameSaveSerializer.serialize(root);
+    localStorage.setItem(this.localStorageKey, encoded);
+    if (this.clientSaveJournal) {
+      this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);
+      this.clientSaveCommit.catch(error => {
+        console.error("Android 存档持久化失败", error);
+        GameUI.notify.error("存档未写入设备，请重试保存");
+      });
+    }
     const pending = this.pendingImportSteamSync;
     if (pending && !pending.inFlight && pending.player === player && pending.slot === this.currentSlot &&
         this.saves[this.currentSlot] === player) {
@@ -322,7 +351,13 @@ export const GameStorage = {
         pending.inFlight = false;
       }
     }
-    if (!silent) GameUI.notify.info("游戏已存档");
+    if (!silent) {
+      if (this.clientSaveCommit) {
+        this.clientSaveCommit.then(() => GameUI.notify.info("游戏已存档"), () => {});
+      } else {
+        GameUI.notify.info("游戏已存档");
+      }
+    }
     return true;
   },
 

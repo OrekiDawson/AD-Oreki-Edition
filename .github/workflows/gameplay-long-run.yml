@@ -14,6 +14,7 @@ run-name: Web 真实新档 ${{ inputs.backend || 'wasm' }} ${{ github.sha }}
       - 'crates/oreki-core/**'
       - 'src/**'
       - '!src/core/storage/oreki-client-checkpoint.js'
+      - '!src/core/storage/oreki-android-save-journal.js'
       - 'javascripts/**'
       - 'modules/**'
       - 'public/**'
