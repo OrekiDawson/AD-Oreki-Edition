@@ -100,7 +100,10 @@ jobs:
           python3 scripts/build_web_release.py "$RUNNER_TEMP/oreki-longrun-site" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
           node scripts/test-hosting-clock-wasm-parity.mjs
           node scripts/test-hosting-clock-wasm-adapter.mjs
-          echo "OREKI_WEB_STATIC_ROOT=$RUNNER_TEMP/oreki-longrun-site" >> "$GITHUB_ENV"
+          static_root="$RUNNER_TEMP/oreki-longrun-site"
+          wasm_digest="$(sha256sum "$static_root/public/oreki-core.wasm" | cut -d ' ' -f 1)"
+          [[ "$wasm_digest" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s\n' "OREKI_WEB_STATIC_ROOT=$static_root" "OREKI_WEB_WASM_SHA256=$wasm_digest" >> "$GITHUB_ENV"
       - name: 按真实墙钟执行新档长跑
         if: steps.candidate.outputs.run == 'true'
         uses: actions/github-script@v8
@@ -128,12 +131,25 @@ jobs:
           runner_exit="$RUNNER_TEMP/web-gameplay/runner-exit.json"
           [[ -s "$summary" && -s "$runner_exit" ]] || exit 0
           jq -e '.signal == null and (.code == 0 or .code == 2)' "$runner_exit" >/dev/null || exit 0
+          wasm_digest=''
+          if [[ "$RUN_BACKEND" == wasm ]]; then
+            wasm_digest="$(sha256sum "$OREKI_WEB_STATIC_ROOT/public/oreki-core.wasm" | cut -d ' ' -f 1)"
+            [[ "$wasm_digest" =~ ^[a-f0-9]{64}$ && "$wasm_digest" == "$OREKI_WEB_WASM_SHA256" ]] || {
+              echo '::error::长跑期间 WASM 制品摘要发生变化'
+              exit 1
+            }
+            jq -e --arg wasm "$wasm_digest" '.runConfiguration.wasmSha256 == $wasm' "$summary" >/dev/null || {
+              echo '::error::长跑摘要缺少本次 WASM 制品身份或摘要不匹配'
+              exit 1
+            }
+          fi
           echo '### Web 真实新档结果' >> "$GITHUB_STEP_SUMMARY"
           jq -r '"结果：\(.result)；\(.resultReason)\n源码：\(.source.sha)\n游戏墙钟秒数：\(.timing.totalWallSeconds)"' \
             "$summary" >> "$GITHUB_STEP_SUMMARY"
           if jq -e --arg sha "$GITHUB_SHA" --arg backend "$RUN_BACKEND" '
             .source.sha == $sha and .source.dirtyTracked == "" and
             .runConfiguration.hostingBackend == $backend and
+            ($backend == "wasm" or .runConfiguration.wasmSha256 == null) and
             .environment.platform == "web" and .environment.actionsRunId == env.GITHUB_RUN_ID and
             .freshness.verified == true and .timing.endIso != null and .timing.maxWallSeconds == 10800 and
             (.result | IN("GAMEEND-PASS", "PACING-FAIL", "TIMEOUT-FAIL", "GAMEEND-FAIL", "POST-ENDGAME-FAIL"))
