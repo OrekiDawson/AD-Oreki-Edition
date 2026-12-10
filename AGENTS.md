@@ -39,9 +39,9 @@
 ## 4. 质量、审查与合并
 
 ### 4.1 GitHub 质量与合并门禁
-- 活跃 AD MOD 仓及过渡部署仓的开放 PR 合计上限 5，含 Draft 和机器人 PR。单列归档 Android 的历史开放 PR，保全独有成果。满额优先收口；明确授权的例外仍计数并遵守门禁。
+- AD MOD 开放 PR 全项目合计硬上限 5，含 Draft、机器人和过渡部署仓；归档 Android 的冻结项单列保全。创建或重开前核对实际 OPEN 与预留，满额立即收口。
 - Kody 跨仓规则及实际配置见 [唯一远端快照](项目管理/Kody规则快照.md)。AD MOD 六仓的 `businessLogic.requireTask` 已设仓库级 `false`，不再强制 R 任务；Global R 规则本身已有六仓排除清单，其余项目不受影响。主工程继承 `automatedReviewActive=false`；Balanced/BYOK、Android/Web 共享额度与 Wiki 独立额度不变。规则维护不触发审查；集中配置状态需 team-key 回读，本次因当前认证缺少 team-key 标为 NOT VERIFIED。
-- 一 PR 一独立目标、2 小时优先收口、4 小时强制处理真实阻断（必要长测或外部等待允许有证据超期）；CI 与 Kody 独立并行，Ruleset 统一仲裁；Kodus CLI 只执行已确认不额外收费的查询/规则配置等操作，不主动付费审查。Kody Balanced；全项目最多 3 个授权在途付费审查；Android/Web 每日共享 100 次，80 次预警；Wiki 独立统计。相同 HEAD/配置不重复收费；真实 skipped 不计额度，不等于 PASS。
+- 每个 PR 锁定一个可独立交付、验收和回滚的目标。按首次创建时间计算，满 2 小时冻结非必要扩张，满 4 小时实施阻断修复、先合并合格前置依赖或保全后安全拆分。真实长跑及外部阻断可凭证据超期，每小时复核。整点前后 5 分钟内推送真实增量，安全回收已保全且无活动引用的自有工作树。CI 与 Kody 独立并行，Ruleset 仲裁。Kody 仅限 Balanced，最多 3 个已授权在途付费审查，Android/Web 共享每日 100 次、80 次预警，Wiki 独立统计。CLI 只做已确认不额外收费的维护，同 HEAD/配置去重，skipped 不等于 PASS。
 - 合并前核对最新 HEAD、完整 Diff、评论/Reviews/Threads、Required Checks、审批、Ruleset；真实阻断修复或充分反证；已授权执行方 自主发布绑定当前 HEAD 的真实 Kody 主评论处置、回复和解决线程，无需逐条请求用户确认；不得代替独立审查或明确保留的人工审批。禁止强推、绕过保护。规则迁移必须逐条保全有效约束。
 - [PR、Kody、规则继承及合并细则](项目管理/Agent规则/04-审查与合并.md)，涉及 PR/收费/发布前必须读相关段。
 

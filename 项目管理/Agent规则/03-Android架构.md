@@ -29,7 +29,7 @@
 
 ### 3.4 应用包名及存档迁移
 
-- 用户明确以自有域名 `oreki.net` 作为 Android 反向域名：正式 `applicationId = "net.oreki.antimatterdimensions"`、Debug `net.oreki.antimatterdimensions.debug`。**P0**，由 现行迁移任务实施，主工程 #20 统筹 Owner、PR 与证据。旧版 `com.oreki.antimatterdimensions` 为迁移兼容标识；原版 `kajfosz.antimatterdimensions` 与必要的 `namespace`/ABI 不得机械替换。
+- 用户明确以自有域名 `oreki.net` 作为 Android 反向域名：正式 `applicationId = "net.oreki.antimatterdimensions"`、Debug `net.oreki.antimatterdimensions.debug`。**P0**，由现行迁移任务实施，主工程 #20 统筹责任人、PR 与证据。旧版 `com.oreki.antimatterdimensions` 为迁移兼容标识；原版 `kajfosz.antimatterdimensions` 与必要的 `namespace`/ABI 不得机械替换。
 - **跨仓影响最小闭环**：主工程负责 Tauri Android 的 Gradle 变体、Manifest、原生标识、签名、安装及存档兼容。Web 发布仓和独立 Wiki 按实际影响更新 App Links、下载说明和发布元数据，保护 Web 存档身份与独立部署。
 - **迁移可用性**：包名改变不能覆盖安装旧 Android 版本，旧版私有数据不会自动转移；必须验证旧版存档导出→新版导入与双应用共存，禁止代用户卸载旧版/清理数据。五渠道同一 APK/SHA-256、原版合法结算、Android/Web 存档互通及 CI/Kody/签名门禁保持，真实玩家 P0/P1、安全、预算优先。合并规则后立即安全同步各本机工作树，记录 Merge Commit 和 `LOCAL_SYNC_VERIFIED` 或 `LOCAL_SYNC_BLOCKED`，不以合并替代本机验证。继承现有持续 Goal，不重启。
 

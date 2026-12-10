@@ -31,7 +31,9 @@ Oreki Edition 希望保留这种乐趣，同时缩短重复等待，让玩家把
 
 ## 从哪里开始贡献？
 
-玩法源码位于 `src/`，共享 Rust 模块位于 `crates/`，Tauri 客户端位于 `src-tauri/`。本地用 `node serve.mjs 8080 --no-open` 启动浏览器开发入口。发布候选由 `scripts/build_web_release.py` 从 Git 提交生成静态制品。
+源码迁移通过 [#134](https://github.com/OrekiDawson/AD-Oreki-Edition/pull/134) 集成。迁移合并前，从该 PR 的候选分支检出统一游戏源码；原 Web 仓的源码仍可用作原行为对照。旧 Android 仓保留归档版本与历史发行。
+
+检出迁移候选后，玩法源码位于 `src/`，共享 Rust 模块位于 `crates/`，Tauri 客户端位于 `src-tauri/`。从仓库根运行 `node serve.mjs 8080 --no-open` 启动浏览器版，或用 `scripts/build_web_release.py` 从 Git 提交生成静态制品。
 
 跨项目开发资料：
 
