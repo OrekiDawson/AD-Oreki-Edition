@@ -118,6 +118,7 @@ jobs:
           node --test scripts/tests/test_local_static_server.mjs
           node --test scripts/tests/test_client_checkpoint.mjs
           node --test scripts/tests/test_early_pace_real_progress.mjs
+          node scripts/test-r83-iu15-sprint.mjs
           # R116-02 scheduler hosting: managed autobuyers on the scheduler tick,
           # manual config restored on the next tick, 1s/5s dynamic tick semantics.
           node "scripts/检查调度器托管Tick.mjs"

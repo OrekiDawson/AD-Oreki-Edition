@@ -33,8 +33,7 @@ export const OREKI_IU15_MAX_FAILS = 3;
 // 1) 8 层无限维度的购买：`InfinityDimension(t).buyMax/buySingle` 是**唯一**两条购买入口
 //    （自动购买器 `infinity-dimension-autobuyer.js:46` 调 buyMax(true)、
 //      UI「全部购买」`InfinityDimensions.buyMax()` 调 buyMax(false)/buySingle()）。
-//    实例由 `DimensionState.createAccessor()` 缓存（dimension.js:47-53），
-//    所以替换实例方法是全局生效的。
+//    两条购买入口统一读取当前存档的冲刺状态。
 // 2) **EC7 必须跳过**：`TimeDimensions.tick()` 末尾
 //      EternityChallenge(7).reward.applyEffect(p => InfinityDimension(8).amount += p * diff/1000)
 //    （time-dimension.js:331-335）会持续生产 ID8，而 `InfinityDimensions.tick()`
@@ -48,9 +47,8 @@ export const OREKI_IU15_MAX_FAILS = 3;
 //    现实照常循环反而能让乘数继续涨、指数峰值更高。
 //
 // ── 纪律 ────────────────────────────────────────────────────────────
-// · 只改「按钮/开关」，不写 requirementChecks、不发货币、不改反物质；
-// · 幂等：`_phase` 状态机保证每帧只做一次状态迁移，还原只做一次；
-// · 任何异常都退回 idle 并还原，不把整局留在封锁态。
+// · 临时冲刺状态归属当前运行的存档，玩家锁和自动购买器设置保持原样。
+// · 实际解锁、扣费和购买由原版入口执行。
 
 export const OrekiIu15Sprint = {
   /** idle | armed | running | cooldown | giveup | done */
@@ -60,8 +58,7 @@ export const OrekiIu15Sprint = {
   _cooldownUntil: 0,
   _fails: 0,
   _attempts: 0,
-  /** 还原快照 */
-  _saved: null,
+  _player: null,
   _lastError: "",
   /** 观测：本次冲刺开始 / 峰值反物质指数 */
   _startAmE: 0,
@@ -84,7 +81,7 @@ export const OrekiIu15Sprint = {
 
   /** 冲刺期间禁止进入 EC7（见文件头 2)） */
   get skipEc7() {
-    return this._phase === "armed" || this._phase === "running";
+    return this.active;
   },
 
   /**
@@ -103,7 +100,8 @@ export const OrekiIu15Sprint = {
   },
 
   get active() {
-    return this._phase === "armed" || this._phase === "running";
+    return this._player === player && (this._phase === "armed" || this._phase === "running") &&
+      player.auto.autobuyersOn === true && globalThis.OrekiSmartExecutor?.enabled !== false;
   },
 
   get iu15Bought() {
@@ -116,10 +114,9 @@ export const OrekiIu15Sprint = {
 
   get canArm() {
     try {
-      if (this._phase !== "idle") return false;
+      if (this._player === player && (this._phase !== "idle" ||
+        this._fails >= OREKI_IU15_MAX_FAILS || Date.now() < this._cooldownUntil)) return false;
       if (this.iu15Bought) return false;
-      if (this._fails >= OREKI_IU15_MAX_FAILS) return false;
-      if (Date.now() < this._cooldownUntil) return false;
       if (!player.auto.autobuyersOn) return false;
       // R85：智能自动化关闭时不能重新接管；原版购买器开着不代表玩家
       // 仍同意由本模块临时封锁购买与挑战入口。
@@ -142,9 +139,7 @@ export const OrekiIu15Sprint = {
       // 如果本现实已经买过 ID1，那么在等到下一次真实重置之前，无论怎么封锁都
       // 已经注定失败 —— 提前接管只会白白禁掉 8 层 ID 购买、拖慢成长。
       //
-      // 原实现只在 armed→running 的迁移里判断 maxID1，导致「脏现实」也会先
-      // `_applyLockdown()`，随后在 armed 里干等 10 分钟超时。现在提前到 arm 门槛，
-      // 干净现实才接管；脏现实就正常玩，等下一次现实重置后自然满足。
+      // 干净现实才接管，已有 ID1 的现实等下一次合法重置。
       if (!player.requirementChecks.reality.maxID1.eq(0)) return false;
       return true;
     } catch (e) {
@@ -155,23 +150,27 @@ export const OrekiIu15Sprint = {
   /** 主循环入口，由 `OrekiEarlyAutomation.tick()` 最先调用 */
   tick() {
     try {
-      // [R83 关键修复] 玩家关闭自动购买器总开关时必须**立即**解除接管。
-      //
-      // 原实现把整个 tick 挂在 `OrekiEarlyAutomation.tick()` 里，而那个入口在
-      // `autobuyersOn === false` 时**直接 return**（early-automation.js:54-65）
-      // ⇒ 本状态机再也收不到 tick ⇒ `_applyLockdown()` 设置的
-      // `setMechanicLock(true)`（写进 `player.reality.reqLock.imaginary`，**会存档**）
-      // 和 8 层 ID 购买拦截永久留了下来。
-      //
-      // 现在的规则：只要检测到「上一帧开着、这一帧关了」，无论处于哪个阶段都立刻
-      // `_restore()` 并回到 idle；仅在条件仍成立时才会重新 arm。
+      if (this._player !== player) {
+        this._player = player;
+        this._phase = "idle";
+        this._startMs = 0;
+        this._armMs = 0;
+        this._fails = 0;
+        this._attempts = 0;
+        this._cooldownUntil = 0;
+        this._startAmE = 0;
+        this._peakAmE = 0;
+        this._boughtAtMs = 0;
+        this._boughtAmE = 0;
+        this._boughtMaxID1 = "";
+        this._lastError = "";
+      }
       const autobuyersOn = (() => {
         try {
           return player.auto.autobuyersOn === true && globalThis.OrekiSmartExecutor?.enabled !== false;
         } catch (e) { return false; }
       })();
       if (this._wasAutobuyersOn && !autobuyersOn) {
-        this._restore("autobuyers-off");
         this._phase = "idle";
         this._fails = 0;
         this._cooldownUntil = 0;
@@ -181,7 +180,6 @@ export const OrekiIu15Sprint = {
       if (!autobuyersOn) return;
 
       if (this.iu15Bought) {
-        if (this.active) this._restore("iu15-bought");
         this._phase = "done";
         return;
       }
@@ -189,13 +187,12 @@ export const OrekiIu15Sprint = {
       switch (this._phase) {
         case "idle":
           if (this.canArm) {
-            this._applyLockdown();
             this._phase = "armed";
             this._armMs = now;
             this._startMs = now;
             this._peakAmE = 0;
             this._attempts++;
-            console.log(`[R38-IU15] 封锁开始（原版要求锁 + ID 全禁买 + 跳过 EC7），` +
+            console.log(`[R38-IU15] 冲刺开始（临时保护无限维度购买与 EC7 入口），` +
               `目标 amE>=${OREKI_IU15_AM_EXP.toExponential(1)} imCap=${MachineHandler.currentIMCap.toExponential(2)}；` +
               `等待下一次现实重置后开始计时`);
           }
@@ -229,7 +226,6 @@ export const OrekiIu15Sprint = {
               this._boughtAtMs = now;
               console.log(`[R38-IU15] 冲刺成功：IU15 已买入 amE=1e${amE.toExponential(2)} ` +
                 `maxID1=${this._boughtMaxID1} 用时 ${Math.round((now - this._startMs) / 1000)}s`);
-              this._restore("bought");
               this._phase = "done";
             }
             return;
@@ -247,7 +243,6 @@ export const OrekiIu15Sprint = {
       }
     } catch (e) {
       this._lastError = String(e && e.message);
-      try { this._restore("exception"); } catch (e2) { /* ignore */ }
       this._phase = "idle";
     }
   },
@@ -270,84 +265,13 @@ export const OrekiIu15Sprint = {
     console.warn(`[R38-IU15] 冲刺失败(${reason})：峰值 amE=1e${this._peakAmE.toExponential(2)}，` +
       `用时 ${Math.round((now - this._startMs) / 1000)}s，累计失败 ${this._fails + 1}`);
     this._fails++;
-    this._restore(reason);
     this._cooldownUntil = now + OREKI_IU15_COOLDOWN_MS;
     this._phase = this._fails >= OREKI_IU15_MAX_FAILS ? "giveup" : "cooldown";
   },
 
-  /** 封锁：原版购买锁 + 8 层 ID 购买 + 8 个 ID 自动购买器；幂等 */
-  _applyLockdown() {
-    if (this._saved) return;
-    const saved = { idBuyMax: [], idBuySingle: [], idAutoFlags: [], idGroupActive: null, lock: null };
-    try {
-      // ① 原版机制锁：`ImaginaryUpgrade(15).setMechanicLock(true)` 是**游戏自带**的
-      //    「要求锁」按钮（imaginary-upgrades.js:44-52），打开后
-      //    `InfinityDimensionState.buySingle/buyMax` 都会在开头
-      //    `if (ImaginaryUpgrade(15).isLockingMechanics) return false`
-      //    （infinity-dimension.js:258-264 / 279-287）——这是最正统、玩家可见的封锁路径。
-      saved.lock = ImaginaryUpgrade(15).hasPlayerLock === true;
-      ImaginaryUpgrade(15).setMechanicLock(true);
-    } catch (e) { this._lastError = String(e && e.message); }
-    try {
-      for (let t = 1; t <= 8; t++) {
-        const d = InfinityDimension(t);
-        saved.idBuyMax.push(d.buyMax);
-        saved.idBuySingle.push(d.buySingle);
-        d.buyMax = () => false;
-        d.buySingle = () => false;
-      }
-      saved.idGroupActive = player.auto.infinityDims.isActive;
-      player.auto.infinityDims.isActive = false;
-      // 逐层开关也一起记：某些历史版本（R37）只关过 tier1 且没还原，
-      // 存档里会留下 `all[i].isActive === false`，冲刺结束后必须能原样还原。
-      for (const a of player.auto.infinityDims.all) {
-        saved.idAutoFlags.push(a.isActive === true);
-        a.isActive = false;
-      }
-    } catch (e) {
-      this._lastError = String(e && e.message);
-      this._saved = saved;
-      this._restore("apply-failed");
-      return;
-    }
-    this._saved = saved;
-    console.log("[R38-IU15] 封锁已生效：原版要求锁 + ID1~ID8 购买禁用 + ID 自动购买器关闭 + EC7 跳过");
-  },
-
-  _restore(reason) {
-    const s = this._saved;
-    if (!s) return;
-    this._saved = null;
-    try {
-      for (let t = 1; t <= 8; t++) {
-        const d = InfinityDimension(t);
-        if (typeof s.idBuyMax[t - 1] === "function") d.buyMax = s.idBuyMax[t - 1];
-        if (typeof s.idBuySingle[t - 1] === "function") d.buySingle = s.idBuySingle[t - 1];
-      }
-      if (s.idGroupActive !== null) player.auto.infinityDims.isActive = s.idGroupActive;
-      if (Array.isArray(s.idAutoFlags) && s.idAutoFlags.length) {
-        player.auto.infinityDims.all.forEach((a, i) => { a.isActive = s.idAutoFlags[i] === true; });
-      }
-      if (s.lock !== null && s.lock !== undefined) ImaginaryUpgrade(15).setMechanicLock(s.lock === true);
-      console.log(`[R38-IU15] 封锁已解除（${reason}）`);
-    } catch (e) {
-      this._lastError = String(e && e.message);
-    }
-  },
-
-  /**
-   * 立即释放（幂等，供 UI 切开关时同步调用）。
-   *
-   * [R83] 只靠 `tick()` 检测「刚关闭」不够可靠：玩家关掉总开关后，
-   * `OrekiEarlyAutomation.active` 立刻为 false，某些路径可能整帧都不再进 tick；
-   * 而 `_applyLockdown()` 写的 `setMechanicLock(true)` 是**存进存档**的，
-   * 一旦残留就是永久锁。因此在玩家真正拨动开关的地方直接调用本方法兜底。
-   *
-   * @returns {boolean} 是否确实解除了一次接管
-   */
+  /** 开关关闭时同步清掉当前冲刺阶段，重新开启后重新评估前置。 */
   releaseIfTakenOver() {
-    if (!this._saved && !this.active) return false;
-    this._restore("manual-off");
+    if (this._phase !== "armed" && this._phase !== "running") return false;
     this._phase = "idle";
     this._fails = 0;
     this._cooldownUntil = 0;

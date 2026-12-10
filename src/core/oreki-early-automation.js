@@ -346,15 +346,7 @@ export const OrekiEarlyAutomation = {
    * @returns {{ids: number, upgrades: boolean, infinityChallenge?: boolean}} 本次动作摘要
    */
   tick() {
-    // [R83 关键修复] IU15 状态机必须在 `active` 判定**之前**推进。
-    //
-    // 原顺序是先 `if (!this.active) return`，而 `active` 在自动购买器关闭时为 false
-    // ⇒ 关闭总开关后再也不会调用 `OrekiIu15Sprint.tick()` ⇒ 已经施加的
-    //   `setMechanicLock(true)`（写 `player.reality.reqLock.imaginary`，**会存档**）
-    // 与 8 层 ID 购买拦截永久残留，玩家重开也解除不了。
-    //
-    // 状态机自己会检测「开关刚被关闭」并立即 `_restore()`；此处只负责**保证它被调用**。
-    // 没有接管时它的开销只是一次布尔比较，不产生任何游戏动作。
+    // IU15 先观察存档切换和总开关，之后才检查其他早期自动化的前置。
     try {
       OrekiIu15Sprint.tick();
     } catch (e) { /* 状态机异常不影响其它自动化 */ }

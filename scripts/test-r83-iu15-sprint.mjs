@@ -55,8 +55,7 @@ class FakeDecimal {
 /**
  * 构造沙箱并加载**真实生产文件**。
  *
- * `OREKI_IU15_AM_EXP` 由模块 import 自 secret-formula，这里通过 stub 模块提供，
- * 值必须与生产一致（1e8）——测试里断言这一点，避免源码改了测试还假通过。
+ * 阈值读取生产定义。夹具模拟购买入口和存档切换，不改生产判据。
  */
 function makeSandbox(overrides = {}) {
   const sandbox = {
@@ -107,11 +106,15 @@ function makeSandbox(overrides = {}) {
   return vm.createContext(sandbox);
 }
 
+const upgradeConfig = readFileSync(join(WEB, "src/core/secret-formula/reality/imaginary-upgrades.js"), "utf-8");
+const target = Number(upgradeConfig.match(/^export const OREKI_IU15_AM_EXP = ([\de+.-]+);$/mi)?.[1]);
+assert.ok(Number.isFinite(target) && target > 0, "IU15 门槛必须来自生产配置");
+
 /** 取生产源码，把唯一的一条 import 换成沙箱内的常量注入。 */
 function loadSprintSource() {
   const src = readFileSync(join(WEB, "src/core/oreki-iu15-sprint.js"), "utf-8");
   return src
-    .replace(/^import[^;]+;\s*$/m, "const OREKI_IU15_AM_EXP = 1e8;")
+    .replace(/^import[^;]+;\s*$/m, `const OREKI_IU15_AM_EXP = ${target};`)
     .replace(/^export\s+/gm, "");
 }
 
@@ -154,29 +157,19 @@ check("4. 条件齐备时 canArm 为 true（IM 解锁 + 上限够 + 干净现实
   assert.equal(sb.OrekiIu15Sprint.canArm, true);
 });
 
-// ------------------------------------------------------------------ 5 封锁应用
-check("5. arm 后进入接管态，并对 8 层 ID 购买生效拦截", () => {
+// ------------------------------------------------------------------ 5 临时保护
+check("冲刺只持有当前玩家，保持无限维度设置与原版机制锁", () => {
   const sb = boot();
-  // 生产代码依赖 `DimensionState.createAccessor()` 的**实例缓存**：
-  // 同一 tier 每帧返回同一个对象，替换实例方法才能全局生效。
-  // 因此垫片必须缓存实例，不能每次新建（否则测的是垫片缺陷，不是生产代码）。
-  const dims = {};
-  for (let t = 1; t <= 8; t++) {
-    dims[t] = { buyMax: () => true, buySingle: () => true, isUnlocked: true };
-  }
-  sb.InfinityDimension = tier => dims[tier];
+  const settings = JSON.stringify(sb.player);
   sb.OrekiIu15Sprint.tick();
-  assert.equal(sb.OrekiIu15Sprint.active, true, "应当已接管");
-  let allBlocked = true;
-  for (let t = 1; t <= 8; t++) {
-    if (dims[t].buyMax() !== false) allBlocked = false;
-    if (dims[t].buySingle() !== false) allBlocked = false;
-  }
-  assert.equal(allBlocked, true, "ID1~ID8 的 buyMax/buySingle 必须全部返回 false");
-  // 释放后必须原样还原（不能把玩家的购买能力永久关掉）
-  sb.OrekiIu15Sprint.releaseIfTakenOver();
-  assert.equal(dims[1].buyMax(), true, "释放后 buyMax 必须恢复原函数");
-  assert.equal(dims[1].buySingle(), true, "释放后 buySingle 必须恢复原函数");
+  assert.equal(sb.OrekiIu15Sprint.active, true);
+  assert.equal(JSON.stringify(sb.player), settings);
+  sb.player = { ...sb.player };
+  assert.equal(sb.OrekiIu15Sprint.active, false);
+  sb.OrekiIu15Sprint.tick();
+  assert.equal(sb.OrekiIu15Sprint.active, true);
+  assert.equal(sb.OrekiIu15Sprint.debugState.attempts, 1);
+  assert.equal(JSON.stringify(sb.player), settings);
 });
 
 // ------------------------------------------------------------------ 6 EC7 保护
@@ -190,9 +183,9 @@ check("6. 接管期间 skipEc7 为 true，结束后恢复 false", () => {
 });
 
 // ------------------------------------------------------------------ 7 总开关关闭
-check("7. 关闭总开关后 releaseIfTakenOver 立即还原（不残留存档锁）", () => {
+check("关闭总开关后立即结束冲刺，保留玩家开启的原版锁", () => {
   const sb = boot();
-  let lockValue = false;
+  let lockValue = true;
   sb.ImaginaryUpgrade = () => ({
     isBought: false,
     isAvailableForPurchase: true,
@@ -202,10 +195,10 @@ check("7. 关闭总开关后 releaseIfTakenOver 立即还原（不残留存档�
     cost: 1e9,
   });
   sb.OrekiIu15Sprint.tick();
-  assert.equal(lockValue, true, "接管时应写入原版锁");
+  sb.player.auto.autobuyersOn = false;
   const released = sb.OrekiIu15Sprint.releaseIfTakenOver();
   assert.equal(released, true);
-  assert.equal(lockValue, false, "释放后原版锁必须还原为 false");
+  assert.equal(lockValue, true, "释放不能关闭玩家自己的原版锁");
   assert.equal(sb.OrekiIu15Sprint.active, false);
 });
 
@@ -222,7 +215,7 @@ check("8. 玩家直接改 player.auto.autobuyersOn=false 时，tick 也会自动
     cost: 1e9,
   });
   sb.OrekiIu15Sprint.tick();
-  assert.equal(lockValue, true);
+  assert.equal(lockValue, false, "临时保护不能启用持久化的原版锁");
   sb.player.auto.autobuyersOn = false;
   sb.OrekiIu15Sprint.tick();
   assert.equal(lockValue, false, "tick 必须检测到开关关闭并释放");
@@ -243,6 +236,13 @@ check("9. IU15 已购买时进入 done 并解除接管", () => {
   sb.OrekiIu15Sprint.tick();
   assert.equal(sb.OrekiIu15Sprint.active, false);
   assert.equal(sb.OrekiIu15Sprint.debugState.phase, "done");
+  sb.player = { ...sb.player };
+  sb.ImaginaryUpgrade = () => ({
+    isBought: false, isAvailableForPurchase: false, cost: 1e9,
+  });
+  assert.equal(sb.OrekiIu15Sprint.canArm, true, "另一个存档可以冲刺");
+  sb.OrekiIu15Sprint.tick();
+  assert.equal(sb.OrekiIu15Sprint.debugState.phase, "armed");
 });
 
 // ------------------------------------------------------------------ 10 freezeResets
@@ -267,7 +267,7 @@ check("11. 运行中 maxID1 变正 → 失败并解除接管，不会永久锁",
 check("12. 达到门槛后调用原版购买入口，isBought 变 true 并释放", () => {
   const sb = boot();
   let bought = false;
-  sb.player.antimatter = { exponent: 1e8 };
+  sb.player.antimatter = { exponent: target };
   sb.ImaginaryUpgrade = () => ({
     get isBought() { return bought; },
     isAvailableForPurchase: true,
