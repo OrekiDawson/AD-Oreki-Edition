@@ -735,6 +735,22 @@ check("唯一归属的旧恢复记录仍可用，重复身份的旧记录保留"
   }
 });
 
+check("存储配额不足时仍能用确认归属的旧记录恢复", () => {
+  reset({ time: 60 });
+  const legacyKey = "oreki.crunchInterval.managed:111";
+  storage.set(legacyKey, JSON.stringify({ saveId: 111, originalTime: 30, writtenTime: 60 }));
+  OrekiSmartExecutor.enabled = false;
+  const originalWrite = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("quota exceeded"); };
+  try {
+    assert.equal(M.releaseToPlayer(), true);
+    assert.equal(bigCrunch.time, 30);
+    assert.equal(storage.has(legacyKey), false);
+  } finally {
+    localStorage.setItem = originalWrite;
+  }
+});
+
 check("换档后上一档 lastValue 与当前档 actual 不同仍按当前档记录判定", () => {
   reset({ time: 30 });
   M.apply(60, "resume:x", 1); // save111 original=30 / written=60

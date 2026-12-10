@@ -201,16 +201,15 @@ function legacyManagedTimeStorageKey(saveKey) {
   return matchingSlots.length === 1 ? managedTimeStorageKey(createdAt) : null;
 }
 
-/** 旧记录只在已载入的存档能唯一定位时才迁入槽位键。 */
+/** 只读取可确认归属的旧记录；槽位键由下一次托管写入，释放成功后统一清理。 */
 function readPersistedManagedTime(saveKey) {
   try {
     if (saveKey === null) return null;
     if (typeof localStorage === "undefined" || !localStorage) return null;
     const key = managedTimeStorageKey(saveKey);
     let raw = localStorage.getItem(key);
-    let legacyKey = null;
     if (raw === null) {
-      legacyKey = legacyManagedTimeStorageKey(saveKey);
+      const legacyKey = legacyManagedTimeStorageKey(saveKey);
       if (legacyKey !== null) raw = localStorage.getItem(legacyKey);
     }
     if (!raw) return null;
@@ -227,7 +226,7 @@ function readPersistedManagedTime(saveKey) {
     const previousWrittenTime = parsed.previousWrittenTime;
     const updatedAt = Number(parsed.updatedAt);
     if (!Number.isFinite(originalTime) || !Number.isFinite(writtenTime)) return null;
-    const record = {
+    return {
       saveKey,
       originalTime,
       writtenTime,
@@ -237,13 +236,6 @@ function readPersistedManagedTime(saveKey) {
       updatedAt: Number.isFinite(updatedAt) ? updatedAt : null,
       sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : null,
     };
-    if (legacyKey !== null) {
-      localStorage.setItem(key, JSON.stringify(record));
-      try {
-        localStorage.removeItem(legacyKey);
-      } catch (e) { /* 已写入的槽位记录继续可用，释放时重试清理。 */ }
-    }
-    return record;
   } catch (e) {
     return null;
   }
