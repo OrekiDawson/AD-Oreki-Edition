@@ -186,8 +186,13 @@ function rememberManagedWrite(saveKey, key, actual, target) {
     record.fields[key] = { original: serializeManagedValue(actual), written: null };
   }
   record.fields[key].written = serializeManagedValue(target);
+  return record;
+}
+
+function persistOriginalRecord(record) {
   try {
-    const serialized = JSON.stringify({ saveKey, fields: record.fields });
+    const { saveKey, fields } = record;
+    const serialized = JSON.stringify({ saveKey, fields });
     globalThis.localStorage?.setItem(originalStorageKey(saveKey), serialized);
     record.scopedRaw = serialized;
     clearClaimedLegacyRecord(record);
@@ -284,14 +289,27 @@ export function reconcile(key, actual, target, write) {
  * @param {number} [options.nowMs] 当前单调时钟（仅日志/诊断）
  * @returns {{applied: boolean, reason: string, tick: number|null, checked: number, wrote: number, restored: string[]}}
  */
-export function applyAll({
+export function applyAll(options) {
+  let pendingRecord = null;
+  const rememberWrite = (saveKey, key, actual, target) => {
+    pendingRecord = rememberManagedWrite(saveKey, key, actual, target);
+  };
+  try {
+    return applyManagedTick(options, rememberWrite);
+  } finally {
+    // 对账期间只有同步配置 setter，结束前提交一次完整回滚记录。
+    if (pendingRecord) persistOriginalRecord(pendingRecord);
+  }
+}
+
+function applyManagedTick({
   wantCrunch = null,
   autobuyers = null,
   tick = null,
   nowMs = (typeof performance !== "undefined" && typeof performance.now === "function"
     ? performance.now()
     : Date.now()),
-} = {}) {
+} = {}, rememberWrite) {
   const resolvedTick = resolveTick(tick);
   if (resolvedTick === null) {
     return { applied: false, reason: "no-tick", tick: null, checked: 0, wrote: 0, restored: [] };
@@ -352,7 +370,7 @@ export function applyAll({
         return;
       }
       if (same(actual, target)) return;
-      rememberManagedWrite(saveKey, key, actual, target);
+      rememberWrite(saveKey, key, actual, target);
       write(target);
       wrote += 1;
       STATE.writes += 1;
@@ -381,7 +399,7 @@ export function applyAll({
         return;
       }
       const actual = group ? group.read() : item.isActive === true;
-      if (actual !== target) rememberManagedWrite(saveKey, key, actual, target);
+      if (actual !== target) rememberWrite(saveKey, key, actual, target);
       const didWrite = reconcile(key, actual, target, value => {
         if (group) group.write(value);
         else item.isActive = value;
@@ -408,7 +426,7 @@ export function applyAll({
   const dimensionItems = [];
   try {
     if (dims && dims.isActive !== true) {
-      rememberManagedWrite(saveKey, "dimGroup", dims.isActive, true);
+      rememberWrite(saveKey, "dimGroup", dims.isActive, true);
       dims.isActive = true;
       wrote += 1;
       STATE.writes += 1;
@@ -433,7 +451,7 @@ export function applyAll({
   const infinityDims = root.infinityDimension;
   try {
     if (infinityDims && infinityDims.isActive !== true) {
-      rememberManagedWrite(saveKey, "infinityDimGroup", infinityDims.isActive, true);
+      rememberWrite(saveKey, "infinityDimGroup", infinityDims.isActive, true);
       infinityDims.isActive = true;
       wrote += 1;
       STATE.writes += 1;

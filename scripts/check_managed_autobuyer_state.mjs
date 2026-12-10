@@ -130,6 +130,42 @@ test("首 Tick：全部已是目标态 ⇒ 0 写入", () => {
   assert.equal(Managed.debugState().ticks, 1);
 });
 
+test("有效 Tick 只保存一份回滚记录，保留各字段首次原值和最新策略值", () => {
+  const key = "oreki.managedAutobuyerOriginals:0:111";
+  const commits = [];
+  const setItem = localStorage.setItem;
+  localStorage.setItem = (name, encoded) => {
+    setItem(name, encoded);
+    if (name === key) commits.push(JSON.parse(encoded));
+  };
+  registry.tickspeed.mode = 77;
+  registry.galaxy.limitGalaxies = true;
+  registry.ipMult.isActive = false;
+  apply(1);
+  assert.equal(commits.length, 1);
+  assert.deepEqual(commits[0].fields["tickspeed.mode"], { original: 77, written: 1 });
+  assert.deepEqual(commits[0].fields["galaxy.limitGalaxies"], { original: true, written: false });
+  assert.deepEqual(commits[0].fields.ipmult, { original: false, written: true });
+
+  apply(2);
+  assert.equal(commits.length, 1, "无变化的下一拍不写存储");
+  registry.tickspeed.mode = 55;
+  apply(3);
+  assert.equal(commits.length, 2);
+  assert.deepEqual(commits[1].fields["tickspeed.mode"], { original: 77, written: 1 });
+});
+
+test("某个后续字段读取失败也保存前面已写的配置原值", () => {
+  const key = "oreki.managedAutobuyerOriginals:0:111";
+  registry.antimatterDimension.isActive = false;
+  Object.defineProperty(registry, "tickspeed", {
+    get() { throw new Error("读取失败"); },
+  });
+  assert.throws(() => apply(1), /读取失败/u);
+  assert.equal(registry.antimatterDimension.isActive, true);
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)).fields.dimGroup, { original: false, written: true });
+});
+
 test("同一 Tick 多次调用 ⇒ tick-wait，不写配置", () => {
   apply(1);
   registry.antimatterDimension.isActive = false;
