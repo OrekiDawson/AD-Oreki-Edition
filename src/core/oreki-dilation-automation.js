@@ -108,7 +108,7 @@ export const OrekiDilationAutomation = {
   _holdDeadlineMs: 0,
   /** 最近一次「EC 完成总数发生变化」的时刻 */
   _progressAtMs: 0,
-  /** 最近一次观测到的 EC 完成总数（EC11+EC12，够用且便宜） */
+  /** 最近一次观测到的深层挑战完成总数（EC8 至 EC12） */
   _progressMark: -1,
   _cooldownUntilMs: 0,
   _achieveAtMs: 0,
@@ -150,7 +150,7 @@ export const OrekiDilationAutomation = {
 
   _completionMark() {
     try {
-      return EternityChallenge(11).completions + EternityChallenge(12).completions;
+      return DEEP_EC_IDS.reduce((total, id) => total + EternityChallenge(id).completions, 0);
     } catch (e) {
       return -1;
     }

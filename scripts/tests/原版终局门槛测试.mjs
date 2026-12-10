@@ -29,11 +29,13 @@ test("成就工具的无效范围不预览或写入任何成就", async t => {
   assert.deepEqual(OrekiAchievementTool.preview({ scope: "normal", from: 13, to: 12 }), { pending: 1, done: 1 });
 });
 
-test("现实等待的达标宽限不能越过本轮绝对截止时间", () => {
+test("现实等待遵守绝对时限并识别全部深层挑战的进展", () => {
   const source = readFileSync(new URL("../../src/core/oreki-dilation-automation.js", import.meta.url), "utf8");
   const moduleSource = source.replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiDilationAutomation/m, "const OrekiDilationAutomation");
   let now = 1_000;
   let dilation = false;
+  let realities = 59;
+  const completions = new Map();
   const automation = vm.runInNewContext(`${moduleSource}\nOrekiDilationAutomation;`, {
     Date: { now: () => now },
     OREKI_V_UNLOCK_REALITIES: 60,
@@ -47,8 +49,11 @@ test("现实等待的达标宽限不能越过本轮绝对截止时间", () => {
     ImaginaryUpgrade: () => ({ isBought: false }),
     VUnlocks: { vAchievementUnlock: { isUnlocked: false } },
     Laitela: { isUnlocked: false },
-    Currency: { realities: { value: 59 } },
-    EternityChallenge: () => ({ isFullyCompleted: true, completions: 5 }),
+    Currency: { realities: { get value() { return realities; } } },
+    EternityChallenge: id => {
+      const completed = completions.get(id) ?? 5;
+      return { completions: completed, isFullyCompleted: completed === 5 };
+    },
     PlayerProgress: { dilationUnlocked: () => dilation },
   });
   assert.equal(automation.hold, true);
@@ -67,6 +72,21 @@ test("现实等待的达标宽限不能越过本轮绝对截止时间", () => {
   now += 1_000;
   assert.equal(automation.hold, false);
   assert.equal(automation._earlyHoldUsedMs, 120_000);
+
+  now += 30_000;
+  dilation = false;
+  realities = 60;
+  completions.set(8, 0);
+  completions.set(11, 0);
+  assert.equal(automation.hold, true);
+  now += 80_000;
+  completions.set(8, 1);
+  assert.equal(automation.hold, true);
+  now += 11_000;
+  assert.equal(automation.hold, true, "EC8 有进展后不应沿用旧的停滞起点");
+  now += 80_000;
+  assert.equal(automation.hold, false, "没有新的挑战完成应结束等待");
+  assert.equal(automation._lastRelease, "stall");
 });
 
 test("佩勒快速复制只保留购买星系重置之后的增长", () => {
