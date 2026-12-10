@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { connectAndroidWebView, readAndroidApplicationPid, withTimeout } from "./connect_android_webview.mjs";
 import { verifyAndroidWebViewWasm } from "./verify_android_webview_wasm.mjs";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { _android } from "@playwright/test";
@@ -29,7 +30,10 @@ function start() {
 const devices = await withTimeout(() => _android.devices(), 30_000, "枚举 Android 测试设备");
 assert.deepEqual(devices.map(device => device.serial()), [serial]);
 const [device] = devices;
-const receipt = { sourceSha: sha, apkSha256, background: "NOT RUN", offlineProgress: "NOT RUN", processRestart: "NOT RUN" };
+const receipt = {
+  sourceSha: sha, apkSha256, background: "NOT RUN", offlineProgress: "NOT RUN", processRestart: "NOT RUN",
+  portableSaveImport: "NOT RUN",
+};
 
 async function gamePage(pid) {
   const page = await connectAndroidWebView(device, app, pid);
@@ -77,6 +81,45 @@ async function backgroundCheckpoint(page) {
   return { checkpoint, before };
 }
 
+async function checkPortableSaveImport(page, previousPid) {
+  const fixtureBytes = readFileSync(new URL("../savestates/regression/legal-eternity.txt", import.meta.url));
+  const fixture = fixtureBytes.toString("utf8").trim();
+  const importResult = await page.evaluate(async save => {
+    const progress = data => ({
+      id: data.records.gameCreatedTime,
+      infinities: String(data.infinities),
+      eternities: String(data.eternities),
+      realities: data.realities,
+    });
+    const original = GameSaveSerializer.deserialize(save);
+    const expected = progress(original);
+    const slot = GameStorage.currentSlot;
+    const previousId = player.records.gameCreatedTime;
+    // 本轮只核对导入与落盘，避免以旧测试样本的存档日期触发大量离线补算。
+    GameStorage.offlineEnabled = false;
+    if (!GameStorage.import(save)) throw new Error(GameStorage.lastImportError || "原版存档导入失败");
+    const loaded = progress(player);
+    await GameStorage.clientSaveCommit;
+    const saved = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
+    return { expected, loaded, persisted: progress(saved.saves[slot]), slot, previousId };
+  }, fixture);
+  assert.notEqual(importResult.loaded.id, importResult.previousId, "必须加载实际不同的测试档");
+  assert.deepEqual(importResult.loaded, importResult.expected, "导入后应保留原版阶段与身份");
+  assert.deepEqual(importResult.persisted, importResult.expected, "导入的存档必须实际落盘");
+  adb("am", "force-stop", app);
+  start();
+  const pid = readAndroidApplicationPid(device, app);
+  assert.notEqual(pid, previousPid, "导入后必须由新进程读取持久化结果");
+  const restored = await (await gamePage(pid)).evaluate(() => ({
+    slot: GameStorage.currentSlot, id: player.records.gameCreatedTime, realities: player.realities,
+  }));
+  assert.deepEqual(restored, {
+    slot: importResult.slot, id: importResult.expected.id, realities: importResult.expected.realities,
+  });
+  receipt.portableSaveImport = "PASS";
+  receipt.portableSaveSha256 = createHash("sha256").update(fixtureBytes).digest("hex");
+}
+
 try {
   const pid = readAndroidApplicationPid(device, app);
   const page = await gamePage(pid);
@@ -112,7 +155,8 @@ try {
   start();
   const restartedPid = readAndroidApplicationPid(device, app);
   assert.notEqual(restartedPid, pid, "进程应重新创建");
-  const restored = await (await gamePage(restartedPid)).evaluate(() => ({
+  const restartedPage = await gamePage(restartedPid);
+  const restored = await restartedPage.evaluate(() => ({
     slot: GameStorage.currentSlot,
     id: player.records.gameCreatedTime,
     playMs: player.records.realTimePlayed,
@@ -124,6 +168,8 @@ try {
   assert.ok(restored.playMs >= latest.playMs, "重启后应保留最新真实游戏进度");
   receipt.checkpoint = { slot: latest.slot, savedUpdate: latest.savedUpdate, loadedUpdate: restored.loadedUpdate };
   receipt.processRestart = "PASS";
+  receipt.portableSaveImport = "FAIL";
+  await checkPortableSaveImport(restartedPage, restartedPid);
 } catch (error) {
   receipt.failure = String(error.message);
   throw error;
