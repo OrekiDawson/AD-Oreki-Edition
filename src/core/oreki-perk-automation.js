@@ -16,9 +16,8 @@
 // 复兴树是**图**，不是列表：只能买与已买节点相邻的（`perks.js:36`）。
 // 所以「下一个买谁」不能是固定 id 序列，必须按**当前已买集合**现算最短路：
 //   ① 在已买节点集合上做 BFS，得到每个未买节点的距离 dist（单位：还要买几个节点）；
-//   ② 目标 = 未买且 `automatorPoints > 0` 的节点，评分 `automatorPoints / dist`；
-//   ③ 买**通往最高分目标那条最短路上的第一步**。
-// 这样点数的每一个去向都同时满足：a) 走得到自动机；b) 不绕路。
+//   ② 优先选择原版批量永恒挑战节点，之后按「自动机点数 / 距离」挑选其他目标；
+//   ③ 沿最短路购买目标的第一个合法前置节点。
 // 目标全买完之后回落到「离最近自动机节点最近的相邻节点」，保证不会停在半路。
 //
 // ── 边界（都是「不做」）───────────────────────────────────────────────────
@@ -170,7 +169,13 @@ export const OrekiPerkAutomation = {
       .map(p => ({ perk: p, gain: p.automatorPoints, d: dist.get(p.id) }))
       .sort((a, b) => (b.gain / b.d) - (a.gain / a.d) || a.d - b.d || b.gain - a.gain);
 
-    let target = targets[0] || null;
+    // 批量结算复兴节点可减少每次现实后重复打同一挑战的次数。
+    // 沿真实复兴图购买，结算仍要求实际达到对应目标与限制。
+    const bulkChallengePerk = Perk.studyECBulk;
+    const bulkDistance = dist.get(bulkChallengePerk.id);
+    let target = !bulkChallengePerk.isBought && bulkDistance !== undefined
+      ? { perk: bulkChallengePerk, d: bulkDistance }
+      : targets[0] ?? null;
     if (!target) {
       // 自动机节点买完（或全被佩勒屏蔽）：买离最近自动机节点最近的相邻节点。
       const remaining = unbought
