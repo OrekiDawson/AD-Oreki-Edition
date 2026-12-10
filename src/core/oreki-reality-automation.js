@@ -205,12 +205,14 @@ export const OrekiRealityAutomation = {
   tryReality() {
     try {
       if (!this.shouldReality()) return false;
-      if (player.realities === 0) {
+      const previousRealities = player.realities;
+      if (previousRealities === 0) {
         // 首次现实：与玩家点击按钮后走的是同一个函数，含种子锁定与起始/同伴符文
         processManualReality(false);
       } else {
         autoReality();
       }
+      if (player.realities <= previousRealities) return false;
       this._lastRealityAt = Date.now();
       this._realitiesFired++;
       return true;
@@ -675,6 +677,17 @@ export const OrekiRealityAutomation = {
     return { reality, upgrades, glyphs };
   },
 };
+
+if (typeof EventHub !== "undefined") {
+  // 手动、托管及天神现实均通过同一重置事件结束当前准备窗口。
+  EventHub.logic.on(GAME_EVENT.REALITY_RESET_AFTER, () => {
+    OrekiRealityAutomation._readySince = 0;
+  });
+  EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
+    OrekiRealityAutomation._readySince = 0;
+    OrekiRealityAutomation._lastRealityAt = 0;
+  });
+}
 
 // 便于真实新档脚本观测内部计数（不影响任何游戏逻辑）
 try {
