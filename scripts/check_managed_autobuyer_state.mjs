@@ -386,9 +386,11 @@ test("IU15 冲刺整体让路；Pelle 只让大坍缩，其余 21 项仍对账",
 test("只写配置：不调用任何自动器 tick/购买接口", () => {
   apply(1);
   dims.forEach(dim => { dim.isActive = false; });
+  infinityDims.forEach(dim => { dim.isActive = false; });
   bigCrunch.isActive = false;
   apply(2);
-  const all = [...dims, registry.tickspeed, registry.dimboost, registry.galaxy,
+  assert.equal(infinityDims.every(dim => dim.isActive), true, "应恢复每层无限维度自动购买开关");
+  const all = [...dims, ...infinityDims, registry.tickspeed, registry.dimboost, registry.galaxy,
     registry.sacrifice, registry.bigCrunch, registry.ipMult];
   all.forEach(item => assert.equal(item.tickCalls, 0, "托管层不得触发购买"));
 });
