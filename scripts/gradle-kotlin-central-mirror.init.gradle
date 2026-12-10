@@ -16,6 +16,10 @@ gradle.beforeSettings { settings ->
                 includeVersion("com.google.code.gson", "gson-parent", "2.11.0")
                 includeVersion("com.google.errorprone", "error_prone_annotations", "2.27.0")
                 includeVersion("com.google.errorprone", "error_prone_parent", "2.27.0")
+                // Kotlin 编译器运行时在冷 Runner 上同样会从 Plugin Portal 跳转到 Central。
+                includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.8.0")
+                includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-bom", "1.8.0")
+                includeVersion("org.jetbrains", "annotations", "23.0.0")
             }
         }
         gradlePluginPortal()
