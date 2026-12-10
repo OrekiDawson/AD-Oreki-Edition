@@ -12,6 +12,39 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("EC5 批量维度提升到达超大数边界时仍能完成搜索", () => {
+  const source = readFileSync(new URL("../../src/core/dimboost.js", import.meta.url), "utf8");
+  const start = source.indexOf("class DimBoostRequirement");
+  const end = source.indexOf("export function softReset", start);
+  const bulkStart = source.indexOf("function maxBuyDimBoosts()");
+  const sandbox = {
+    player: { dimensionBoosts: 6 },
+    ownedDimensions: new Decimal(0),
+    AntimatterDimension: tier => {
+      assert.equal(tier, 8);
+      return { totalAmount: sandbox.ownedDimensions };
+    },
+    NormalChallenge: () => ({ isRunning: false }),
+    InfinityChallenge: () => ({ isCompleted: false }),
+    EternityChallenge: id => ({ isRunning: id === 5 }),
+    TimeStudy: () => ({}),
+    Effects: { sum: () => 0 },
+    InfinityUpgrade: { resetBoost: { chargedEffect: { effectOrDefault: fallback => fallback } } },
+    softReset: amount => { sandbox.boosts = amount; },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${source.slice(start, end).replace(/^export /gm, "")}\n${source.slice(bulkStart)}`, sandbox);
+  for (const batch of [1, 30, 1e20]) {
+    sandbox.ownedDimensions = new Decimal(vm.runInContext(`DimBoost.bulkRequirement(${batch}).amount`, sandbox));
+    vm.runInContext("maxBuyDimBoosts()", sandbox, { timeout: 250 });
+    if (batch <= Number.MAX_SAFE_INTEGER) assert.equal(sandbox.boosts, batch);
+    else assert.ok(sandbox.boosts > Number.MAX_SAFE_INTEGER, "超大数量的可负担提升应保留");
+    const next = sandbox.boosts + Math.max(1, 2 ** (Math.floor(Math.log2(sandbox.boosts)) - 52));
+    assert.equal(vm.runInContext(`DimBoost.bulkRequirement(${sandbox.boosts}).isSatisfied`, sandbox), true);
+    assert.equal(vm.runInContext(`DimBoost.bulkRequirement(${next}).isSatisfied`, sandbox), false);
+  }
+});
+
 test("旧档符文重复占位可无损恢复，真正超容量时不修改原记录", t => {
   const source = readFileSync(new URL("../../src/core/glyphs/glyph-core.js", import.meta.url), "utf8");
   const start = source.indexOf("export const Glyphs = ");
