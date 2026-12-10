@@ -1379,11 +1379,13 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   const previousIntervals = globalThis.GameIntervals;
   const originalSetInterval = globalThis.setInterval;
   const originalClearInterval = globalThis.clearInterval;
-  const originalClampMin = Math.clampMin;
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
   let timerCallback;
   globalThis.setInterval = callback => { timerCallback = callback; return 1; };
   globalThis.clearInterval = () => {};
-  Math.clampMin = (value, min) => Math.max(value, min);
+  globalThis.setTimeout = callback => { timerCallback = callback; return 2; };
+  globalThis.clearTimeout = () => {};
   globalThis.GameIntervals = RealGameIntervals;
   player.options.autosaveInterval = 30000;
   try {
@@ -1418,7 +1420,8 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     globalThis.GameIntervals = previousIntervals;
     globalThis.setInterval = originalSetInterval;
     globalThis.clearInterval = originalClearInterval;
-    Math.clampMin = originalClampMin;
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
   }
 
   Achievements.updateSteamStatus = () => { cleanup.achievements++; };
