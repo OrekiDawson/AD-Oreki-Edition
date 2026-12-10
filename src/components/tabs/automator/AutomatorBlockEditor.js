@@ -147,8 +147,8 @@ export const BlockAutomator = {
   parseTextFromBlocks(checkID) {
     const content = this.parseLines(BlockAutomator.lines).join("\n");
     const automatorID = checkID ?? ui.view.tabs.reality.automator.editorScriptID;
-    AutomatorData.recalculateErrors();
     AutomatorBackend.saveScript(automatorID, content);
+    AutomatorData.recalculateErrors();
   },
 
   updateEditor(scriptText) {

@@ -932,12 +932,13 @@ export const AutomatorBackend = {
   saveScript(id, data) {
     const script = this.findScript(id);
     if (!script) return;
+    const oldData = script.persistent.content;
+    if (oldData === data) return;
 
     // Add the old data to the undo buffer; there are internal checks which prevent it from saving too often.
     // For performance, the contents of the script aren't actually checked (this would be an unavoidable O(n) cost).
     // Instead we naively assume length changes are pure insertions and deletions, which does mean we're ignoring
     // a few edge cases when changes are really substitutions that massively change the content
-    const oldData = script.persistent.content;
     const lenChange = Math.abs(oldData.length - data.length);
     AutomatorData.pushUndoData(oldData, lenChange);
 
