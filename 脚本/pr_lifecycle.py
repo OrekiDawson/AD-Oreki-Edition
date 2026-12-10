@@ -136,12 +136,14 @@ def run_pr_lifecycle() -> int:
         archived = None
         archived_error = f"归档 Android 历史 PR 未能回读：{error}"
 
+    slot_allocation_blocked = bool(handoff_status["unverified_successors"])
     print(json.dumps({
         "observed_at": iso_utc(observed_at),
         "open_limit": OPEN_LIMIT,
         "open": len(active),
         "reserved": args.reserved,
-        "available_slots": max(0, OPEN_LIMIT - len(active) - args.reserved),
+        "available_slots": 0 if slot_allocation_blocked else max(0, OPEN_LIMIT - len(active) - args.reserved),
+        "slot_allocation_blocked": slot_allocation_blocked,
         "pulls": sorted(active, key=lambda pull: -pull["age_seconds"]),
         "handoffs": handoff_status,
         "archived_android": archived,
