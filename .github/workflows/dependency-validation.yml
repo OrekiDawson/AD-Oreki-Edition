@@ -15,6 +15,10 @@ on:
       - scripts/tests/npm-dependencies.test.mjs
       - .github/dependabot.yml
       - .github/workflows/**
+  push:
+    branches: [codex/game-dependency-maintenance]
+    paths:
+      - .github/workflows/dependency-validation.yml
   workflow_dispatch:
 
 permissions:
@@ -43,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           all=false
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
             all=true
           else
             [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
