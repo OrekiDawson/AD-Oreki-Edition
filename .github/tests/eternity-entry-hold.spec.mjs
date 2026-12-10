@@ -36,7 +36,10 @@ test("achievement 71 rejects any additional antimatter dimension", async ({ page
     Object.defineProperty(challenge, "isOnlyActiveChallenge", { configurable: true, value: true });
     try {
       const qualifies = Achievement(71).config.checkRequirement;
+      for (const dimension of AntimatterDimensions.all) dimension.amount = new Decimal(0);
       AntimatterDimension(1).amount = new Decimal(1);
+      player.dimensionBoosts = 0;
+      player.galaxies = 0;
       const oneDimension = qualifies();
       const otherDimensions = AntimatterDimensions.all.slice(1).map(dimension => {
         dimension.amount = new Decimal(1);
