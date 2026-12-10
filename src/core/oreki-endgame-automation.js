@@ -38,7 +38,7 @@ import { requestDimensionBoost } from "./dimboost.js";
 import { requestGalaxyReset } from "./galaxy.js";
 import { Autobuyer } from "./autobuyers/autobuyers.js";
 import { bigCrunchResetRequest } from "./big-crunch.js";
-import { Laitela } from "./celestials/laitela/laitela.js";
+import { Laitela, OREKI_LAITELA_TIER_WINDOW_SEC } from "./celestials/laitela/laitela.js";
 import { OREKI_IU25_COST } from "./secret-formula/reality/imaginary-upgrades.js";
 // [R47-A] _laiDiag.imCap 要读真实 IM 上限（getter 在 machines.js:83），
 // 之前写成裸标识符会被自身的 try/catch 吞成 null，等于诊断字段永久失效。
@@ -67,7 +67,7 @@ const LAT_RUN_ENTER_MAX_REAL_MS = 290000;
 // 1e10 比满速点高 50 倍；上面注释里的「(amE/5e8)^2/200」是旧除数。
 // 实测 r40a2-t1：IU15 之后 265 s、523 个采样里 amE 只有 1 条 ≥1e10，run 0 次，tier 恒 0。
 const LAT_RUN_MIN_AM_EXP = 4e8;
-/** run 进去后多久还没涨到 0.9 熵就放弃（真实毫秒），避免长期压住 ID8 */
+/** 托管挑战进入后，至少观察这些真实毫秒再决定是否退出。 */
 const LAT_RUN_ABORT_MS = 8000;
 /**
  * [Oreki R38-A] 本现实真实时间的「压现实上限」（毫秒）。
@@ -169,9 +169,9 @@ export const OrekiEndgameAutomation = {
   _iuBought: {},
   _laitelaRuns: 0,
   _laitelaTiers: 0,
+  _laitelaRun: null,
   /** [Oreki R38-A] 本次 tick 是否要求压住现实（供 `OrekiCelestialAutomation.holdReality` 读取） */
   _laiHold: false,
-  /** [Oreki R38-A] tier 8 起 run 的时刻（真实毫秒），用于「买不上就撤 run」的兜底计时 */
   /** [Oreki R40] tier 8 后「护住 DS6 / 等 IM」的有界准备期起点（真实毫秒，0 = 未开始） */
   _iu25HoldSince: 0,
   /** [Oreki R45·4] tier 8 进 run 但没买成、被本帧撤 run 的次数（只读观测）。 */
@@ -326,7 +326,9 @@ export const OrekiEndgameAutomation = {
         }
         return "tier 已到 8 且四个前置齐全，本帧购买未成功（下一帧重试）";
       }
-      if (Laitela.isRunning) return "run 在位，正在等同一次现实结算熵（必须落在现实前 30 秒内）";
+      if (Laitela.isRunning) {
+        return `挑战进行中，等待本次现实的熵结算（升阶须少于 ${OREKI_LAITELA_TIER_WINDOW_SEC} 秒）`;
+      }
       if (!(Number(player.celestials.laitela.entropy) >= 0)) {
         return "熵已被上一次完成置为 -1，等现实重置把它清回 0";
       }
@@ -417,6 +419,7 @@ export const OrekiEndgameAutomation = {
     this._lastSlowMs = now;
     try {
       this._laiHold = false;
+      if (!Laitela.isRunning || this._laitelaRun?.player !== player) this._laitelaRun = null;
       if (Pelle.isDoomed || Pelle.isUnlocked) return;
       if (!Laitela.isUnlocked) return;
       if (ImaginaryUpgrade(25).isBought) {
@@ -542,25 +545,20 @@ export const OrekiEndgameAutomation = {
         return;
       }
 
-      // ── run 在位：30 s 硬窗口内压住现实，等 `game.js:1092~1112` 自己结算 ──
-      //
-      // 事实：现实重置会保留 run（`reality.js:766`），但把熵清零（`reality.js:701`）。
-      // ⇒ 「熵 0→1」必须在**同一个现实的前 30 s 内**完成，压现实就是为了不让
-      // 现实在半路把熵打回 0。
+      // 压住现实可保护正在积累的熵。达不到本次升级窗口时，先退出托管挑战恢复生产。
       if (Laitela.isRunning) {
-        if (ent >= 0 && realMs < LAT_TIER_WINDOW_MS) {
-          this._laiHold = true;
-          return;
+        const attempt = this._laitelaRun;
+        if (attempt && ent >= 0 && now - attempt.startedAt >= LAT_RUN_ABORT_MS) {
+          const remainingSeconds = Math.max(0, OREKI_LAITELA_TIER_WINDOW_SEC - realMs / 1000);
+          const rate = Laitela.entropyGainPerSecond;
+          if (Number.isFinite(rate) && ent + rate * remainingSeconds < 1) {
+            clearCelestialRuns();
+            this._laitelaAborts++;
+            this._laitelaRun = null;
+            return;
+          }
         }
-        // 窗口用尽 or 熵已经卡住（amE 掉到 1e9 以下时速率只有 0.02/s，47 s 才能满）：
-        // 主动退出 run，让 ID8 复产、amE 回到 1e10 以上再进，别占着 ID8 白等。
-        if (ent >= -1 && this._laitelaRunAtMs && now - this._laitelaRunAtMs > LAT_RUN_ABORT_MS) {
-          clearCelestialRuns();
-          this._laitelaAborts = (this._laitelaAborts || 0) + 1;
-          this._laitelaRunAtMs = 0;
-          console.log(`[R38-LAI] 退出 run（tier=${tier} amE=1e${amE.toExponential(2)} ` +
-            `ent=${ent.toFixed(3)} 现实=${(realMs / 1000).toFixed(1)}s，累计 ${this._laitelaAborts} 次）`);
-        }
+        this._laiHold = ent >= 0 && realMs < LAT_TIER_WINDOW_MS;
         return;
       }
 
@@ -581,7 +579,7 @@ export const OrekiEndgameAutomation = {
       if (ent > 0.9) return;
       const before = tier;
       Laitela.initializeRun();
-      this._laitelaRunAtMs = now;
+      this._laitelaRun = { player, startedAt: now };
       this._laitelaRuns++;
       this._laitelaTiers = before;
     } catch (e) {

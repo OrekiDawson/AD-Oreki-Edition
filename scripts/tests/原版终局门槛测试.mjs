@@ -12,6 +12,39 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("EC5 批量维度提升到达超大数边界时仍能完成搜索", () => {
+  const source = readFileSync(new URL("../../src/core/dimboost.js", import.meta.url), "utf8");
+  const start = source.indexOf("class DimBoostRequirement");
+  const end = source.indexOf("export function softReset", start);
+  const bulkStart = source.indexOf("function maxBuyDimBoosts()");
+  const sandbox = {
+    player: { dimensionBoosts: 6 },
+    ownedDimensions: new Decimal(0),
+    AntimatterDimension: tier => {
+      assert.equal(tier, 8);
+      return { totalAmount: sandbox.ownedDimensions };
+    },
+    NormalChallenge: () => ({ isRunning: false }),
+    InfinityChallenge: () => ({ isCompleted: false }),
+    EternityChallenge: id => ({ isRunning: id === 5 }),
+    TimeStudy: () => ({}),
+    Effects: { sum: () => 0 },
+    InfinityUpgrade: { resetBoost: { chargedEffect: { effectOrDefault: fallback => fallback } } },
+    softReset: amount => { sandbox.boosts = amount; },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${source.slice(start, end).replace(/^export /gm, "")}\n${source.slice(bulkStart)}`, sandbox);
+  for (const batch of [1, 30, 1e20]) {
+    sandbox.ownedDimensions = new Decimal(vm.runInContext(`DimBoost.bulkRequirement(${batch}).amount`, sandbox));
+    vm.runInContext("maxBuyDimBoosts()", sandbox, { timeout: 250 });
+    if (batch <= Number.MAX_SAFE_INTEGER) assert.equal(sandbox.boosts, batch);
+    else assert.ok(sandbox.boosts > Number.MAX_SAFE_INTEGER, "超大数量的可负担提升应保留");
+    const next = sandbox.boosts + Math.max(1, 2 ** (Math.floor(Math.log2(sandbox.boosts)) - 52));
+    assert.equal(vm.runInContext(`DimBoost.bulkRequirement(${sandbox.boosts}).isSatisfied`, sandbox), true);
+    assert.equal(vm.runInContext(`DimBoost.bulkRequirement(${next}).isSatisfied`, sandbox), false);
+  }
+});
+
 test("旧档符文重复占位可无损恢复，真正超容量时不修改原记录", t => {
   const source = readFileSync(new URL("../../src/core/glyphs/glyph-core.js", import.meta.url), "utf8");
   const start = source.indexOf("export const Glyphs = ");
@@ -404,6 +437,52 @@ test("虚幻升级 25 尝试结束时同拍退出莱特拉并释放现实", () =
     assert.equal(sandbox.OrekiEndgameAutomation.holdForLaitela, false, outcome);
     assert.equal(paid, outcome === "成功", outcome);
   }
+});
+
+test("莱特拉低熵超时退出只影响本存档中由调度器启动的挑战", () => {
+  const source = readFileSync(new URL("../../src/core/oreki-endgame-automation.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiEndgameAutomation/m, "const OrekiEndgameAutomation");
+  const makePlayer = () => ({
+    antimatter: { exponent: 1e9 },
+    records: { thisReality: { realTime: 120000 } },
+    celestials: { laitela: { entropy: 0.1 } },
+  });
+  let now = 10000;
+  let running = false;
+  let exits = 0;
+  const sandbox = {
+    Date: { now: () => now },
+    player: makePlayer(),
+    Pelle: { isDoomed: false, isUnlocked: false },
+    Laitela: {
+      isUnlocked: true, difficultyTier: 1, maxAllowedDimension: 7, entropyGainPerSecond: 0.08,
+      get isRunning() { return running; },
+      initializeRun() { running = true; },
+    },
+    OREKI_LAITELA_TIER_WINDOW_SEC: 300,
+    ImaginaryUpgrade: () => ({ isBought: false }),
+    clearCelestialRuns() { exits++; running = false; },
+  };
+  vm.runInNewContext(source, sandbox);
+  const { OrekiEndgameAutomation: automation } = sandbox;
+  automation.driveLaitela();
+  assert.equal(running, true);
+  now += 8100;
+  automation.driveLaitela();
+  assert.equal(exits, 0, "按实际速率能在窗口内完成，继续运行");
+  assert.equal(automation.holdForLaitela, true);
+  sandbox.Laitela.entropyGainPerSecond = 0.0001;
+  now += 500;
+  automation.driveLaitela();
+  assert.equal(exits, 1, "低熵无法在当前窗口完成，应先释放维度");
+  assert.equal(automation.holdForLaitela, false);
+  now += 500;
+  automation.driveLaitela();
+  assert.equal(running, true);
+  sandbox.player = makePlayer();
+  now += 8100;
+  automation.driveLaitela();
+  assert.equal(exits, 1, "切换存档后不得撤销另一个玩家对象的挑战");
 });
 
 test("成就工具的无效范围不预览或写入任何成就", async t => {
@@ -1300,11 +1379,13 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   const previousIntervals = globalThis.GameIntervals;
   const originalSetInterval = globalThis.setInterval;
   const originalClearInterval = globalThis.clearInterval;
-  const originalClampMin = Math.clampMin;
+  const originalSetTimeout = globalThis.setTimeout;
+  const originalClearTimeout = globalThis.clearTimeout;
   let timerCallback;
   globalThis.setInterval = callback => { timerCallback = callback; return 1; };
   globalThis.clearInterval = () => {};
-  Math.clampMin = (value, min) => Math.max(value, min);
+  globalThis.setTimeout = callback => { timerCallback = callback; return 2; };
+  globalThis.clearTimeout = () => {};
   globalThis.GameIntervals = RealGameIntervals;
   player.options.autosaveInterval = 30000;
   try {
@@ -1339,7 +1420,8 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     globalThis.GameIntervals = previousIntervals;
     globalThis.setInterval = originalSetInterval;
     globalThis.clearInterval = originalClearInterval;
-    Math.clampMin = originalClampMin;
+    globalThis.setTimeout = originalSetTimeout;
+    globalThis.clearTimeout = originalClearTimeout;
   }
 
   Achievements.updateSteamStatus = () => { cleanup.achievements++; };

@@ -179,7 +179,13 @@ function makeHarness(over = {}) {
   const context = vm.createContext(sandbox);
   vm.runInContext(policyClassSource(), context, { filename: POLICY_PATH });
   const policy = context.__OrekiCrunchPolicy;
-  return { cfg, clock, logs, policy, decide: () => policy.decide() };
+  return {
+    cfg, clock, logs, policy,
+    decide: () => policy.decide(),
+    reloadPlayer() {
+      sandbox.player = Object.defineProperties({}, Object.getOwnPropertyDescriptors(sandbox.player));
+    },
+  };
 }
 
 // ---------------------------------------------------------------- willInfinity 接入
@@ -535,6 +541,23 @@ export function runCrunchPolicyChecks(check) {
       beforeLimit.reason === "gain-wait", d(beforeLimit));
     check("上限：收益等待满 180000 ms → 放行 stall-gain-wait",
       atLimit.allow === true && atLimit.reason === "stall-gain-wait", d(atLimit));
+  }
+  {
+    const h = makeHarness({ lockedFrom: 9, gainedExponent: 10, ipExponent: 10 });
+    h.decide();
+    h.clock.t = 179999;
+    h.decide();
+    h.reloadPlayer();
+    h.policy.beginFrame();
+    h.clock.t = 180001;
+    const fresh = h.decide();
+    h.clock.t += 179999;
+    const beforeLimit = h.decide();
+    h.clock.t++;
+    const atLimit = h.decide();
+    check("换档：相同创建时间的玩家对象仍需独立等待完整周期",
+      fresh.reason === "gain-wait" && beforeLimit.reason === "gain-wait" && atLimit.reason === "stall-gain-wait",
+      `${d(fresh)} / ${d(beforeLimit)} / ${d(atLimit)}`);
   }
   {
     // 放行后计时清零：先等 10 分钟，再放行一次，然后重新等待；

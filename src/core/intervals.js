@@ -1,17 +1,30 @@
 export const GameIntervals = (function() {
   let suspended = false;
   const timers = [];
-  const interval = (handler, timeout) => {
+  const interval = (handler, timeout, firstDelay) => {
     let id = -1;
+    let firstId = -1;
     let requested = false;
+    const startRepeating = () => {
+      id = setInterval(handler, typeof timeout === "function" ? timeout() : timeout);
+    };
     const arm = () => {
-      if (!suspended && requested && id === -1) {
-        id = setInterval(handler, typeof timeout === "function" ? timeout() : timeout);
+      if (suspended || !requested || id !== -1 || firstId !== -1) return;
+      if (!firstDelay) {
+        startRepeating();
+        return;
       }
+      firstId = setTimeout(() => {
+        firstId = -1;
+        startRepeating();
+        handler();
+      }, firstDelay());
     };
     const disarm = () => {
       clearInterval(id);
+      clearTimeout(firstId);
       id = -1;
+      firstId = -1;
     };
     timers.push({ arm, disarm });
     return {
@@ -26,7 +39,7 @@ export const GameIntervals = (function() {
         }
       },
       get isStarted() {
-        return id !== -1;
+        return id !== -1 || firstId !== -1;
       },
       get isRequested() {
         return requested;
@@ -79,8 +92,8 @@ export const GameIntervals = (function() {
       for (const timer of timers) timer.arm();
     },
     gameLoop: interval(() => gameLoop(), () => player.options.updateRate),
-    save: interval(() => GameStorage.save(), () =>
-      player.options.autosaveInterval - Math.clampMin(0, Date.now() - GameStorage.lastSaveTime)
+    save: interval(() => GameStorage.save(), () => player.options.autosaveInterval, () =>
+      Math.max(0, player.options.autosaveInterval - Math.max(0, Date.now() - GameStorage.lastSaveTime))
     ),
     // This simplifies auto-backup code to check every second instead of dynamically stopping and
     // restarting the interval every save operation, and is how it's structured on Android as well

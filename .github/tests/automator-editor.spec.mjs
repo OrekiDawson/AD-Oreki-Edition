@@ -1,5 +1,138 @@
 import { expect, test } from "@playwright/test";
 
+test("导入后下一轮按名称重新绑定研究预设槽位", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    const originalTree = window.TimeStudyTree;
+    const loads = [];
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    window.TimeStudyTree = class extends originalTree {
+      constructor(studies) {
+        if (typeof studies === "string") loads.push(studies);
+        super(studies);
+      }
+    };
+    try {
+      const backend = AutomatorBackend;
+      player.timestudy.presets[0] = { name: "Pace", studies: "11|0" };
+      const script = backend.newScript();
+      backend.saveScript(script.id, "studies nowait load name Pace");
+      backend.state.repeat = true;
+      if (!backend.start(script.id)) throw new Error("测试脚本无法执行");
+      const oldFrame = backend.stack.top;
+      const data = backend.serializeAutomatorData(["待修复", "0:Different:21|0*1:Pace:11,21|0", "", "not a command"]);
+      const adopted = backend.importFullScriptData(GameSaveSerializer.encodeText(data, "automator data"), {});
+      const keptFrame = oldFrame === backend.stack.top;
+      loads.length = 0;
+      backend.singleStep();
+      backend.singleStep();
+      return { adopted, keptFrame, loads: loads.filter(studies => studies === "21|0" || studies === "11,21|0") };
+    } finally {
+      window.TimeStudyTree = originalTree;
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ adopted: false, keptFrame: true, loads: ["21|0", "11,21|0"] });
+});
+
+test("导入共享常量后，运行中的脚本在下一轮才应用新值", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const backend = AutomatorBackend;
+      backend.modifyConstant("delaySeconds", "0");
+      const script = backend.newScript();
+      backend.saveScript(script.id, "pause delaySeconds");
+      backend.state.repeat = true;
+      if (!backend.start(script.id)) throw new Error("测试脚本无法执行");
+      const originalFrame = backend.stack.top;
+      const data = backend.serializeAutomatorData(["待修复", "", "delaySeconds:7", "not a command"]);
+      const adopted = backend.importFullScriptData(GameSaveSerializer.encodeText(data, "automator data"), {});
+      const previousRoundKept = backend.stack.top === originalFrame;
+      backend.singleStep();
+      const nextFrame = backend.stack.top;
+      backend.singleStep();
+      return {
+        adopted,
+        previousRoundKept,
+        previousRoundFinished: nextFrame !== originalFrame,
+        newDelayApplied: nextFrame === backend.stack.top && nextFrame.commandState?.timeMs === 0,
+        sameRunningScript: backend.state.topLevelScript === script.id,
+      };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ adopted: false, previousRoundKept: true, previousRoundFinished: true,
+    newDelayApplied: true, sameRunningScript: true });
+});
+
+test("自动机 NOWAIT 仍尝试一次合法挑战解锁", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    const study = TimeStudy.eternityChallenge(1);
+    const originalPurchase = study.purchase;
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      return [[true, true], [true, false], [false, false]].map(([nowait, available]) => {
+        const attempts = [];
+        study.purchase = auto => { attempts.push(auto); return available; };
+        const script = AutomatorBackend.newScript();
+        const command = nowait ? "unlock nowait ec 1" : "unlock ec 1";
+        AutomatorBackend.saveScript(script.id, `${command}\nnotify "后续"`);
+        if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+        AutomatorBackend.singleStep();
+        const line = AutomatorBackend.currentLineNumber;
+        AutomatorBackend.stop();
+        return { attempts, line };
+      });
+    } finally {
+      study.purchase = originalPurchase;
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(results).toEqual([{ attempts: [true], line: 2 }, { attempts: [true], line: 2 },
+    { attempts: [true], line: 1 }]);
+});
+
+test("自动机外层 UNTIL 接收嵌套子块运行期间的重置事件", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const lines = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const script = AutomatorBackend.newScript();
+      AutomatorBackend.saveScript(script.id,
+        'until infinity {\nif AM >= 0 {\nnotify "子块"\n}\n}\nnotify "已退出"');
+      if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+      AutomatorBackend.singleStep();
+      AutomatorBackend.singleStep();
+      const inside = AutomatorBackend.currentLineNumber;
+      // 只传递事件，不执行或模拟结算。这是自动机控制流回归。
+      EventHub.logic.dispatch(GAME_EVENT.BIG_CRUNCH_AFTER, []);
+      AutomatorBackend.singleStep();
+      const loop = AutomatorBackend.currentLineNumber;
+      AutomatorBackend.singleStep();
+      return { inside, loop, after: AutomatorBackend.currentLineNumber };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(lines).toEqual({ inside: 3, loop: 1, after: 6 });
+});
+
 test("自动机单步进入 IF 或 WHILE 时停在块内首条命令", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();

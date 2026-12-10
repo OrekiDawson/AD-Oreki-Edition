@@ -290,10 +290,11 @@ function maxBuyDimBoosts() {
     softReset(maxBoosts);
     return;
   }
-  // But in case of EC5 it's not, so do binary search for appropriate boost amount
+  // EC5 的成本非线性。始终保留可负担的下界；超过安全整数范围时，相邻可表示值可能相差大于 1。
   let minBoosts = 2;
-  while (maxBoosts !== minBoosts + 1) {
-    const middle = Math.floor((maxBoosts + minBoosts) / 2);
+  while (maxBoosts - minBoosts > 1) {
+    const middle = Math.floor(minBoosts + (maxBoosts - minBoosts) / 2);
+    if (middle <= minBoosts || middle >= maxBoosts) break;
     if (DimBoost.bulkRequirement(middle).isSatisfied) minBoosts = middle;
     else maxBoosts = middle;
   }

@@ -399,7 +399,7 @@ const STATE = {
    * 唯一有意义的量。有它才能把「等了 1 帧」和「等了 16 分钟」区分开。
    */
   noActionSince: 0,
-  /** 最近一次真的调用过动作（`invoke()`）的墙钟时刻。0 = 本次加载还没发过动作。 */
+  /** 阶段任务或执行层最近一次实际动作的单调时间。0 表示尚无动作。 */
   lastExecAt: 0,
   /** 本帧被模块自述为「已完成」而跳过的动词：verbId → { label, why }。见 `verbDoneReason()`。 */
   doneActions: Object.create(null),
@@ -986,6 +986,10 @@ function markExecuted(taskId, now) {
   const prevSame = STATE.taskLastAct[taskId] ?? 0;
   const taskGapMs = prevSame ? now - prevSame : null;
   STATE.lastBeatAt = now;
+  STATE.lastExecAt = now;
+  STATE.noActionSince = 0;
+  STATE.noAction = null;
+  STATE.actionCount++;
   STATE.taskLastAct[taskId] = now;
   // [R91] 记住上一拍是谁动的手，供 `runCycle` 的优先提示做「不得连续两拍」判定。
   STATE.lastBeatTask = taskId;
@@ -1009,9 +1013,10 @@ function markExecuted(taskId, now) {
  *     但真正失败的那条由本文件既有的 `noopUntil` 冷却兜住（阶段模块自己的 noop 也是幂等返回）。
  *
  * @param {Array<[string, number, Function]>} tasks [taskId, priority, fn]
+ * @param {{ untilMs: number } | null} manualHold 当前目标的手动操作保护
  * @returns {Record<string, any>} 本帧真正被执行到的任务结果（供 `tick(observed)` 使用）
  */
-function runCycle(tasks) {
+function runCycle(tasks, manualHold = null) {
   const out = Object.create(null);
   if (!Array.isArray(tasks) || tasks.length === 0) return out;
   // 4) 关闭：立即停，且不留待执行队列
@@ -1019,6 +1024,7 @@ function runCycle(tasks) {
   // [R78] 开帧：清掉「本帧已有一个真动作」的名额。
   // 必须放在 enabled 检查之后 —— 关闭时不该留下任何待执行状态。
   STATE.frameActed = false;
+  if (manualHold?.untilMs > Date.now()) return out;
   const now = nowMs();
 
   // ── [Oreki R50 web · 九修·二次] 全局串行 + no-op 不占节拍（主 Agent 2026-11-01 裁决）──
@@ -1277,11 +1283,6 @@ function tickUnsafe(observed) {
     };
   }
   const pick = picked;
-  STATE.noAction = null;
-  // 这一帧真的发出动作了 ⇒ 停滞计时归零（下一段「发不出去」从这一刻重新算）
-  STATE.noActionSince = 0;
-  STATE.lastExecAt = now;
-
   const outcome = invoke(pick.verbId, pick.spec);
   STATE.takeovers++;
   // 「同帧不抢」的实测判据：接管这一刻，这一帧该 source 的摘要必须为空。
@@ -1297,7 +1298,6 @@ function tickUnsafe(observed) {
   if (outcome.acted) {
     // R88：空转只算尝试，不得占用共享节拍、任务间隔或本帧唯一动作名额。
     markExecuted("executor", nowMs());
-    STATE.actionCount++;
   }
   // 没买到就压 2 秒，把机会让给 priority 里后面的 verb（见 NOOP_COOLDOWN_MS 注释）
   if (outcome.acted) {
@@ -1305,6 +1305,7 @@ function tickUnsafe(observed) {
     STATE.noopStreak[pick.verbId] = 0;
     STATE.lastNoopReason = "";
   } else {
+    if (!STATE.noActionSince) STATE.noActionSince = now;
     STATE.noopUntil[pick.verbId] = Date.now() + NOOP_COOLDOWN_MS;
     // [Oreki R45] 空转必须留下**原因**：连续次数 + 模块自述。见 `runtimeBlockers()`。
     STATE.noopStreak[pick.verbId] = (STATE.noopStreak[pick.verbId] ?? 0) + 1;
@@ -1481,7 +1482,7 @@ function debugState() {
      * 以及当前这一轮「发不出动作」已经持续多少秒（0 = 本帧正常）。
      * 验收里最能说明问题的两个数，过去只能靠 `attemptCount` 冻结去反推。
      */
-    lastExecAgoSec: STATE.lastExecAt ? Math.round((now - STATE.lastExecAt) / 1000) : null,
+    lastExecAgoSec: STATE.lastExecAt ? Math.round((scheduleNow - STATE.lastExecAt) / 1000) : null,
     stalledSec: STATE.noActionSince ? Math.round((now - STATE.noActionSince) / 1000) : 0,
     stallThresholdSec: Math.round(STALL_REPORT_MS / 1000),
     takeovers: STATE.takeovers,

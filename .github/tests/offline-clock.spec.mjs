@@ -1,0 +1,75 @@
+import { test, expect } from "@playwright/test";
+
+test("休眠恢复只结算一次真实时间收益和备份计时", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => new Promise(resolve => {
+    GameIntervals.stop();
+    GameSpeed.set(16);
+    player.options.hibernationCatchup = true;
+    player.options.offlineTicks = 10;
+    GameStorage.ignoreBackupTimer = false;
+    const backupBefore = player.backupTimer;
+    let darkMatterMs = 0;
+    let memoryMs = 0;
+    const darkTick = DarkMatterDimensions.tick.bind(DarkMatterDimensions);
+    const memoryTick = Ra.memoryTick.bind(Ra);
+    DarkMatterDimensions.tick = elapsed => {
+      darkMatterMs += elapsed;
+      return darkTick(elapsed);
+    };
+    Ra.memoryTick = (elapsed, ...args) => {
+      memoryMs += elapsed;
+      return memoryTick(elapsed, ...args);
+    };
+    const postLoad = GameStorage.postLoadStuff.bind(GameStorage);
+    GameStorage.postLoadStuff = () => {
+      postLoad();
+      GameIntervals.stop();
+      resolve({ darkMatterMs, memoryMs, backupDelta: player.backupTimer - backupBefore });
+    };
+    player.lastUpdate = Date.now() - 65000;
+    gameLoop();
+  }));
+  expect(result.backupDelta).toBeGreaterThanOrEqual(65000);
+  expect(result.backupDelta).toBeLessThan(65100);
+  expect(result.darkMatterMs).toBeCloseTo(result.backupDelta * 4, 4);
+  expect(result.memoryMs).toBeCloseTo(result.backupDelta * 4, 4);
+});
+
+test("离线黑洞估算、微步切分与实际相位推进采用同一时间轴", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    GameSpeed.set(16);
+    player.blackHole[0].unlocked = true;
+    player.blackHole[0].phase = BlackHole(1).interval - 10;
+    player.blackHolePause = false;
+    const projected = [];
+    const remaining = [];
+    let advancedPhaseMs = 0;
+    const estimate = BlackHoles.calculateGameTimeFromRealTime.bind(BlackHoles);
+    BlackHoles.calculateGameTimeFromRealTime = (...args) => {
+      projected.push(args[0]);
+      return estimate(...args);
+    };
+    const split = BlackHoles.calculateOfflineTick.bind(BlackHoles);
+    BlackHoles.calculateOfflineTick = (...args) => {
+      remaining.push(args[0]);
+      return split(...args);
+    };
+    const advance = BlackHoles.updatePhases.bind(BlackHoles);
+    BlackHoles.updatePhases = phaseMs => {
+      advancedPhaseMs += phaseMs;
+      return advance(phaseMs);
+    };
+    simulateTime(10, false, true);
+    GameIntervals.stop();
+    return { projectedFirst: projected[0], splitFirst: remaining[0], splits: remaining.length, advancedPhaseMs };
+  });
+  expect(result.projectedFirst).toBe(40);
+  expect(result.splitFirst).toBe(40);
+  expect(result.splits).toBe(50);
+  expect(result.advancedPhaseMs).toBeCloseTo(40000, 4);
+});

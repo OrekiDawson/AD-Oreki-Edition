@@ -230,10 +230,16 @@ function makeGame() {
     Speedrun: { isPausedAtStart: () => false },
     GameEnd: { creditsEverClosed: false },
     setInterval: (handler, delay) => {
-      activeTimers.set(++nextTimerId, { handler, delay });
+      activeTimers.set(++nextTimerId, { handler, delay, type: "repeat" });
       return nextTimerId;
     },
     clearInterval: id => activeTimers.delete(id),
+    setTimeout: (handler, delay) => {
+      const id = ++nextTimerId;
+      activeTimers.set(id, { handler: () => { activeTimers.delete(id); handler(); }, delay, type: "once" });
+      return id;
+    },
+    clearTimeout: id => activeTimers.delete(id),
     simulateTime: (...args) => simulation.push(args),
     Date: { now: () => env.now },
     OFFLINE_SIMULATION_MODE,
@@ -270,6 +276,31 @@ test("生产计时器在后台不重启，保留离线模拟显式停止的状�
   intervals.resumeFromBackground();
   assert.equal(activeTimers.size, 3);
   assert.equal(intervals.gameLoop.isStarted, false);
+});
+
+test("后台恢复已到自动保存期限时只立即尝试一次，后续沿用设置周期", () => {
+  const { env, activeTimers } = makeGame();
+  const { GameIntervals: intervals, GameStorage: storage } = env;
+  storage.lastSaveTime = env.now - 70_000;
+  let attempts = 0;
+  storage.save = () => { attempts++; return false; };
+  intervals.save.start();
+  intervals.suspendForBackground();
+  assert.equal(activeTimers.size, 0);
+  intervals.resumeFromBackground();
+  const first = [...activeTimers.values()][0];
+  assert.equal(first.type, "once");
+  assert.equal(first.delay, 0);
+  first.handler();
+  assert.equal(attempts, 1);
+  const repeat = [...activeTimers.values()][0];
+  assert.equal(repeat.type, "repeat");
+  assert.equal(repeat.delay, 30_000);
+  assert.equal(activeTimers.size, 1);
+  repeat.handler();
+  assert.equal(attempts, 2);
+  intervals.save.stop();
+  assert.equal(activeTimers.size, 0);
 });
 
 test("实际恢复入口结算长间隔一次，且先扣除已存储的真实时间", () => {

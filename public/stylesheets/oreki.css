@@ -1826,7 +1826,9 @@
 
 .c-oreki-sched__input {
   display: flex;
+  flex-direction: row;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
   padding: 0.6rem 0.9rem;
   box-sizing: border-box;
@@ -1850,6 +1852,12 @@
 @media screen and (max-width: 600px) {
   .c-oreki-sched__row {
     flex-direction: column;
+  }
+
+  .c-oreki-sched__row > .c-oreki-sched__info,
+  .c-oreki-sched__row > .c-oreki-sched__input {
+    width: 100%;
+    min-width: 0;
   }
 }
 
