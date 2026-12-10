@@ -389,8 +389,8 @@ export const OrekiEndgameAutomation = {
 
     // IU25 由 driveLaitela 独占，保证购买和挑战离场在同一拍处理。
     try {
-      const entrance = ImaginaryUpgrade(15);
-      if (!entrance.isBought && entrance.purchase() === true) {
+      const laitelaUnlockUpgrade = ImaginaryUpgrade(15);
+      if (!laitelaUnlockUpgrade.isBought && laitelaUnlockUpgrade.purchase() === true) {
         this._iuBought[15] = (this._iuBought[15] || 0) + 1;
       }
     } catch (error) {
@@ -404,7 +404,9 @@ export const OrekiEndgameAutomation = {
     const toStore = equipped.slice(1);
     if (!toStore.length) return true;
     if (Glyphs.freeInventorySpace < toStore.length) return false;
-    for (const glyph of toStore) Glyphs.unequip(glyph.idx);
+    for (const glyph of toStore) {
+      if (!Glyphs.unequip(glyph.idx)) return false;
+    }
     return Glyphs.activeWithoutCompanion.length <= 1;
   },
 
