@@ -58,6 +58,9 @@ export function replicantiGalaxyRequest() {
 // Returns the remaining unused gain factor
 function fastReplicantiBelow308(log10GainFactor, isAutobuyerActive) {
   const shouldBuyRG = isAutobuyerActive && !RealityUpgrade(6).isLockingMechanics;
+  // In Doom an already affordable galaxy resets the whole starting balance.
+  // Only the production in this tick can grow Replicanti after that reset.
+  if (Pelle.isDoomed && shouldBuyRG && Replicanti.galaxies.canBuyMore) replicantiGalaxy(true);
   // More than e308 galaxies per tick causes the game to die, and I don't think it's worth the performance hit of
   // Decimalifying the entire calculation.  And yes, this can and does actually happen super-lategame.
   const uncappedAmount = DC.E1.pow(log10GainFactor.plus(Replicanti.amount.log10()));
@@ -85,6 +88,7 @@ function fastReplicantiBelow308(log10GainFactor, isAutobuyerActive) {
   const remainingGain = log10GainFactor.minus(maxUsedGain).clampMin(0);
   Replicanti.amount = Decimal.pow10(replicantiExponent - gainNeededPerRG * toBuy)
     .clampMax(replicantiCap());
+  if (Pelle.isDoomed && toBuy > 0) player.replicanti.timer = 0;
   addReplicantiGalaxies(toBuy);
   return remainingGain;
 }

@@ -12,6 +12,52 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("佩勒快速复制只保留购买星系重置之后的增长", () => {
+  const source = readFileSync(new URL("../../src/core/replicanti.js", import.meta.url), "utf8");
+  const fastPath = source.slice(source.indexOf("function addReplicantiGalaxies("),
+    source.indexOf("// When the amount is exactly the cap")).replace(/^export /gm, "");
+  const threshold = Decimal.NUMBER_MAX_VALUE.log10();
+  function run({ initial, growth, doomed = true, max = 5, bulk = false, locked = false }) {
+    const player = { replicanti: { timer: 9, galaxies: 0 }, requirementChecks: { eternity: { noRG: true } } };
+    const Replicanti = {
+      amount: Decimal.pow10(initial),
+      galaxies: {
+        max,
+        get canBuyMore() {
+          return Replicanti.amount.gte(Decimal.NUMBER_MAX_VALUE) && player.replicanti.galaxies < max;
+        },
+        get gain() {
+          return bulk ? Math.min(max, Math.floor(Replicanti.amount.log10() / threshold)) : 1;
+        },
+      },
+    };
+    const fast = vm.runInNewContext(`${fastPath}\nfastReplicantiBelow308;`, {
+      player, Replicanti, Decimal, LOG10_MAX_VALUE: threshold,
+      DC: { D1: new Decimal(1), E1: new Decimal(10) },
+      Pelle: { isDoomed: doomed },
+      RealityUpgrade: () => ({ isLockingMechanics: locked }),
+      Achievement: () => ({ isUnlocked: bulk }),
+      PelleUpgrade: { replicantiGalaxyEM40: { canBeApplied: true } },
+      EternityMilestone: { replicantiNoReset: { isReached: true } },
+      replicantiCap: () => Decimal.NUMBER_MAX_VALUE,
+    });
+    const remaining = fast(new Decimal(growth), true);
+    return { galaxies: player.replicanti.galaxies, timer: player.replicanti.timer,
+      amountExp: Math.round(Replicanti.amount.log10()), remaining: Math.round(remaining.toNumber()) };
+  }
+  assert.deepEqual(run({ initial: threshold + 60, growth: 2 }),
+    { galaxies: 1, timer: 0, amountExp: 2, remaining: 0 });
+  assert.deepEqual(run({ initial: threshold * 2 + 60, growth: 2, bulk: true }),
+    { galaxies: 2, timer: 0, amountExp: 2, remaining: 0 });
+  assert.deepEqual(run({ initial: threshold - 2, growth: threshold + 5 }),
+    { galaxies: 2, timer: 0, amountExp: 3, remaining: 0 });
+  assert.deepEqual(run({ initial: threshold + 60, growth: threshold + 2, max: 1 }),
+    { galaxies: 1, timer: 0, amountExp: 308, remaining: 2 });
+  assert.equal(run({ initial: threshold - 2, growth: 5, locked: true }).galaxies, 0);
+  assert.deepEqual(run({ initial: threshold + 60, growth: 2, doomed: false }),
+    { galaxies: 1, timer: 9, amountExp: 62, remaining: 0 });
+});
+
 test("永恒挑战研究只有满足门槛并真实扣费后才记为曾解锁", () => {
   const source = readFileSync(new URL("../../src/core/time-studies/ec-time-study.js", import.meta.url), "utf8");
   const classSource = source.slice(source.indexOf("class ECTimeStudyState"), source.indexOf("ECTimeStudyState.studies ="));
