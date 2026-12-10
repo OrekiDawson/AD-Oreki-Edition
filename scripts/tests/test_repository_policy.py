@@ -56,6 +56,14 @@ class RepositoryPolicyTests(unittest.TestCase):
         previous = b"previous content\n"
         self.assertTrue(check(path="assets/records.dat", blob=previous + marker, previous=previous))
 
+    def test_pem_body_changes_are_detected_without_rejecting_unchanged_blocks(self):
+        opening = b"-----BEGIN " + b"RSA PRIVATE KEY-----\n"
+        closing = b"\n-----END " + b"RSA PRIVATE KEY-----"
+        previous = opening + b"U3ludGhldGljIG9sZCBmaXh0dXJl" + closing
+        modified = opening + b"U3ludGhldGljIG5ldyBmaXh0dXJl" + closing
+        self.assertFalse(check(path="assets/records.dat", blob=previous + b"\nother text", previous=previous))
+        self.assertTrue(check(path="assets/records.dat", blob=modified, previous=previous))
+
     def test_renamed_keystore_is_treated_as_sensitive_new_path(self):
         self.assertTrue(check(path="credentials/prod.jks", is_new=True))
 

@@ -26,6 +26,9 @@ BLOCKED_NEW_NAMES = {
 BLOCKED_NEW_SUFFIXES = {".jks", ".keystore", ".p12", ".pfx", ".key"}
 SECRET_MARKERS = re.compile(
     rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"
+    # Compare complete PEM blocks byte for byte before allowing an existing marker.
+    # Keep detecting a standalone header when the block is incomplete.
+    rb"(?:\r?\n(?:[^\r\n-][^\r\n]*\r?\n|\r?\n)*-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----)?"
     rb"|github_pat_[A-Za-z0-9_]{20,}"
     rb"|gh[pousr]_[A-Za-z0-9]{20,}"
     rb"|sk-proj-[A-Za-z0-9_-]{20,}"
