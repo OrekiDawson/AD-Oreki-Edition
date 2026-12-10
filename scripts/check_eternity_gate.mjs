@@ -283,18 +283,25 @@ player.challenge.eternity.unlocked = 0;
   const savedChallenge = globalThis.EternityChallenge;
   const savedTimeStudy = globalThis.TimeStudy;
   const savedRealEternityAllowed = A.realEternityAllowed;
+  const savedRespec = globalThis.respecTimeStudies;
+  const originalRespecMark = A._fullEcRespec;
+  const originalRespecCount = A._respecCount;
   const purchases = [];
   let started = 0;
+  let ecPurchasable = 5;
+  let running = false;
+  let respecs = 0;
   player.challenge.eternity.unlocked = 0;
   env.ecCompletions = [5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-  globalThis.EternityChallenge = Object.assign(id => ({
+  globalThis.EternityChallenge = id => ({
     id,
     get completions() { return env.ecCompletions[id - 1] || 0; },
     get maxCompletions() { return 5; },
-    get isRunning() { return false; },
+    get isRunning() { return running; },
     get isUnlocked() { return player.challenge.eternity.unlocked === id; },
     start() { started = id; return true; },
-  }), { isRunning: false });
+  });
+  Object.defineProperty(globalThis.EternityChallenge, "isRunning", { get: () => running });
   globalThis.TimeStudy = Object.assign(
     id => ({
       get isBought() { return false; },
@@ -304,13 +311,13 @@ player.challenge.eternity.unlocked = 0;
     {
       eternityChallenge: id => ({
         get isBought() { return false; },
-        get canBeBought() { return id === 5; },
+        get canBeBought() { return id === ecPurchasable; },
         config: { requirement: id === 4 ? [143] : [171] },
         purchaseUntil() { purchases.push(`ec-until:${id}`); return false; },
         purchase() {
           purchases.push(`ec:${id}`);
-          if (id === 5) {
-            player.challenge.eternity.unlocked = 5;
+          if (id === ecPurchasable) {
+            player.challenge.eternity.unlocked = id;
             return true;
           }
           return false;
@@ -325,7 +332,41 @@ player.challenge.eternity.unlocked = 0;
       && purchases.includes("ec:5")
       && started === 5,
     `advanced=${advanced} started=${started} purchases=${purchases.join(",")}`);
+  player.challenge.eternity.unlocked = 0;
+  env.ecCompletions = [5, 5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0];
+  globalThis.OrekiIu15Sprint = { skipEc7: true };
+  purchases.length = 0;
+  A.buyEcStudiesAndStart();
+  check("IU15 冲刺期间自动化不会购买 EC7 研究", !purchases.includes("ec:7"));
+  player.challenge.eternity.unlocked = 7;
+  started = 0;
+  globalThis.respecTimeStudies = auto => {
+    if (!auto) throw new Error("托管洗点必须调用原版自动入口");
+    respecs++;
+    player.challenge.eternity.unlocked = 0;
+  };
+  ecPurchasable = 8;
+  running = true;
+  check("IU15 冲刺不对玩家正在进行的挑战自动洗点",
+    A.buyEcStudiesAndStart() === false && respecs === 0 && started === 0);
+  running = false;
+  check("IU15 冲刺通过原版洗点入口释放闲置 EC7 的解锁槽",
+    A.buyEcStudiesAndStart() === false && respecs === 1 && started === 0 && player.challenge.eternity.unlocked === 0);
+  check("释放后下一轮仍可按原版入口推进 EC8",
+    A.buyEcStudiesAndStart() === true && respecs === 1 && started === 8);
+  player.challenge.eternity.unlocked = 7;
+  env.ecCompletions = Array(12).fill(5);
+  env.ecCompletions[6] = 0;
+  check("没有其他待做挑战时不因为 IU15 冲刺洗点",
+    A.buyEcStudiesAndStart() === false && respecs === 1 && started === 8);
+  globalThis.OrekiIu15Sprint.skipEc7 = false;
+  check("冲刺结束后仍可从原版入口自动启动 EC7",
+    A.buyEcStudiesAndStart() === true && started === 7);
+  delete globalThis.OrekiIu15Sprint;
   A.realEternityAllowed = savedRealEternityAllowed;
+  A._fullEcRespec = originalRespecMark;
+  A._respecCount = originalRespecCount;
+  globalThis.respecTimeStudies = savedRespec;
   globalThis.TimeStudy = savedTimeStudy;
   globalThis.EternityChallenge = savedChallenge;
   player.challenge.eternity.unlocked = 0;
