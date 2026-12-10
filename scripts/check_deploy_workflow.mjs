@@ -175,14 +175,27 @@ gh() {
     *"/branches/main"*) printf '%s\n' "$SHA" ;;
     *"/deploy-static-release.yml/runs?"*)
       local request_id='99-2'
-      [[ "$DELIVERY_MODE" != fresh ]] || request_id='100-1'
-      if [[ "$DELIVERY_MODE" == fresh && ! -e dispatched ]]; then
+      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|duplicate_new_request) request_id='100-1' ;; esac
+      if [[ "$DELIVERY_MODE" == temporary_query_failure && -e dispatched && ! -e checked ]]; then
+        touch checked
+        return 1
+      fi
+      if [[ ( "$DELIVERY_MODE" == fresh || "$DELIVERY_MODE" == temporary_query_failure || "$DELIVERY_MODE" == duplicate_new_request ) && ! -e dispatched ]]; then
         printf '[{"workflow_runs":[]}]\n'
+      elif [[ "$DELIVERY_MODE" == retry_failed_delivery && ! -e dispatched ]]; then
+        jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · 99-2" '
+          [{workflow_runs:[{id:122,path:".github/workflows/deploy-static-release.yml",head_branch:"main",
+           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title,
+           status:"completed",conclusion:"failure"}]}]'
       else
+        [[ ! -e dispatched || "$*" == *"created=>="* ]] || return 1
         jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" --arg mode "$DELIVERY_MODE" '
           {id:123, path:".github/workflows/deploy-static-release.yml", head_branch:"main",
-           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title} |
-          if $mode == "duplicate" then [.,(.|.id=124)] else [.] end | [{workflow_runs:.}]'
+           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title,
+           status:"completed",conclusion:"success"} |
+          if $mode == "duplicate_new_request" or $mode == "duplicate_historical_request"
+          then [.,(. | .id=124 | .status="in_progress" | .conclusion=null)]
+          else [.] end | [{workflow_runs:.}]'
       fi
       ;;
     *"/dispatches --input -"*) cat > dispatched ;;
@@ -193,7 +206,7 @@ gh() {
        path:".github/workflows/ci.yml",event:"push",conclusion:"success"}' ;;
     *"run download"*)
       local request_id='99-2' tested="$TESTED_WASM"
-      [[ "$DELIVERY_MODE" != fresh ]] || request_id='100-1'
+      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery) request_id='100-1' ;; esac
       [[ "$DELIVERY_MODE" != bad_wasm ]] || tested="$(printf '%064d' 0)"
       mkdir -p pages-delivery-receipt
       jq -cn --arg request "$request_id" --arg key "$SHA-$ARTIFACT_ID" --arg sha "$SHA" \
@@ -208,7 +221,8 @@ gh() {
 timeout() { shift; "$@"; }
 sleep() { :; }
 `;
-  for (const scenario of ["fresh", "existing", "duplicate", "bad_wasm"]) {
+  for (const scenario of ["fresh", "existing", "temporary_query_failure", "retry_failed_delivery",
+    "duplicate_new_request", "duplicate_historical_request", "bad_wasm"]) {
     rmSync(join(workspace, "dispatched"), { force: true });
     rmSync(output, { force: true });
     const delivery = spawnSync("bash", ["-s"], {
@@ -224,10 +238,16 @@ sleep() { :; }
       encoding: "utf8",
     });
     assert.ifError(delivery.error);
-    const success = scenario === "fresh" || scenario === "existing";
+    const success = !["duplicate_new_request", "duplicate_historical_request", "bad_wasm"].includes(scenario);
     assert.equal(delivery.status === 0, success, `${scenario}: ${delivery.stderr} ${delivery.stdout}`);
     assert.equal(existsSync(output), success);
-    assert.equal(existsSync(join(workspace, "dispatched")), scenario === "fresh");
+    assert.equal(existsSync(join(workspace, "dispatched")),
+      !["existing", "duplicate_historical_request", "bad_wasm"].includes(scenario));
+    if (scenario === "duplicate_historical_request") {
+      assert.match(delivery.stdout, /历史回执中同一发布请求对应多个运行/);
+    } else if (scenario === "duplicate_new_request") {
+      assert.match(delivery.stderr, /同一请求存在多个部署运行/);
+    }
     if (scenario === "fresh") {
       const payload = JSON.parse(readFileSync(join(workspace, "dispatched"), "utf8")).client_payload;
       assert.equal(payload.delivery_key, `${tested}-46`);

@@ -2,23 +2,45 @@
 """Validate staged Pages bytes BEFORE git push. No external dependencies."""
 from __future__ import annotations
 
+import posixpath
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
+
+
+SITE_URL = "https://oreki.net/index.html"
+SITE_ORIGIN = ("https", "oreki.net", 443)
 
 
 class References(HTMLParser):
     def __init__(self):
         super().__init__()
         self.refs: list[str] = []
+        self.base_href: str | None = None
+        self.template_depth = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
+        if tag == "template":
+            self.template_depth += 1
+        if tag == "base" and not self.template_depth and self.base_href is None and "href" in values:
+            self.base_href = values["href"] or ""
         if tag == "link" and values.get("href"):
             self.refs.append(values["href"])
         if tag in {"script", "source", "img"} and values.get("src"):
             self.refs.append(values["src"])
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "template" and self.template_depth:
+            self.template_depth -= 1
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        # HTML 模板不是空元素，开始标签末尾的斜线不会关闭模板。
+        if tag == "template":
+            self.handle_starttag(tag, attrs)
+        else:
+            super().handle_startendtag(tag, attrs)
 
 
 def validate_site(folder: Path) -> list[str]:
@@ -38,12 +60,32 @@ def validate_site(folder: Path) -> list[str]:
         return errors
     parser = References()
     parser.feed(index.read_text(encoding="utf-8"))
+    try:
+        base = urljoin(SITE_URL, parser.base_href or "")
+        base_reference = urlsplit(base)
+        if base_reference.scheme in {"data", "javascript"}:
+            base, base_folder = SITE_URL, "/"
+        else:
+            base_folder = posixpath.dirname(base_reference.path)
+    except ValueError:
+        base, base_folder = SITE_URL, "/"
     for url in parser.refs:
-        parsed = urlsplit(url)
-        if parsed.scheme or parsed.netloc or not parsed.path:
-            continue
         try:
-            decoded = unquote(parsed.path)
+            if url.startswith(("#", "?")):
+                continue
+            reference = urlsplit(url)
+            parsed = urlsplit(urljoin(base, url))
+            port = parsed.port if parsed.port is not None else 443
+            if (parsed.scheme, parsed.hostname, port) != SITE_ORIGIN:
+                if not (reference.scheme or reference.netloc):
+                    errors.append(f"Local HTML asset resolves outside the site: {url}")
+                continue
+            raw_path = reference.path
+            if not (reference.scheme or reference.netloc or raw_path.startswith("/")):
+                raw_path = posixpath.join(base_folder, raw_path)
+            decoded = unquote(raw_path) or "/"
+            if decoded.endswith("/"):
+                decoded += "index.html"
             target = (root / decoded.lstrip("/")).resolve()
             target.relative_to(root)
         except (ValueError, OSError):

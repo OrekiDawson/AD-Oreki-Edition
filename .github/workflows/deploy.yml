@@ -19,10 +19,6 @@ permissions:
   issues: read
   pull-requests: read
 
-concurrency:
-  group: oreki-web-production-request
-  cancel-in-progress: false
-
 jobs:
   gate:
     name: 验证精确的主干 CI 与发布资格
@@ -181,6 +177,9 @@ jobs:
     name: 将合格制品交付 Web 发布仓
     needs: gate
     if: needs.gate.outputs.ready == 'true'
+    concurrency:
+      group: oreki-web-production-request
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     environment: web-production
     timeout-minutes: 55
@@ -218,15 +217,37 @@ jobs:
           delivery_key="$SHA-$ARTIFACT_ID"
           title_prefix="静态交付 $delivery_key · "
           lookup_delivery() {
-            gh api --paginate --slurp "repos/$PAGES_REPO/actions/workflows/deploy-static-release.yml/runs?branch=main&event=repository_dispatch&per_page=100" |
+            local since="${1:-}"
+            local endpoint="repos/$PAGES_REPO/actions/workflows/deploy-static-release.yml/runs?branch=main&event=repository_dispatch&per_page=100"
+            local -a query=()
+            if [[ -n "$since" ]]; then query=(--method GET -f "created=>=$since"); fi
+            gh api --paginate --slurp "${query[@]}" "$endpoint" |
               jq -c --arg prefix "$title_prefix" '
                 [.[].workflow_runs[] | select(.path == ".github/workflows/deploy-static-release.yml" and
                   .head_repository.id == 1437323812 and .head_branch == "main" and .event == "repository_dispatch") |
                   select(.display_title | startswith($prefix))] | unique_by(.id)'
           }
 
-          matches="$(lookup_delivery)"
-          if [[ "$(jq -r length <<< "$matches")" == 0 ]]; then
+          # 瞬时读取故障不能被当作没有运行，否则会重复派发。
+          matches=''
+          for attempt in 1 2 3; do
+            if matches="$(lookup_delivery)"; then break; fi
+            sleep 5
+          done
+          [[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
+          if jq -e 'group_by(.display_title) | any(length > 1)' <<< "$matches" >/dev/null; then
+            echo '::error::历史回执中同一发布请求对应多个运行'
+            exit 1
+          fi
+          last="$(jq -c 'map(select(.conclusion == "success")) | max_by(.id)' <<< "$matches")"
+          if [[ "$last" == null ]]; then
+            last="$(jq -c 'map(select(.status != "completed")) | max_by(.id)' <<< "$matches")"
+          fi
+          if [[ "$last" == null ]]; then
+            attempts="$(jq -r length <<< "$matches")"
+            [[ "$attempts" -lt 3 ]] || { echo '::error::同一制品已用完三次派发机会'; exit 1; }
+            # 仅新发时轮询最近的运行；失败的已有部署不重复等待。
+            dispatched_since="$(date -u -d '1 minute ago' +%Y-%m-%dT%H:%M:%SZ)"
             request="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
               --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
@@ -237,17 +258,22 @@ jobs:
               gh api --method POST "repos/$PAGES_REPO/dispatches" --input -
             printf '### 已发送静态部署请求 %s\n\n- 主工程 %s\n- 制品 %s (%s)\n' \
               "$request" "$SHA" "$ARTIFACT_ID" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+            queried=false
+            for attempt in $(seq 1 30); do
+              if matches="$(lookup_delivery "$dispatched_since")"; then
+                queried=true
+                last="$(jq -c --arg title "$title_prefix$request" '
+                  map(select(.display_title == $title)) |
+                  if length > 1 then error("同一请求存在多个部署运行") else .[0] end' <<< "$matches")"
+                if [[ "$last" != null ]]; then break; fi
+              fi
+              sleep 5
+            done
+            [[ "$queried" == true ]] || { echo '::error::发布回执查询持续失败'; exit 1; }
           fi
-          for attempt in $(seq 1 30); do
-            case "$(jq -r length <<< "$matches")" in
-              0) sleep 5; matches="$(lookup_delivery)" ;;
-              1) break ;;
-              *) echo '::error::同一制品匹配多个部署运行'; exit 1 ;;
-            esac
-          done
-          [[ "$(jq -r length <<< "$matches")" == 1 ]] || { echo '::error::未找到唯一的制品部署运行'; exit 1; }
-          pages_run="$(jq -r '.[0].id' <<< "$matches")"
-          request="$(jq -r --arg prefix "$title_prefix" '.[0].display_title | ltrimstr($prefix)' <<< "$matches")"
+          [[ "$last" != null ]] || { echo '::error::尚未找到本次派发对应的部署运行'; exit 1; }
+          pages_run="$(jq -r .id <<< "$last")"
+          request="$(jq -r --arg prefix "$title_prefix" '.display_title | ltrimstr($prefix)' <<< "$last")"
           [[ "$pages_run" =~ ^[1-9][0-9]*$ ]] || { echo '::error::未找到本次部署运行'; exit 1; }
           [[ "$request" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
           echo "- [发布回执](https://github.com/$PAGES_REPO/actions/runs/$pages_run)" >> "$GITHUB_STEP_SUMMARY"

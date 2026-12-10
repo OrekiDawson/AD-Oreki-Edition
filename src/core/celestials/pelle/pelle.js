@@ -99,9 +99,9 @@ export const Pelle = {
     for (const res of AlchemyResources.all) res.amount = 0;
     AutomatorBackend.stop();
 
-    // Force-unhide all tabs except for the shop tab, for which we retain the hide state instead
-    const shopTab = ~1 & (1 << GameDatabase.tabs.find(t => t.key === "shop").id);
-    player.options.hiddenTabBits &= shopTab;
+    // 旧版仍保留商店标签时保留其隐藏位；移除商店的客户端直接恢复游戏标签。
+    const shopTab = GameDatabase.tabs.find(tab => tab.key === "shop");
+    player.options.hiddenTabBits &= shopTab ? 1 << shopTab.id : 0;
 
     // Force unhide MOST subtabs, although some of the tabs get ignored since they don't contain any
     // meaningful interactable gameplay elements in Doomed

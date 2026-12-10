@@ -22,13 +22,14 @@ def is_link(path: Path) -> bool:
     return path.is_symlink() or (hasattr(path, "is_junction") and path.is_junction())
 
 
-def build_shared_wasm() -> Path:
-    target = ROOT / "crates" / "oreki-core" / "target"
+def build_shared_wasm(root: Path = ROOT, *, cargo_env: dict[str, str] | None = None) -> Path:
+    crate = root / "crates" / "oreki-core"
+    target = crate / "target"
     subprocess.run([
-        "cargo", "build", "--manifest-path", str(ROOT / "crates" / "oreki-core" / "Cargo.toml"),
+        "cargo", "build", "--manifest-path", str(crate / "Cargo.toml"),
         "--target-dir", str(target), "--locked", "--offline", "--release",
         "--target", "wasm32-unknown-unknown", "--jobs", "1",
-    ], cwd=ROOT, check=True)
+    ], cwd=root, env=cargo_env, check=True)
     return target / "wasm32-unknown-unknown" / "release" / "oreki_core.wasm"
 
 

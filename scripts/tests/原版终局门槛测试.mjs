@@ -12,6 +12,290 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("旧档符文重复占位可无损恢复，真正超容量时不修改原记录", t => {
+  const source = readFileSync(new URL("../../src/core/glyphs/glyph-core.js", import.meta.url), "utf8");
+  const start = source.indexOf("export const Glyphs = ");
+  const end = source.indexOf("class GlyphSacrificeState", start);
+  const first = { id: 1, idx: 10 };
+  const stacked = { id: 2, idx: 10 };
+  const outOfBounds = { id: 3, idx: 120 };
+  const save = { inventory: [first, stacked, outOfBounds], active: [], protectedRows: 1 };
+  const notifications = [];
+  const glyphs = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\nGlyphs;`, {
+    player: { reality: { glyphs: save } }, Pelle: { isDoomed: false },
+    Effects: { sum: () => 0 }, RealityUpgrade: () => ({}),
+    EventHub: { dispatch: event => notifications.push(event) }, GAME_EVENT: { GLYPHS_CHANGED: "changed" },
+  });
+  glyphs.refresh();
+  assert.deepEqual(save.inventory, [first, stacked, outOfBounds]);
+  assert.deepEqual(save.inventory.map(glyph => glyph.idx), [10, 11, 12]);
+  assert.deepEqual(notifications, ["changed"]);
+
+  save.inventory = Array.from({ length: 120 }, (_, idx) => ({ idx, id: idx + 1 }));
+  const excess = { idx: 10, id: 121 };
+  save.inventory.push(excess);
+  const previous = glyphs.inventory;
+  assert.throws(() => glyphs.refresh(), /无法无损恢复/);
+  assert.equal(glyphs.inventory, previous);
+  assert.equal(save.inventory.length, 121);
+  assert.equal(save.inventory.at(-1), excess);
+  assert.equal(excess.idx, 10);
+  assert.deepEqual(notifications, ["changed"]);
+
+  const original = {
+    Glyphs: globalThis.Glyphs, Modal: globalThis.Modal, storage: globalThis.GameStorage,
+    slot: GameStorage.currentSlot, saves: GameStorage.saves,
+  };
+  t.after(() => {
+    Object.assign(globalThis, { Glyphs: original.Glyphs, Modal: original.Modal, GameStorage: original.storage });
+    Object.assign(GameStorage, { currentSlot: original.slot, saves: original.saves });
+  });
+  globalThis.Glyphs = glyphs;
+  globalThis.Modal = { message: { show: message => notifications.push(message) } };
+  globalThis.GameStorage = GameStorage;
+  const tooMany = { reality: { glyphs: save } };
+  const current = { antimatter: 10 };
+  GameStorage.currentSlot = 0;
+  GameStorage.saves = { 0: current, 1: tooMany };
+  t.mock.method(GameStorage, "recoverCarryoverBeforeLoad", () => true);
+  const write = t.mock.method(GameStorage, "save", () => true);
+  const reserve = t.mock.method(GameStorage, "saveToReserveSlot", () => true);
+  GameStorage.loadSlot(1);
+  GameStorage.overwriteSlot(0, tooMany);
+  BackupEntry.methods.load.call({ save: tooMany });
+  assert.throws(() => GameStorage.loadPlayerObject(tooMany), /无法无损加载/);
+  assert.equal(GameStorage.currentSlot, 0);
+  assert.equal(GameStorage.saves[0], current);
+  assert.equal(GameStorage.saves[1], tooMany);
+  assert.equal(write.mock.callCount(), 0);
+  assert.equal(reserve.mock.callCount(), 0);
+});
+
+test("空转符文种子可恢复且合法种子的采样序列保持一致", () => {
+  const generator = readFileSync(new URL("../../src/core/glyphs/glyph-generator.js", import.meta.url), "utf8");
+  const start = generator.indexOf("class GlyphRNG");
+  const end = generator.indexOf("export const GlyphGenerator", start);
+  const math = readFileSync(new URL("../../src/core/math.js", import.meta.url), "utf8");
+  const mathStart = math.indexOf("window.xorshift32Update = function");
+  const mathEnd = math.indexOf("\n};", mathStart) + 3;
+  const output = vm.runInNewContext(`${math.slice(mathStart, mathEnd).replace("window.", "globalThis.")}\n` +
+    `${generator.slice(start, end)}\n` +
+    `const gaussian = GlyphRNG.SECOND_GAUSSIAN_DEFAULT_VALUE;
+     const normal = [0, 0x100000000, 1, 137].map(seed => new GlyphRNG(seed, gaussian).normal());
+     const regular = new GlyphRNG(137, gaussian);
+     regular.uniform();
+     JSON.stringify({ normal, unchangedState: regular.seed === xorshift32Update(137) });`,
+  {}, { timeout: 250 });
+  const { normal, unchangedState } = JSON.parse(output);
+  assert.ok(normal.every(Number.isFinite));
+  assert.equal(normal[0], normal[2]);
+  assert.equal(normal[1], normal[2]);
+  assert.equal(unchangedState, true);
+});
+
+test("特蕾莎最后一次注入只扣除实际进入容器的现实机器", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/teresa.js", import.meta.url), "utf8");
+  const start = source.indexOf("export const Teresa = ");
+  const end = source.indexOf("class PerkShopUpgradeState", start);
+  const storage = { pouredAmount: 0 };
+  let previousCharge = 0;
+  let unlockChecks = 0;
+  const currency = {
+    value: new Decimal(1e18),
+    subtract(amount) { previousCharge = amount; this.value = this.value.minus(amount); },
+  };
+  const teresa = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\nTeresa;`, {
+    player: { celestials: { teresa: storage } }, Quotes: {}, Currency: { realityMachines: currency },
+    TeresaUnlocks: { all: [{ unlock() { unlockChecks++; } }] },
+  });
+  storage.pouredAmount = teresa.pouredAmountCap - 1e16;
+  const remaining = teresa.pouredAmountCap - storage.pouredAmount;
+  const balance = currency.value;
+  teresa.pourRM(1);
+  assert.equal(storage.pouredAmount, teresa.pouredAmountCap);
+  assert.equal(previousCharge, remaining);
+  assert.equal(currency.value.eq(balance.minus(remaining)), true);
+  assert.equal(unlockChecks, 1);
+  teresa.pourRM(1);
+  assert.equal(unlockChecks, 1);
+  assert.equal(currency.value.eq(balance.minus(remaining)), true);
+});
+
+test("无名氏的真实时间储存遵守解锁条件和精确上限", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/enslaved.js", import.meta.url), "utf8");
+  const start = source.indexOf("export const Enslaved = ");
+  const end = source.indexOf("class EnslavedProgressState", start);
+  const storage = { isStoringReal: false, isStoring: true, storedReal: 0 };
+  const eternity = { isUnlocked: false };
+  const player = { lastUpdate: 0, celestials: { enslaved: storage } };
+  const enslaved = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\nEnslaved;`, {
+    Quotes: {}, player, EffarigUnlock: { eternity }, Pelle: { isDoomed: false },
+    Ra: { unlocks: { improvedStoredTime: { effects: { realTimeCap: { effectOrDefault: () => 0 } } } } },
+    Date: { now: () => 10 },
+  });
+  enslaved.toggleStoreReal();
+  assert.equal(storage.isStoringReal, false);
+  assert.equal(storage.isStoring, true);
+  assert.equal(enslaved.isStoredRealTimeCapped, false);
+  eternity.isUnlocked = true;
+  enslaved.toggleStoreReal();
+  assert.equal(enslaved.isStoringRealTime, true);
+  assert.equal(storage.isStoring, false);
+  storage.storedReal = enslaved.storedRealTimeCap - 7;
+  enslaved.storeRealTime();
+  assert.equal(enslaved.isStoredRealTimeCapped, true);
+  assert.equal(storage.isStoringReal, false);
+  assert.equal(enslaved.isStoringRealTime, false);
+  enslaved.toggleStoreReal();
+  assert.equal(storage.isStoringReal, false);
+  storage.isStoringReal = true;
+  storage.isStoring = true;
+  eternity.isUnlocked = false;
+  enslaved.toggleStoreReal();
+  assert.equal(storage.isStoringReal, false);
+  assert.equal(storage.isStoring, true);
+});
+
+test("读取旧档最高位掩码时只统计 32 位并及时结束", () => {
+  const source = readFileSync(new URL("../../src/core/glyphs/glyph-effects.js", import.meta.url), "utf8");
+  const start = source.indexOf("export function countValuesFromBitmask");
+  const end = source.indexOf("// Returns both effect value", start);
+  const counts = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\n` +
+    "JSON.stringify([0, 0x7fffffff, 0x80000000, -2147483647, -1].map(countValuesFromBitmask));",
+  {}, { timeout: 250 });
+  assert.deepEqual(JSON.parse(counts), [0, 31, 1, 2, 32]);
+});
+
+test("退役商店标签后，初次进入佩勒仍恢复标签、显示台词并存档", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/pelle/pelle.js", import.meta.url), "utf8");
+  const start = source.indexOf("  initializeRun() {");
+  const end = source.indexOf("  get displayName()", start);
+  const options = { confirmations: {}, hiddenTabBits: -1, hiddenSubtabBits: [1, 1, 1] };
+  const player = {
+    options,
+    reality: { automator: { state: {} } },
+    celestials: { pelle: { doomed: false } },
+    auto: { antimatterDims: {} },
+    records: {},
+  };
+  const events = [];
+  const sandbox = {
+    player,
+    Glyphs: { harshAutoClean() {}, unequipAll: () => true, freeInventorySpace: 5,
+      addToInventory() {}, refreshActive() {} },
+    BASIC_GLYPH_TYPES: ["time", "dilation", "replication", "infinity", "power"],
+    GlyphGenerator: { doomedGlyph: type => ({ type }) },
+    BlackHoles: { arePaused: false },
+    respecTimeStudies() {},
+    Currency: { infinityPoints: { reset() {} } },
+    Autobuyer: { bigCrunch: {} },
+    AUTO_CRUNCH_MODE: { AMOUNT: 0 },
+    disChargeAll() {},
+    clearCelestialRuns() {},
+    AlchemyResources: { all: [] },
+    AutomatorBackend: { stop() {} },
+    GameDatabase: { tabs: [{ key: "dimensions", id: 0 }, { key: "statistics", id: 1 }, { key: "options", id: 2 }] },
+    GameStorage: { save: silent => events.push(["save", silent]) },
+    markReset: entering => events.push(["armageddon", entering]),
+    showQuote: () => events.push(["quote"]),
+  };
+  vm.runInNewContext(`const Pelle = { ${source.slice(start, end)}
+    get isDoomed() { return player.celestials.pelle.doomed; },
+    armageddon: markReset, quotes: { initial: { show: showQuote } } };
+    Pelle.initializeRun();`, sandbox);
+  assert.equal(player.celestials.pelle.doomed, true);
+  assert.equal(options.hiddenTabBits, 0);
+  assert.deepEqual(options.hiddenSubtabBits, [0, 1, 0]);
+  assert.deepEqual(events, [["armageddon", false], ["quote"], ["save", true]]);
+});
+
+test("薇的困难目标未解锁时保留纪录并及时返回", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/V.js", import.meta.url), "utf8");
+  const start = source.indexOf("class VRunUnlockState");
+  const end = source.indexOf("class VUnlockState", start);
+  const playerData = { runUnlocks: [0], runRecords: [0], runGlyphs: [[]], goalReductionSteps: [0] };
+  const notifications = [];
+  const sandbox = {
+    GameMechanicState: class {
+      constructor(config) { this.config = config; this.id = config.id; }
+    },
+    Decimal,
+    player: { celestials: { v: playerData } },
+    Glyphs: { active: [], copyForRecords: glyphs => glyphs },
+    V: { isFlipped: false, updateTotalRunUnlocks() {}, quotes: { all: [] } },
+    GameUI: { notify: { success: message => notifications.push(message) } },
+    formatInt: String,
+    goal: { id: 0, isHard: true, values: [10, 20], currentValue: () => 20, condition: () => true },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${source.slice(start, end)}\nconst unlock = new VRunUnlockState(goal);`, sandbox);
+  vm.runInContext("unlock.tryComplete();", sandbox, { timeout: 250 });
+  assert.equal(playerData.runRecords[0], 20);
+  assert.equal(playerData.runUnlocks[0], 0);
+  assert.deepEqual(notifications, []);
+
+  sandbox.V.isFlipped = true;
+  vm.runInContext("unlock.tryComplete(); unlock.tryComplete();", sandbox, { timeout: 250 });
+  assert.equal(playerData.runUnlocks[0], 2);
+  assert.equal(notifications.length, 2);
+});
+
+test("实际高阶进度保留旧存档的打破无限和复制器可见性", () => {
+  const source = readFileSync(new URL("../../src/core/player-progress.js", import.meta.url), "utf8")
+    .replace(/^export /gm, "");
+  const save = { break: false, eternities: 0, realities: 0 };
+  const replicanti = { areUnlocked: false };
+  const progress = vm.runInNewContext(`${source}\nPlayerProgress;`, { player: save, Replicanti: replicanti, Decimal });
+  assert.equal(progress.hasBroken(), false);
+  assert.equal(progress.replicantiUnlocked(), false);
+  save.break = true;
+  assert.equal(progress.hasBroken(), true);
+  assert.equal(progress.replicantiUnlocked(), false);
+  save.break = false;
+  replicanti.areUnlocked = true;
+  assert.equal(progress.replicantiUnlocked(), true);
+  replicanti.areUnlocked = false;
+  save.eternities = 1;
+  assert.equal(progress.hasBroken(), true);
+  assert.equal(progress.replicantiUnlocked(), true);
+  save.eternities = 0;
+  save.realities = 1;
+  assert.equal(progress.hasBroken(), true);
+  assert.equal(progress.replicantiUnlocked(), true);
+});
+
+test("导入保留已解锁的逐枚符文颜色和类型配色", () => {
+  const source = readFileSync(new URL("../../src/core/glyphs/glyph-cosmetics.js", import.meta.url), "utf8")
+    .replace(/^export /gm, "");
+  const unlockedColor = "B#336699";
+  const lockedColor = "W#bb66aa";
+  const equipped = { symbol: "★", color: unlockedColor };
+  const stored = { symbol: "◆", color: lockedColor };
+  const cosmetics = {
+    unlockedFromNG: ["earned"],
+    symbolMap: { time: "★", power: "◆" },
+    colorMap: { time: unlockedColor, power: lockedColor },
+  };
+  vm.runInNewContext(`${source}\nGlyphAppearanceHandler.clearInvalidCosmetics();`, {
+    GameDatabase: { reality: {
+      glyphTypes: {},
+      cosmeticGlyphs: {},
+      glyphCosmeticSets: {
+        earned: { id: "earned", symbol: ["★"], color: [unlockedColor] },
+        locked: { id: "locked", symbol: ["◆"], color: [lockedColor] },
+      },
+    } },
+    mapGameDataToObject: () => ({}),
+    player: { reality: { glyphs: { active: [equipped], inventory: [stored], cosmetics } } },
+    ShopPurchase: { allCosmeticSets: 0 },
+    ShopPurchaseData: { unlockedCosmetics: [] },
+  });
+  assert.deepEqual(equipped, { symbol: "★", color: unlockedColor, cosmetic: undefined });
+  assert.deepEqual(stored, { symbol: undefined, color: undefined, cosmetic: undefined });
+  assert.deepEqual(cosmetics.colorMap, { time: unlockedColor, power: undefined });
+  assert.deepEqual(cosmetics.symbolMap, { time: "★", power: undefined });
+});
+
 test("原版卸装无法入库时保留符文，成功时只通知完整状态", () => {
   const source = readFileSync(new URL("../../src/core/glyphs/glyph-core.js", import.meta.url), "utf8");
   const start = source.indexOf("export const Glyphs = ");

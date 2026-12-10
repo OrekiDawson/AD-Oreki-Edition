@@ -197,6 +197,7 @@ export const AutomatorData = {
   },
   createNewScript(content, name) {
     const newScript = AutomatorScript.create(name, content);
+    AutomatorBackend._scripts.push(newScript);
     GameUI.notify.automator(`导入脚本 "${name}"`);
     player.reality.automator.state.editorScript = newScript.id;
     AutomatorData.clearUndoData();
@@ -561,22 +562,19 @@ export const AutomatorBackend = {
 
   // Inverse of the operation performed by serializeAutomatorData(). Can throw an error for malformed inputs, but this
   // will always be caught farther up the call chain and interpreted properly as an invalid dataString.
-  deserializeAutomatorData(dataString) {
-    if (dataString === "") throw new Error("Attempted deserialization of empty string");
-    const dataArray = [];
-    let remainingData = dataString;
-    while (remainingData.length > 0) {
-      const segmentLength = Number(remainingData.slice(0, 5));
-      remainingData = remainingData.substr(5);
-      if (Number.isNaN(segmentLength) || remainingData.length < segmentLength) {
-        throw new Error("Inconsistent or malformed serialized automator data");
-      } else {
-        const segmentData = remainingData.slice(0, segmentLength);
-        remainingData = remainingData.substr(segmentLength);
-        dataArray.push(segmentData);
-      }
+  deserializeAutomatorData(dataString, expectedSegments) {
+    const data = [];
+    let offset = 0;
+    for (let segment = 0; segment < expectedSegments; segment++) {
+      const lengthField = dataString.slice(offset, offset + 5);
+      if (!/^[0-9]{5}$/u.test(lengthField)) throw new Error("自动机导出片段长度无效");
+      const start = offset + 5;
+      offset = start + Number(lengthField);
+      if (offset > dataString.length) throw new Error("自动机导出片段不完整");
+      data.push(dataString.slice(start, offset));
     }
-    return dataArray;
+    if (offset !== dataString.length) throw new Error("自动机导出包含多余内容");
+    return data;
   },
 
   // This exports only the text contents of the currently-visible script
@@ -594,7 +592,7 @@ export const AutomatorBackend = {
     let decoded, parts;
     try {
       decoded = GameSaveSerializer.decodeText(rawInput, "automator script");
-      parts = this.deserializeAutomatorData(decoded);
+      parts = this.deserializeAutomatorData(decoded, 2);
     } catch (e) {
       return null;
     }
@@ -626,9 +624,7 @@ export const AutomatorBackend = {
     if (!wasOn) return false;
     const scriptID = this.state.editorScript;
     const paused = this.mode === AUTOMATOR_MODE.PAUSE;
-    this.state.topLevelScript = scriptID;
-    this.start(scriptID, paused ? AUTOMATOR_MODE.PAUSE : AUTOMATOR_MODE.RUN);
-    return true;
+    return this.start(scriptID, paused ? AUTOMATOR_MODE.PAUSE : AUTOMATOR_MODE.RUN, false);
   },
 
   // Creates a new script from the supplied import string
@@ -637,7 +633,6 @@ export const AutomatorBackend = {
     if (!parsed) return false;
     const wasOn = this.isOn;
     AutomatorData.createNewScript(parsed.content, parsed.name);
-    this.initializeFromSave();
     return this.adoptImportedScript(wasOn);
   },
 
@@ -688,23 +683,20 @@ export const AutomatorBackend = {
     let decoded, parts;
     try {
       decoded = GameSaveSerializer.decodeText(rawInput, "automator data");
-      parts = this.deserializeAutomatorData(decoded);
+      parts = this.deserializeAutomatorData(decoded, 4);
     } catch (e) {
       return null;
     }
-    if (parts.length !== 4) return null;
-
     // Parse preset data (needs the conditional because otherwise it'll use the empty string to assign 0/undef/undef)
     const presetData = parts[1];
     const presets = [];
     if (presetData) {
       for (const preset of presetData.split("*")) {
-        const props = preset.split(":");
-        presets.push({
-          id: Number(props[0]),
-          name: props[1],
-          studies: props[2],
-        });
+        const [index, name, studies] = preset.split(":");
+        if (!/^[0-9]+$/u.test(index) || studies === undefined) return null;
+        const id = Number(index);
+        if (id >= Player.defaultStart.timestudy.presets.length) return null;
+        presets.push({ id, name, studies });
       }
     }
     presets.sort((a, b) => a.id - b.id);
@@ -735,7 +727,6 @@ export const AutomatorBackend = {
     const parsed = this.parseFullScriptData(rawInput);
     if (!parsed) return false;
     const wasOn = this.isOn;
-    AutomatorData.createNewScript(parsed.content, parsed.name);
 
     if (!ignore.presets) {
       for (const preset of parsed.presets) {
@@ -749,7 +740,7 @@ export const AutomatorBackend = {
       }
     }
 
-    this.initializeFromSave();
+    AutomatorData.createNewScript(parsed.content, parsed.name);
     return this.adoptImportedScript(wasOn);
   },
 
@@ -845,12 +836,11 @@ export const AutomatorBackend = {
 
   singleStep() {
     if (this.stack.isEmpty) return;
-    // SAME_INSTRUCTION is used to enter blocks; this means we've successfully
-    // advanced a line. Otherwise, we always advance a line, regardless of return
-    // state.
+    // 进入子块时，新栈顶已指向首条命令。等待中的指令也保留在原行。
     // HALT and RESTART are exceptions, as these are called by commands which force
     // program flow to do something else other than simply advancing to the next line
     switch (this.runCurrentCommand()) {
+      case AUTOMATOR_COMMAND_STATUS.SAME_INSTRUCTION:
       case AUTOMATOR_COMMAND_STATUS.NEXT_TICK_SAME_INSTRUCTION:
         break;
       case AUTOMATOR_COMMAND_STATUS.HALT:
@@ -1030,19 +1020,20 @@ export const AutomatorBackend = {
 
   start(scriptID = this.state.topLevelScript, initialMode = AUTOMATOR_MODE.RUN, compile = true) {
     // Automator execution behaves oddly across new games, so we explicitly stop it from running if not unlocked
-    if (!Player.automatorUnlocked) return;
+    if (!Player.automatorUnlocked) return false;
+    const scriptObject = this.findScript(scriptID);
+    if (!scriptObject) return false;
+    if (compile) scriptObject.compile();
+    if (!scriptObject.commands?.length) return false;
+
     this.hasJustCompleted = false;
     this.state.topLevelScript = scriptID;
     player.reality.automator.execTimer = 0;
-    const scriptObject = this.findScript(scriptID);
-    if (!scriptObject) return;
-    if (compile) scriptObject.compile();
-    if (scriptObject.commands) {
-      this.reset(scriptObject.commands);
-      this.state.mode = initialMode;
-    }
+    this.reset(scriptObject.commands);
+    this.state.mode = initialMode;
     this.clearWaitingState();
     if (player.options.automatorEvents.clearOnRestart) AutomatorData.clearEventLog();
+    return true;
   },
 
   restart() {

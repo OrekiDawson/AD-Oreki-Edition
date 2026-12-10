@@ -170,6 +170,11 @@ export const GameStorage = {
 
   loadSlot(slot) {
     if (!this.recoverCarryoverBeforeLoad()) return;
+    const capacityError = this.glyphInventoryCapacityError(this.saves[slot]);
+    if (capacityError) {
+      Modal.message.show(capacityError);
+      return;
+    }
     this.currentSlot = slot;
     // Save current slot to make sure no changes are lost
     this.save(true);
@@ -192,6 +197,12 @@ export const GameStorage = {
       "「导出到网页或Steam版」，然后导入新的导出内容。";
   },
 
+  glyphInventoryCapacityError(save) {
+    const inventory = save?.reality?.glyphs?.inventory;
+    if (!inventory?.length || inventory.length <= Glyphs.totalSlots) return "";
+    return "符文库存超过容量，无法无损加载。请保留原始存档。";
+  },
+
   import(saveData) {
     this.lastImportError = this.legacyAndroidImportMessage(saveData);
     if (this.lastImportError) {
@@ -203,6 +214,11 @@ export const GameStorage = {
       return false;
     }
     const newPlayer = GameSaveSerializer.deserialize(saveData);
+    this.lastImportError = this.glyphInventoryCapacityError(newPlayer);
+    if (this.lastImportError) {
+      Modal.message.show(this.lastImportError);
+      return false;
+    }
     if (this.checkPlayerObject(newPlayer) !== "") {
       Modal.message.show("无法加载存档（格式无法识别或无效）。");
       return false;
@@ -285,6 +301,11 @@ export const GameStorage = {
 
   overwriteSlot(slot, saveData) {
     if (!this.recoverCarryoverBeforeLoad()) return;
+    const capacityError = this.glyphInventoryCapacityError(saveData);
+    if (capacityError) {
+      Modal.message.show(capacityError);
+      return;
+    }
     this.saves[slot] = saveData;
     if (slot === this.currentSlot) {
       this.loadPlayerObject(saveData);
@@ -645,6 +666,8 @@ export const GameStorage = {
   },
 
   loadPlayerObject(playerObject, { skipOffline = false } = {}) {
+    const capacityError = this.glyphInventoryCapacityError(playerObject);
+    if (capacityError) throw new Error(capacityError);
     // 避免旧导入的延迟同步作用于另一个玩家。
     this.pendingImportSteamSync = undefined;
     this.saved = 0;

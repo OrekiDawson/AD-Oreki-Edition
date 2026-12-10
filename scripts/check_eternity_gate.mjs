@@ -155,9 +155,7 @@ globalThis.RealityUpgrade = (id) => (id === 10 ? {
 globalThis.gainedEternityPoints = () => ({ lt: (x) => env.gained < x });
 globalThis.eternity = (a, b) => { env.eternityCalls.push([a, b]); return true; };
 
-const { OrekiEternityAutomation: A } = await import(
-  "file://" + path.join(ROOT, "src/core/oreki-eternity-automation.js")
-);
+const { OrekiEternityAutomation: A } = await import("../src/core/oreki-eternity-automation.js");
 
 /** 把自动化强制置为「启用」，并允许逐条覆盖门禁方法。 */
 function arm({ hold = false, ec = false, autoEternity = true } = {}) {
@@ -597,11 +595,14 @@ for (const dimension of InfinityDimensions.all) dimension.purchases = 1;
 player.eterc8ids = 2;
 player.eterc8repl = 2;
 player.auto.eternity.isActive = true;
+const beforeEc8DimensionPurchases = InfinityDimensions.all.reduce((total, dimension) => total + dimension.purchases, 0);
 const ec8Tick = A.tick();
 check("EC8 采购在 tick 的 inactive 提前返回前接线", ec8Tick?.ec8 === true,
   JSON.stringify(ec8Tick));
-check("经 tick 真实购买 EC8 无限维度", InfinityDimensions.all[0].purchases > 0,
-  `purchases=${InfinityDimensions.all[0].purchases}`);
+const ec8DimensionPurchases = InfinityDimensions.all.reduce((total, dimension) => total + dimension.purchases, 0)
+  - beforeEc8DimensionPurchases;
+check("经 tick 实际购买 EC8 无限维度并扣除限额", ec8DimensionPurchases === 2 && player.eterc8ids === 0,
+  `purchases=${ec8DimensionPurchases} remaining=${player.eterc8ids}`);
 
 // ---------------- ⑧ holdForRealityUpgrade10 语义 ----------------
 reset();
