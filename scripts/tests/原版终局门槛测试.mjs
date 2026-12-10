@@ -43,6 +43,76 @@ test("佩勒裂痕只扣除实际填入量并保留最后一单位复制器", ()
   assert.deepEqual(fill({ available: 0.6, filled: 10, capacity: 10, ms: 1000 }), [0.6, 10]);
 });
 
+test("轮回裂痕低于挑战完成门槛时保留有限的中性倍率", () => {
+  const source = readFileSync(new URL("../../src/core/secret-formula/celestials/rifts.js", import.meta.url), "utf8");
+  const configSource = source.slice(source.indexOf("export const pelleRifts")).replace(/^export /, "");
+  const challenges = { completions: 0 };
+  const effect = vm.runInNewContext(`${configSource}\npelleRifts.recursion.milestones[1].effect;`, {
+    DC: { E1500: new Decimal("1e1500") },
+    EternityChallenges: challenges,
+  });
+
+  for (const completions of [0, 24, 25, 45]) {
+    challenges.completions = completions;
+    assert.equal(effect().eq(completions === 45 ? "1e1500" : 1), true);
+  }
+});
+
+test("现实升级九依据单次真实永恒收益和符文条件解锁", () => {
+  const source = readFileSync(new URL("../../src/core/secret-formula/reality/reality-upgrades.js", import.meta.url), "utf8");
+  const configSource = source.replace(/^import .*;$/m, "").replace(/^export const realityUpgrades/m, "const realityUpgrades");
+  const glyphs = { activeWithoutCompanion: [{ level: 3 }] };
+  const check = vm.runInNewContext(`${configSource}\nrealityUpgrades.find(upgrade => upgrade.id === 9).checkRequirement;`, {
+    DC: { E4000: new Decimal("1e4000") },
+    GAME_EVENT: {},
+    Currency: { eternityPoints: { exponent: 10000 } },
+    Glyphs: glyphs,
+  });
+  assert.equal(check(), false);
+  assert.equal(check({ awardedEP: new Decimal(0) }), false);
+  assert.equal(check({ awardedEP: new Decimal("9.99e3999") }), false);
+  assert.equal(check({ awardedEP: new Decimal("1e4000") }), true);
+  glyphs.activeWithoutCompanion[0].level = 2;
+  assert.equal(check({ awardedEP: new Decimal("1e4000") }), false);
+  glyphs.activeWithoutCompanion = [{ level: 3 }, { level: 3 }];
+  assert.equal(check({ awardedEP: new Decimal("1e4000") }), false);
+});
+
+test("永恒奖励和历史记录共用本次计算的 EP", () => {
+  const source = readFileSync(new URL("../../src/core/eternity.js", import.meta.url), "utf8");
+  const rewardSource = source.slice(source.indexOf("function giveEternityRewards("), source.indexOf("export function"));
+  const expectedEP = new Decimal("1e4000");
+  let gainCalls = 0;
+  let credited;
+  let recorded;
+  const zero = new Decimal(0);
+  const giveRewards = vm.runInNewContext(`${rewardSource}\ngiveEternityRewards;`, {
+    inGameTimeOf: value => value.time,
+    gainedEternityPoints() { return ++gainCalls === 1 ? expectedEP : zero; },
+    gainedEternities: () => new Decimal(1),
+    addEternityTime: (_time, _wall, ep) => { recorded = ep; },
+    player: { records: {
+      thisEternity: { time: 10, realTime: 10, bestEPmin: zero },
+      bestEternity: { time: 20, realTime: 20, bestEPminReality: zero },
+      thisReality: { bestEternitiesPerMs: zero },
+    } },
+    Currency: {
+      eternityPoints: { add: ep => { credited = ep; } },
+      eternities: { eq: () => false, value: new Decimal(10), add() {} },
+      infinitiesBanked: { value: { plusEffectsOf: () => zero } },
+    },
+    EternityChallenge: { isRunning: false },
+    Effarig: { isRunning: false },
+    Achievement: () => ({ effects: {} }),
+    TimeStudy: () => ({}),
+    Math: Object.assign(Object.create(Math), { clampMin: Math.max }),
+  });
+  assert.equal(giveRewards(false), expectedEP);
+  assert.equal(credited, expectedEP);
+  assert.equal(recorded, expectedEP);
+  assert.equal(gainCalls, 1);
+});
+
 test("旧 Android 原生备份得到可操作的提示且不触碰当前存档", async t => {
   const previous = { Modal: globalThis.Modal, GameStorage: globalThis.GameStorage, window: globalThis.window };
   const previousError = GameStorage.lastImportError;

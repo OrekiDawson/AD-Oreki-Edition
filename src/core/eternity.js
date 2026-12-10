@@ -10,7 +10,8 @@ function giveEternityRewards(auto) {
   // 旧存档的 realTime 一直是初始哨兵值，需要在这里开始正常记录
   player.records.bestEternity.realTime = Math.min(player.records.thisEternity.realTime,
     player.records.bestEternity.realTime);
-  Currency.eternityPoints.add(gainedEternityPoints());
+  const awardedEP = gainedEternityPoints();
+  Currency.eternityPoints.add(awardedEP);
 
   // 沿用 ADfaster 的平衡增强：永恒获得量随已有永恒数增长（5× ~ 1000×）
   const newEternities = gainedEternities().times(Currency.eternities.value.pow(2 / 3).floor().clamp(5, 1000));
@@ -40,7 +41,7 @@ function giveEternityRewards(auto) {
   addEternityTime(
     inGameTimeOf(player.records.thisEternity),
     player.records.thisEternity.realTime,
-    gainedEternityPoints(),
+    awardedEP,
     newEternities
   );
 
@@ -59,6 +60,7 @@ function giveEternityRewards(auto) {
     EffarigUnlock.eternity.unlock();
     beginProcessReality(getRealityProps(true));
   }
+  return awardedEP;
 }
 
 export function eternityAnimation() {
@@ -81,6 +83,7 @@ export function eternity(force, auto, specialConditions = {}) {
   // Annoyingly, we need to check for studies right here; giveEternityRewards removes studies if we're in an EC,
   // so doing the check later doesn't give us the initial state of having studies or not.
   const noStudies = player.timestudy.studies.length === 0;
+  let awardedEP = DC.D0;
   if (!force) {
     if (!Player.canEternity) return false;
     if (RealityUpgrade(10).isLockingMechanics) {
@@ -92,7 +95,7 @@ export function eternity(force, auto, specialConditions = {}) {
       return false;
     }
     EventHub.dispatch(GAME_EVENT.ETERNITY_RESET_BEFORE);
-    giveEternityRewards(auto);
+    awardedEP = giveEternityRewards(auto);
     player.requirementChecks.reality.noEternities = false;
   }
 
@@ -148,7 +151,7 @@ export function eternity(force, auto, specialConditions = {}) {
 
   PelleStrikes.eternity.trigger();
 
-  EventHub.dispatch(GAME_EVENT.ETERNITY_RESET_AFTER);
+  EventHub.dispatch(GAME_EVENT.ETERNITY_RESET_AFTER, { awardedEP });
   return true;
 }
 

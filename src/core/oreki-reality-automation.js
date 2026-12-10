@@ -500,7 +500,7 @@ export const OrekiRealityAutomation = {
    * [Oreki R26] 现实升级 9 / 16 / 17 / 18 / 24 的「符文形态」要求。
    *
    * 事实（源码）：这五条的 `checkRequirement` 全都是**当前这一瞬间的装备形态**：
-   *   9 ：装备**恰好 1 个**等级 ≥3 的符文，且当前 EP 指数 ≥ 4000（reality-upgrades.js:129）
+   *   9 ：装备**恰好 1 个**等级 ≥3 的符文，且单次永恒实际发放 ≥ 1e4000 EP
    *   16：装备**恰好 4 个**稀有度 ≥1.5 的符文（:259）
    *   17：装备**恰好 4 个**词条数 ≥2 的符文（:276）
    *   18：装备**恰好 4 个**等级 ≥10 的符文（:290）
@@ -554,7 +554,6 @@ export const OrekiRealityAutomation = {
 
   /** 装到「恰好 1 个等级 ≥3」——RU9 的形态 */
   _glyphFormOne() {
-    if (Currency.eternityPoints.exponent < 4000) return 0;
     const active = Glyphs.activeWithoutCompanion;
     if (active.length === 1 && active[0].level >= 3) return 0;
     const best = this._glyphCandidates()
