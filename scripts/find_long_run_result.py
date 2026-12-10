@@ -7,6 +7,8 @@ import json
 import os
 import re
 import subprocess
+import sys
+from zlib import error as InvalidCompressedData
 from zipfile import BadZipFile, ZipFile
 
 
@@ -18,8 +20,17 @@ WORKFLOW_PATHS = {
 }
 
 
-def api(endpoint, *options):
-    return subprocess.check_output(["gh", "api", *options, endpoint], timeout=30)
+def request_github(endpoint, *options, allow_missing=False):
+    response = subprocess.run(
+        ["gh", "api", *options, endpoint], capture_output=True, timeout=30, check=False,
+    )
+    if response.returncode == 0:
+        return response.stdout
+    detail = response.stderr.decode("utf-8", errors="replace").strip()
+    if allow_missing and re.search(r"\(HTTP (?:404|410)\)$", detail):
+        print(f"历史长跑证据已不可用：{endpoint}", file=sys.stderr)
+        return None
+    raise RuntimeError(f"GitHub 查询失败：{endpoint}：{detail}")
 
 
 def proves_result(archive, digest, run_id, source, platform, backend):
@@ -46,7 +57,7 @@ def proves_result(archive, digest, run_id, source, platform, backend):
                     and android["wasmSha256"] == configuration["wasmSha256"]
                     and re.fullmatch("[0-9a-f]{64}", android["apkSha256"]) is not None)
         return True
-    except (BadZipFile, EOFError, KeyError, TypeError, ValueError, RuntimeError):
+    except (BadZipFile, InvalidCompressedData, EOFError, KeyError, TypeError, ValueError, RuntimeError):
         return False
 
 
@@ -55,7 +66,7 @@ def find_result(repository, repository_id, source, platform, backend):
         raise ValueError("Android 长跑仅支持 WASM")
     name = (f"android-long-run-verdict-{source}" if platform == "android-webview"
             else f"web-long-run-verdict-{backend}-{source}")
-    pages = json.loads(api(f"repos/{repository}/actions/artifacts?name={name}&per_page=100",
+    pages = json.loads(request_github(f"repos/{repository}/actions/artifacts?name={name}&per_page=100",
                            "--paginate", "--slurp"))
     for page in pages:
         for artifact in page["artifacts"]:
@@ -66,14 +77,18 @@ def find_result(repository, repository_id, source, platform, backend):
                     or not 0 < artifact["size_in_bytes"] <= MAX_ARCHIVE_BYTES):
                 continue
             run_id = candidate["id"]
-            run = json.loads(api(f"repos/{repository}/actions/runs/{run_id}"))
+            producer = request_github(f"repos/{repository}/actions/runs/{run_id}", allow_missing=True)
+            if producer is None:
+                continue
+            run = json.loads(producer)
             if (run["repository"]["id"] != repository_id or run["head_repository"]["id"] != repository_id
                     or run["head_sha"] != source or run["path"] != WORKFLOW_PATHS[platform]
                     or run["event"] not in {"push", "workflow_dispatch"} or run["status"] != "completed"
                     or run["conclusion"] not in {"success", "failure"}):
                 continue
-            archive = api(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip")
-            if proves_result(archive, artifact.get("digest"), run_id, source, platform, backend):
+            archive = request_github(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip",
+                                     allow_missing=True)
+            if archive is not None and proves_result(archive, artifact.get("digest"), run_id, source, platform, backend):
                 return run_id
     return None
 
