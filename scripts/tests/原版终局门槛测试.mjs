@@ -12,6 +12,16 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("读取旧档最高位掩码时只统计 32 位并及时结束", () => {
+  const source = readFileSync(new URL("../../src/core/glyphs/glyph-effects.js", import.meta.url), "utf8");
+  const start = source.indexOf("export function countValuesFromBitmask");
+  const end = source.indexOf("// Returns both effect value", start);
+  const counts = vm.runInNewContext(`${source.slice(start, end).replace(/^export /, "")}\n` +
+    "JSON.stringify([0, 0x7fffffff, 0x80000000, -2147483647, -1].map(countValuesFromBitmask));",
+  {}, { timeout: 250 });
+  assert.deepEqual(JSON.parse(counts), [0, 31, 1, 2, 32]);
+});
+
 test("薇的困难目标未解锁时保留纪录并及时返回", () => {
   const source = readFileSync(new URL("../../src/core/celestials/V.js", import.meta.url), "utf8");
   const start = source.indexOf("class VRunUnlockState");
