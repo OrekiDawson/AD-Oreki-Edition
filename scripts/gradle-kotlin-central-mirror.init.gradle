@@ -42,6 +42,9 @@ gradle.beforeProject { project ->
                     includeVersion("org.jetbrains.kotlin", "kotlin-stdlib", "2.4.21")
                     includeVersion("org.jetbrains.kotlin", "kotlin-reflect", "2.4.21")
                     includeVersion("org.jetbrains", "annotations", "13.0")
+                    // AGP 构建辅助代码的 JavaWriter 及其父 POM。
+                    includeVersion("com.squareup", "javawriter", "2.5.0")
+                    includeVersion("org.sonatype.oss", "oss-parent", "7")
                 }
             }
         }
