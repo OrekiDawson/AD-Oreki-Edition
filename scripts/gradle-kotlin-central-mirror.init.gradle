@@ -27,7 +27,7 @@ gradle.beforeSettings { settings ->
 }
 
 // buildSrc 的普通编译依赖不经过 pluginManagement。
-// 只回退已在冷构建中证实限流的两个坐标，其他项目和依赖照常使用现有仓库。
+// 只回退冷构建中已证实限流的坐标，其他项目和依赖照常使用现有仓库。
 gradle.beforeProject { project ->
     if (project == project.rootProject && project.projectDir.name == "buildSrc") {
         project.repositories {
@@ -41,6 +41,7 @@ gradle.beforeProject { project ->
                 filter {
                     includeVersion("org.jetbrains.kotlin", "kotlin-stdlib", "2.4.21")
                     includeVersion("org.jetbrains.kotlin", "kotlin-reflect", "2.4.21")
+                    includeVersion("org.jetbrains", "annotations", "13.0")
                 }
             }
         }
