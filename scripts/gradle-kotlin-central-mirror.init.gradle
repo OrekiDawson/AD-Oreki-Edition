@@ -45,6 +45,11 @@ gradle.beforeProject { project ->
                     // AGP 构建辅助代码的 JavaWriter 及其父 POM。
                     includeVersion("com.squareup", "javawriter", "2.5.0")
                     includeVersion("org.sonatype.oss", "oss-parent", "7")
+                    // AGP 冷构建的字节码库与 Kotlin API；版本来自实际解析结果。
+                    includeVersion("org.ow2.asm", "asm", "9.9")
+                    includeVersion("org.ow2", "ow2", "1.5.1")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugin-api", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugins-bom", "2.2.10")
                 }
             }
         }
