@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -18,6 +19,8 @@ ACTIVE_REPOSITORIES = (
 )
 ARCHIVED_ANDROID = "AD-Oreki-Edition-Android"
 OPEN_LIMIT = 5
+READ_ERRORS = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError)
+PULL_REFERENCE = re.compile(r"([A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 OPEN_PULLS_QUERY = """
 query($repository: String!, $endCursor: String) {
   repository(owner: "OrekiDawson", name: $repository) {
@@ -40,9 +43,6 @@ def read_open_pulls(repository: str, observed_at: datetime) -> list[dict]:
     for page in json.loads(result.stdout):
         for pull in page["data"]["repository"]["pullRequests"]["nodes"]:
             created_at = datetime.fromisoformat(pull["createdAt"].replace("Z", "+00:00"))
-            age_seconds = max(0, int((observed_at - created_at).total_seconds()))
-            deadline = ("处理阻断" if age_seconds >= 4 * 3600 else
-                        "冻结扩张并收口" if age_seconds >= 2 * 3600 else "按已锁范围推进")
             rows.append({
                 "repository": repository,
                 "number": pull["number"],
@@ -51,15 +51,48 @@ def read_open_pulls(repository: str, observed_at: datetime) -> list[dict]:
                 "head_sha": pull["headRefOid"],
                 "created_at": pull["createdAt"],
                 "draft": pull["isDraft"],
-                "age_seconds": age_seconds,
-                "action": deadline,
+                **lifecycle_age(created_at, observed_at),
             })
     return rows
 
 
-def main() -> int:
+def lifecycle_age(created_at: datetime, observed_at: datetime) -> dict:
+    age_seconds = max(0, int((observed_at - created_at).total_seconds()))
+    action = ("处理阻断" if age_seconds >= 4 * 3600 else
+              "冻结扩张并收口" if age_seconds >= 2 * 3600 else "按已锁范围推进")
+    return {"age_seconds": age_seconds, "action": action}
+
+
+def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime) -> None:
+    open_pulls = {f"{pull['repository']}#{pull['number']}": pull for pull in pulls}
+    for handoff in handoffs:
+        successor, separator, origin = handoff.partition("=")
+        match = PULL_REFERENCE.fullmatch(origin)
+        if not separator or successor not in open_pulls or not match or successor == origin:
+            raise ValueError(f"无效的 PR 计时交接：{handoff}")
+        repository, number = match.groups()
+        if repository not in (*ACTIVE_REPOSITORIES, ARCHIVED_ANDROID):
+            raise ValueError(f"原 PR 不属于项目：{origin}")
+        pull = open_pulls[successor]
+        if "original_pull" in pull:
+            raise ValueError(f"重复登记接续 PR：{successor}")
+        result = subprocess.run(
+            ["gh", "api", f"repos/OrekiDawson/{repository}/pulls/{number}", "--jq", ".created_at"],
+            check=True, capture_output=True, encoding="utf-8", timeout=30,
+        )
+        original_created_at = result.stdout.strip()
+        started_at = datetime.fromisoformat(original_created_at.replace("Z", "+00:00"))
+        if started_at > datetime.fromisoformat(pull["created_at"].replace("Z", "+00:00")):
+            raise ValueError(f"原 PR 晚于接续 PR：{handoff}")
+        pull.update(lifecycle_age(started_at, observed_at))
+        pull.update(original_pull=origin, original_created_at=original_created_at)
+
+
+def run_pr_lifecycle() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reserved", type=int, default=0, help="已登记但尚未创建的 PR 名额")
+    parser.add_argument("--inherits", action="append", default=[], metavar="接续仓#号=原仓#号",
+                        help="Issue #20 登记的拆分交接，使用最早原 PR 的 GitHub 创建时间")
     args = parser.parse_args()
     if args.reserved < 0:
         parser.error("预留名额不能为负数")
@@ -67,10 +100,17 @@ def main() -> int:
     observed_at = now_local()
     try:
         active = [pull for repo in ACTIVE_REPOSITORIES for pull in read_open_pulls(repo, observed_at)]
-        archived = read_open_pulls(ARCHIVED_ANDROID, observed_at)
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+        apply_handoffs(active, args.inherits, observed_at)
+    except READ_ERRORS as error:
         print(f"无法核对完整 PR 队列，暂停分配新名额：{error}", file=sys.stderr)
         return 1
+
+    archived_error = None
+    try:
+        archived = sorted(read_open_pulls(ARCHIVED_ANDROID, observed_at), key=lambda pull: pull["created_at"])
+    except READ_ERRORS as error:
+        archived = None
+        archived_error = f"归档 Android 历史 PR 未能回读：{error}"
 
     print(json.dumps({
         "observed_at": iso_utc(observed_at),
@@ -78,11 +118,12 @@ def main() -> int:
         "open": len(active),
         "reserved": args.reserved,
         "available_slots": max(0, OPEN_LIMIT - len(active) - args.reserved),
-        "pulls": sorted(active, key=lambda pull: pull["created_at"]),
-        "archived_android": sorted(archived, key=lambda pull: pull["created_at"]),
+        "pulls": sorted(active, key=lambda pull: -pull["age_seconds"]),
+        "archived_android": archived,
+        "archived_android_error": archived_error,
     }, ensure_ascii=False, indent=2))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_pr_lifecycle())

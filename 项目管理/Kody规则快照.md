@@ -21,11 +21,11 @@
 - 三活跃仓以仓库 ID 写入并回读 `automatedReviewActive=true`、`reviewCadence.type=automatic`、`baseBranches=["main"]` 和 `runOnDraft=false`。与系统默认值相同的自动开启显示为 default；Draft 关闭显示为继承 global。主工程 ID 1457557422 在 Kodus 仍显示旧称 Workspace，GitHub 已按相同 ID 更名。原 GitHub 保护按仓核验。
 - 全局节奏及其他仓保持原配置。归档 Android 仅保留历史，未重新启用。
 - Wiki 回读 `runOnDraft=false`（全局继承）。Wiki #183/#184 的官方回执为 `User Not Licensed`，必需的 `Kody Review Gate` 失败；构建成功和规则 Active 均无法提供这两项依赖更新的审查通过证据。
-- 四仓均回读 `model.level=default`、`model.value=""`，显示 Review model 为默认 BYOK main model。CLI 回读不能证明平台内部的 Balanced 档位执行结果；规则明确要求 Balanced、不使用 Heavy，也没有调用 review 命令。
+- 按三个仓库 ID 通过 Kodus 设置服务回读 `reviewMode=balanced`（default）及 `riskAssessmentActive=false`（global）。默认风险升档路径没有启用。BYOK 模型配置独立于此档位。
 - 继续保留必要审批、审查证据和同 HEAD 去重。Web 旧项目审查触发工作流 424220694 已在平台停用，独立审查 Gate 434784193 仍 active，历史账本分支保留。
 - 四仓级 `v2PromptOverrides.generation.main` 与 `v2PromptOverrides.severity.flags.critical` 已设置并回读，指导工具中立、按差异审查、统一 Rust/WASM/Tauri、真实玩法与数据保护、最小充分验证，以及 Critical 单一严重影响即可成立且必须有证据；不将风格或非必要测试升级为阻断。
 - Kodus 登录态执行 `kodus config centralized status` 返回需要 team-key，故集中配置启用状态/目标仓库 **NOT VERIFIED**。没有换凭据、操作 team-key 或声称集中配置已经同步。
-- 本次使用仓库级配置维护和实际 GitHub 工作流回读。真实自动触发及完成情况按各 PR 的官方回执核验。
+- 主工程 #128 与 #134 的真实新 HEAD 触发官方检查 [148922223845](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/148922223845) 和 [148922356063](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/148922356063)。Wiki #185 转 Ready 后，同一 HEAD 先前的草稿跳过回执之外出现官方审查 [148922801216](https://github.com/OrekiDawson/AD-Oreki-Wiki/runs/148922801216)。Web 发布仓没有开放 PR，待真实发布链差异验证。
 
 ## 本次审查基线
 
