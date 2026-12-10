@@ -880,25 +880,16 @@ export function gameLoop(passDiff, options = {}) {
 
   let diff = passDiff;
   const thisUpdate = Date.now();
-  // realDiff = 墙钟时间 × 全局速度因子；这是整个游戏唯一的时间放大点，
-  // 后续所有需要真实时间语义的地方都通过除以该因子还原
-  const realDiff = (diff === undefined
-    ? Math.clamp(thisUpdate - player.lastUpdate, 1, 8.64e7)
-    : diff) * getGlobalSpeedFactor();
-  if (!GameStorage.ignoreBackupTimer) player.backupTimer += realDiff / getGlobalSpeedFactor();
-
-  // For single ticks longer than a minute from the GameInterval loop, we assume that the device has gone to sleep or
-  // hibernation - in those cases we stop the interval and simulate time instead. The gameLoop interval automatically
-  // restarts itself at the end of the simulateTime call. This will not trigger for an unfocused game, as this seems to
-  // result in a ~1 second tick rate for browsers.
-  // Note that we have to explicitly call all the real-time mechanics with the existing value of realDiff, because
-  // simply letting it run through simulateTime seems to result in it using zero
-  if (player.options.hibernationCatchup && passDiff === undefined && realDiff > 6e4 * getGlobalSpeedFactor()) {
+  const wallDiff = diff === undefined ? Math.clamp(thisUpdate - player.lastUpdate, 1, 8.64e7) : diff;
+  // 休眠补算的显式时间步已包含真实时间收益和备份计时，外层不重复结算。
+  if (player.options.hibernationCatchup && passDiff === undefined && wallDiff > 6e4) {
     GameIntervals.gameLoop.stop();
-    simulateTime(realDiff / 1000 / getGlobalSpeedFactor(), true);
-    realTimeMechanics(realDiff);
+    simulateTime(wallDiff / 1000, true);
     return;
   }
+
+  const realDiff = wallDiff * getGlobalSpeedFactor();
+  if (!GameStorage.ignoreBackupTimer) player.backupTimer += wallDiff;
 
   // Run all the functions which only depend on real time and not game time, skipping the rest of the loop if needed
   if (realTimeMechanics(realDiff)) return;
@@ -1529,7 +1520,10 @@ export function simulateTime(seconds, real, fast) {
   // 模拟过程会多次乘以/除以全局速度因子，必须把倍率冻结为同一快照，
   // 否则用户在离线模拟期间修改倍率会导致时间被放大或缩小多次
   const speedToken = OrekiSpeed.beginSimulation();
-  seconds *= getGlobalSpeedFactor();
+  const speed = getGlobalSpeedFactor();
+  const blackHolePhaseRate = Math.sqrt(speed);
+  const wallSeconds = seconds;
+  seconds *= speed;
   // The game is simulated at a base 50ms update rate, with a maximum tick count based on the values of real and fast
   // - Calling with real === true will always simulate at full accuracy with no tick count reduction unless it would
   //   otherwise simulate with more ticks than offline progress would allow
@@ -1541,11 +1535,11 @@ export function simulateTime(seconds, real, fast) {
     return;
   }
   // 间隔数只按真实秒数计算（先乘后除相互抵消），因此改倍率不会让离线折算精度变化
-  let ticks = Math.floor(seconds / getGlobalSpeedFactor() * 20);
+  let ticks = Math.floor(wallSeconds * 20);
   GameUI.notify.showBlackHoles = false;
 
   // Limit the tick count (this also applies if the black hole is unlocked)
-  const maxTicks = GameStorage.maxOfflineTicks(1000 * seconds / getGlobalSpeedFactor(),
+  const maxTicks = GameStorage.maxOfflineTicks(1000 * wallSeconds,
     GameStorage.offlineTicks ?? player.options.offlineTicks);
   if (ticks > maxTicks && !fast) {
     ticks = maxTicks;
@@ -1558,7 +1552,10 @@ export function simulateTime(seconds, real, fast) {
   let totalGameTime;
 
   if (BlackHoles.areUnlocked && !BlackHoles.arePaused) {
-    totalGameTime = BlackHoles.calculateGameTimeFromRealTime(seconds, BlackHoles.calculateSpeedups());
+    // gameLoop 以墙钟的平方根倍率推进黑洞相位，与离线微步使用同一时间轴。
+    const phaseSeconds = wallSeconds * blackHolePhaseRate;
+    const blackHoleGameSeconds = BlackHoles.calculateGameTimeFromRealTime(phaseSeconds, BlackHoles.calculateSpeedups());
+    totalGameTime = blackHoleGameSeconds * blackHolePhaseRate;
   } else {
     totalGameTime = getGameSpeedupFactor() * seconds;
   }
@@ -1580,7 +1577,7 @@ export function simulateTime(seconds, real, fast) {
 
   EventHub.dispatch(GAME_EVENT.OFFLINE_CURRENCY_GAINED);
 
-  let remainingRealSeconds = seconds / getGlobalSpeedFactor();
+  let remainingRealSeconds = wallSeconds;
   // During async code the number of ticks remaining can go down suddenly
   // from "Speed up" which means tick length needs to go up, and thus
   // you can't just divide total time by total ticks to get tick length.
@@ -1603,10 +1600,11 @@ export function simulateTime(seconds, real, fast) {
   // and calculateOfflineTick (for time calculation).
   if (BlackHoles.areUnlocked && !BlackHoles.arePaused) {
     loopFn = i => {
-      const [realTickTime, blackHoleSpeedup] = BlackHoles.calculateOfflineTick(remainingRealSeconds,
-        i, 0.0001);
-      remainingRealSeconds -= realTickTime;
-      gameLoop(1000 * realTickTime, { blackHoleSpeedup });
+      const [phaseTickSeconds, blackHoleSpeedup] = BlackHoles.calculateOfflineTick(
+        remainingRealSeconds * blackHolePhaseRate, i, 0.0001);
+      const wallTickSeconds = phaseTickSeconds / blackHolePhaseRate;
+      remainingRealSeconds -= wallTickSeconds;
+      gameLoop(1000 * wallTickSeconds, { blackHoleSpeedup });
     };
   }
 
