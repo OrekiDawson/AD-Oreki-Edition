@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 
 import { OrekiCrunchPolicy, eternityWaitMs } from "./oreki-crunch-policy.js";
+import { isUniqueLegacySave, managedSaveKey } from "./storage/oreki-managed-save-identity.js";
 
 /** 与 Android 常量同名同值（PRE_BREAK / POST_BREAK / ETERNITY_GROW / PAUSE）。 */
 export const CRUNCH_PRE_BREAK_SECONDS = 60;
@@ -164,13 +165,6 @@ function markerReadable(marker) {
   return Boolean(marker && marker.realTime !== null);
 }
 
-function readSaveKey() {
-  const slot = globalThis.GameStorage?.currentSlot;
-  const createdAt = globalThis.player?.records?.gameCreatedTime;
-  return Number.isInteger(slot) && slot >= 0 && slot <= 2 && Number.isFinite(createdAt)
-    ? `${slot}:${createdAt}` : null;
-}
-
 /**
  * [R117-01-03b] 托管原值的持久化记录（localStorage，不进存档结构）。
  *
@@ -194,11 +188,7 @@ function managedTimeStorageKey(saveKey) {
 }
 
 function legacyManagedTimeStorageKey(saveKey) {
-  const [slot, createdAt] = saveKey.split(":").map(Number);
-  const saves = globalThis.GameStorage?.saves;
-  if (saves?.[slot] !== player) return null;
-  const matchingSlots = Object.values(saves).filter(save => save?.records?.gameCreatedTime === createdAt);
-  return matchingSlots.length === 1 ? managedTimeStorageKey(createdAt) : null;
+  return isUniqueLegacySave(saveKey) ? managedTimeStorageKey(saveKey.split(":")[1]) : null;
 }
 
 /** 只读取可确认归属的旧记录；槽位键由下一次托管写入，释放成功后统一清理。 */
@@ -369,7 +359,7 @@ export class OrekiManagedCrunchInterval {
     const actualMode = readActualMode();
     if (actualMode === null) return false;
     const desiredMode = targetCrunchMode();
-    const saveKey = readSaveKey();
+    const saveKey = managedSaveKey();
     STATE.lastTick = resolvedTick;
     // 调度策略是受管 mode/time 的唯一权威来源；两项都相等时保持幂等。
     if (sameInterval(actual, desiredSeconds) && actualMode === desiredMode) {
@@ -454,7 +444,7 @@ export class OrekiManagedCrunchInterval {
    * @returns {boolean} true = 本次真的写回了一次
    */
   static releaseToPlayer() {
-    const saveKey = readSaveKey();
+    const saveKey = managedSaveKey();
     const config = globalThis.player?.auto?.bigCrunch;
     // 已释放且仍是同一存档：关闭期间每帧调用直接返回，避免重复 localStorage I/O。
     // 换档后 releasedSaveKey 不匹配，允许对新存档重试一次。
@@ -633,7 +623,7 @@ export class OrekiManagedCrunchInterval {
 
     const now = monotonicNow();
     const allow = decision.allow === true;
-    const saveKey = readSaveKey();
+    const saveKey = managedSaveKey();
     if (saveKey !== STATE.saveKey) {
       clearReleaseWindow();
       STATE.originalTime = null;
@@ -711,7 +701,7 @@ export class OrekiManagedCrunchInterval {
 
   /** 是否有尚未被原生大坍缩消费的一次性 release（供启用状态托管同 Tick 恢复大坍缩）。 */
   static hasPendingRelease() {
-    return STATE.saveKey === readSaveKey() && STATE.releaseUntilMs > 0 && monotonicNow() < STATE.releaseUntilMs;
+    return STATE.saveKey === managedSaveKey() && STATE.releaseUntilMs > 0 && monotonicNow() < STATE.releaseUntilMs;
   }
 
   static describe() {

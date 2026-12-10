@@ -29,6 +29,8 @@
 //   Android 侧同步事项登记在 #164，不能仅凭本文件声称双端已完成。
 // ---------------------------------------------------------------------------
 
+import { isUniqueLegacySave, managedSaveKey } from "./storage/oreki-managed-save-identity.js";
+
 const TAG = "OREKI_MANAGED_AUTO";
 const ORIGINAL_STORAGE_KEY = "oreki.managedAutobuyerOriginals";
 
@@ -69,8 +71,8 @@ const STATE = {
   lastTickAt: 0,
   lastRestored: [],
   lastReason: "",
-  /** 当前存档的首次原值/最近托管写值；关闭 MOD 时据此安全回滚。 */
-  originalRecord: null,
+  /** 各存档的首次原值与最近托管写值；即使持久化失败也保留会话内恢复能力。 */
+  originalRecords: new Map(),
 };
 
 /** 日志里的时间统一保留 1 位小数，避免不同浏览器打印位数不一致。 */
@@ -128,43 +130,50 @@ function deserializeManagedValue(value) {
   return value;
 }
 
-function readOriginalRecord(saveId) {
+function originalStorageKey(saveKey) {
+  return `${ORIGINAL_STORAGE_KEY}:${saveKey}`;
+}
+
+function readStoredRecord(key) {
+  const raw = globalThis.localStorage?.getItem(key);
+  const record = raw ? JSON.parse(raw) : null;
+  return record?.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? record : null;
+}
+
+function readLegacyRecord(saveKey) {
+  if (!isUniqueLegacySave(saveKey)) return null;
+  const record = readStoredRecord(ORIGINAL_STORAGE_KEY);
+  return record?.saveId === Number(saveKey.split(":")[1]) ? record : null;
+}
+
+function readOriginalRecord(saveKey) {
   try {
-    const raw = globalThis.localStorage?.getItem(ORIGINAL_STORAGE_KEY);
-    if (!raw) return { saveId, fields: {} };
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.saveId === saveId && parsed.fields && typeof parsed.fields === "object") {
-      return parsed;
-    }
+    const scoped = readStoredRecord(originalStorageKey(saveKey));
+    if (scoped?.saveKey === saveKey) return scoped;
+    const legacy = readLegacyRecord(saveKey);
+    if (legacy) return { saveKey, fields: legacy.fields };
   } catch (e) { /* malformed/unavailable storage is treated as empty */ }
-  return { saveId, fields: {} };
+  return { saveKey, fields: {} };
 }
 
-function writeOriginalRecord() {
-  try {
-    const record = STATE.originalRecord;
-    if (record && Object.keys(record.fields).length > 0) {
-      globalThis.localStorage?.setItem(ORIGINAL_STORAGE_KEY, JSON.stringify(record));
-    }
-  } catch (e) { /* persistence failure leaves the in-memory baseline usable */ }
-}
-
-function ensureOriginalRecord(saveId) {
-  if (STATE.originalRecord && STATE.originalRecord.saveId === saveId) {
-    return STATE.originalRecord;
+function ensureOriginalRecord(saveKey) {
+  if (!STATE.originalRecords.has(saveKey)) {
+    STATE.originalRecords.set(saveKey, readOriginalRecord(saveKey));
   }
-  STATE.originalRecord = readOriginalRecord(saveId);
-  return STATE.originalRecord;
+  return STATE.originalRecords.get(saveKey);
 }
 
 /** 在首次真实写入前记录原值，并持续记录最近一次托管写出值。 */
-function rememberManagedWrite(key, actual, target) {
-  const record = ensureOriginalRecord(STATE.saveId);
+function rememberManagedWrite(saveKey, key, actual, target) {
+  if (saveKey === null) return;
+  const record = ensureOriginalRecord(saveKey);
   if (!record.fields[key]) {
     record.fields[key] = { original: serializeManagedValue(actual), written: null };
   }
   record.fields[key].written = serializeManagedValue(target);
-  writeOriginalRecord();
+  try {
+    globalThis.localStorage?.setItem(originalStorageKey(saveKey), JSON.stringify(record));
+  } catch (e) { /* persistence failure leaves the in-memory baseline usable */ }
 }
 
 /** 解析当前托管 Tick：优先显式注入（测试/调用方），其次调度器。 */
@@ -309,7 +318,7 @@ export function applyAll({
     STATE.lastRestored = [];
   }
   STATE.saveId = saveId;
-  ensureOriginalRecord(saveId);
+  const saveKey = managedSaveKey();
 
   let checked = 0;
   let wrote = 0;
@@ -325,7 +334,7 @@ export function applyAll({
         return;
       }
       if (same(actual, target)) return;
-      rememberManagedWrite(key, actual, target);
+      rememberManagedWrite(saveKey, key, actual, target);
       write(target);
       wrote += 1;
       STATE.writes += 1;
@@ -354,7 +363,7 @@ export function applyAll({
         return;
       }
       const actual = group ? group.read() : item.isActive === true;
-      if (actual !== target) rememberManagedWrite(key, actual, target);
+      if (actual !== target) rememberManagedWrite(saveKey, key, actual, target);
       const didWrite = reconcile(key, actual, target, value => {
         if (group) group.write(value);
         else item.isActive = value;
@@ -381,7 +390,7 @@ export function applyAll({
   const dimensionItems = [];
   try {
     if (dims && dims.isActive !== true) {
-      rememberManagedWrite("dimGroup", dims.isActive, true);
+      rememberManagedWrite(saveKey, "dimGroup", dims.isActive, true);
       dims.isActive = true;
       wrote += 1;
       STATE.writes += 1;
@@ -406,7 +415,7 @@ export function applyAll({
   const infinityDims = root.infinityDimension;
   try {
     if (infinityDims && infinityDims.isActive !== true) {
-      rememberManagedWrite("infinityDimGroup", infinityDims.isActive, true);
+      rememberManagedWrite(saveKey, "infinityDimGroup", infinityDims.isActive, true);
       infinityDims.isActive = true;
       wrote += 1;
       STATE.writes += 1;
@@ -513,18 +522,17 @@ export function applyAll({
  * MOD 总开关关闭时把本模块实际写过的字段恢复到首次接管前原值。
  *
  * 只有当前值仍等于该字段最近一次托管写出值时才回滚；玩家在最后一次写入后自行
- * 修改的值保持不变。原值与最近写出值按当前存档 saveId 持久化，页面刷新后仍可恢复。
+ * 修改的值保持不变。原值与最近写出值按当前槽位和创建时间持久化，页面刷新后仍可恢复。
  */
 export function releaseAll({ autobuyers = null } = {}) {
-  const saveId = readSaveId();
-  const record = readOriginalRecord(saveId);
+  const saveKey = managedSaveKey();
   const root = resolveAutobuyers(autobuyers);
-  if (!root || Object.keys(record.fields).length === 0) {
-    STATE.originalRecord = record;
-    return false;
-  }
+  if (saveKey === null || !root) return false;
+  const record = STATE.originalRecords.get(saveKey) ?? readOriginalRecord(saveKey);
+  if (Object.keys(record.fields).length === 0) return false;
 
   let released = 0;
+  let restoreFailed = false;
   const release = (key, read, write, same = Object.is) => {
     const item = record.fields[key];
     if (!item) return;
@@ -538,6 +546,7 @@ export function releaseAll({ autobuyers = null } = {}) {
       released += 1;
       logLine(`key=${key} event=player-value-restored source=mod-off`);
     } catch (e) {
+      restoreFailed = true;
       logLine(`key=${key} event=player-value-restore-failed ` +
         `error=${e && e.name ? e.name : "unknown"}`);
     }
@@ -559,8 +568,15 @@ export function releaseAll({ autobuyers = null } = {}) {
       : (infinityDims && (infinityDims[tier - 1] || infinityDims[tier]));
     release(`infinityDim${tier}`, () => item && item.isActive, value => { item.isActive = value; });
   }
-  for (const key of ["tickspeed", "dimboost", "galaxy", "sacrifice", "crunch", "ipmult"]) {
-    const item = key === "crunch" ? root.bigCrunch : root[key];
+  const singleAutobuyers = {
+    tickspeed: root.tickspeed,
+    dimboost: root.dimboost,
+    galaxy: root.galaxy,
+    sacrifice: root.sacrifice,
+    crunch: root.bigCrunch,
+    ipmult: root.ipMult,
+  };
+  for (const [key, item] of Object.entries(singleAutobuyers)) {
     release(key, () => item && item.isActive, value => { item.isActive = value; });
   }
   release("tickspeed.mode", () => root.tickspeed && root.tickspeed.mode,
@@ -587,8 +603,13 @@ export function releaseAll({ autobuyers = null } = {}) {
     () => root.bigCrunch && root.bigCrunch.increaseWithMult,
     value => { root.bigCrunch.increaseWithMult = value; });
 
-  try { globalThis.localStorage?.removeItem(ORIGINAL_STORAGE_KEY); } catch (e) { /* ignore */ }
-  STATE.originalRecord = null;
+  if (!restoreFailed) {
+    STATE.originalRecords.delete(saveKey);
+    try {
+      if (readLegacyRecord(saveKey)) globalThis.localStorage.removeItem(ORIGINAL_STORAGE_KEY);
+      globalThis.localStorage?.removeItem(originalStorageKey(saveKey));
+    } catch (e) { /* ignore unavailable storage */ }
+  }
   STATE.lastTick = 0;
   STATE.lastReason = released > 0 ? "released-to-player" : "release-noop";
   return released > 0;
@@ -626,7 +647,7 @@ export function resetForTest() {
   STATE.lastTickAt = 0;
   STATE.lastRestored = [];
   STATE.lastReason = "";
-  STATE.originalRecord = null;
+  STATE.originalRecords.clear();
 }
 
 try {

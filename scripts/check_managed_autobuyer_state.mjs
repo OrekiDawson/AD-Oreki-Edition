@@ -451,6 +451,7 @@ test("关闭 MOD ⇒ 受管字段与启停恢复首次接管前的玩家原值",
   bigCrunch.isActive = false;
   bigCrunch.amount = new FakeDecimal(77);
   bigCrunch.xHighest = new FakeDecimal(88);
+  registry.ipMult.isActive = false;
   bigCrunch.increaseWithMult = true;
 
   apply(1);
@@ -467,6 +468,7 @@ test("关闭 MOD ⇒ 受管字段与启停恢复首次接管前的玩家原值",
   assert.equal(bigCrunch.isActive, false);
   assert.equal(Number(bigCrunch.amount), 77);
   assert.equal(Number(bigCrunch.xHighest), 88);
+  assert.equal(registry.ipMult.isActive, false);
   assert.equal(bigCrunch.increaseWithMult, true);
 });
 
@@ -482,11 +484,64 @@ test("页面刷新丢失内存态后仍按持久化原值恢复", () => {
   dims[0].mode = 1;
   apply(1);
   assert.equal(dims[0].mode, 10);
-  const persisted = globalThis.localStorage.getItem("oreki.managedAutobuyerOriginals");
+  const persisted = globalThis.localStorage.getItem("oreki.managedAutobuyerOriginals:0:111");
   assert.notEqual(persisted, null);
   Managed.resetForTest();
   Managed.releaseAll({ autobuyers: registry });
   assert.equal(dims[0].mode, 1);
+});
+
+
+test("同一创建时间的两份存档各自恢复托管前配置", () => {
+  const originalSlot = registry;
+  originalSlot.tickspeed.mode = 50;
+  apply(1);
+
+  const copiedSlot = { tickspeed: makeItem({ mode: 100 }) };
+  const originalSave = player;
+  const copiedSave = { ...originalSave };
+  GameStorage.saves[1] = copiedSave;
+  GameStorage.currentSlot = 1;
+  globalThis.player = copiedSave;
+  apply(2, { autobuyers: copiedSlot });
+
+  Managed.resetForTest();
+  globalThis.player = originalSave;
+  GameStorage.currentSlot = 0;
+  assert.equal(Managed.releaseAll({ autobuyers: originalSlot }), true);
+  assert.equal(originalSlot.tickspeed.mode, 50);
+  assert.equal(copiedSlot.tickspeed.mode, 1);
+
+  globalThis.player = copiedSave;
+  GameStorage.currentSlot = 1;
+  assert.equal(Managed.releaseAll({ autobuyers: copiedSlot }), true);
+  assert.equal(copiedSlot.tickspeed.mode, 100);
+});
+
+test("持久化失败时同一会话仍可恢复原配置", () => {
+  registry.tickspeed.mode = 100;
+  globalThis.localStorage.setItem = () => { throw new Error("storage quota"); };
+  apply(1);
+  assert.equal(registry.tickspeed.mode, 1);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 100);
+});
+
+test("仅同一创建时间唯一归属的存档可恢复旧格式记录", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  globalThis.localStorage.setItem(legacyKey, JSON.stringify(legacy));
+
+  GameStorage.saves[1] = { ...player };
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), false);
+  assert.equal(registry.tickspeed.mode, 1);
+  assert.notEqual(globalThis.localStorage.getItem(legacyKey), null);
+
+  delete GameStorage.saves[1];
+  Managed.resetForTest();
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 100);
+  assert.equal(globalThis.localStorage.getItem(legacyKey), null);
 });
 
 console.log(`\nR116-02 托管自动购买器夹具：${passed} PASS / ${failed} FAIL`);
