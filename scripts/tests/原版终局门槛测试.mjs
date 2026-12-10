@@ -12,6 +12,38 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("导入保留已解锁的逐枚符文颜色和类型配色", () => {
+  const source = readFileSync(new URL("../../src/core/glyphs/glyph-cosmetics.js", import.meta.url), "utf8")
+    .replace(/^export /gm, "");
+  const unlockedColor = "B#336699";
+  const lockedColor = "W#bb66aa";
+  const equipped = { symbol: "★", color: unlockedColor };
+  const stored = { symbol: "◆", color: lockedColor };
+  const cosmetics = {
+    unlockedFromNG: ["earned"],
+    symbolMap: { time: "★", power: "◆" },
+    colorMap: { time: unlockedColor, power: lockedColor },
+  };
+  vm.runInNewContext(`${source}\nGlyphAppearanceHandler.clearInvalidCosmetics();`, {
+    GameDatabase: { reality: {
+      glyphTypes: {},
+      cosmeticGlyphs: {},
+      glyphCosmeticSets: {
+        earned: { id: "earned", symbol: ["★"], color: [unlockedColor] },
+        locked: { id: "locked", symbol: ["◆"], color: [lockedColor] },
+      },
+    } },
+    mapGameDataToObject: () => ({}),
+    player: { reality: { glyphs: { active: [equipped], inventory: [stored], cosmetics } } },
+    ShopPurchase: { allCosmeticSets: 0 },
+    ShopPurchaseData: { unlockedCosmetics: [] },
+  });
+  assert.deepEqual(equipped, { symbol: "★", color: unlockedColor, cosmetic: undefined });
+  assert.deepEqual(stored, { symbol: undefined, color: undefined, cosmetic: undefined });
+  assert.deepEqual(cosmetics.colorMap, { time: unlockedColor, power: undefined });
+  assert.deepEqual(cosmetics.symbolMap, { time: "★", power: undefined });
+});
+
 test("原版卸装无法入库时保留符文，成功时只通知完整状态", () => {
   const source = readFileSync(new URL("../../src/core/glyphs/glyph-core.js", import.meta.url), "utf8");
   const start = source.indexOf("export const Glyphs = ");

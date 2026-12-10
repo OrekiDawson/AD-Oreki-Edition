@@ -258,11 +258,12 @@ export const GlyphAppearanceHandler = {
   clearInvalidCosmetics() {
     const allGlyphs = player.reality.glyphs.active.concat(player.reality.glyphs.inventory);
     const allSymbols = GlyphAppearanceHandler.availableSymbols.flat();
-    const allColors = GlyphAppearanceHandler.availableSymbols.flat();
+    const allColors = GlyphAppearanceHandler.availableColors.flat();
+    const allTypes = GlyphAppearanceHandler.availableTypes;
     for (const glyph of allGlyphs) {
       if (!allSymbols.includes(glyph.symbol)) glyph.symbol = undefined;
       if (!allColors.includes(glyph.color)) glyph.color = undefined;
-      if (!GlyphAppearanceHandler.availableTypes.includes(glyph.cosmetic)) glyph.cosmetic = undefined;
+      if (!allTypes.includes(glyph.cosmetic)) glyph.cosmetic = undefined;
     }
     const cosmetics = player.reality.glyphs.cosmetics;
     for (const key of Object.keys(cosmetics.symbolMap)) {
@@ -270,7 +271,7 @@ export const GlyphAppearanceHandler = {
       if (!allSymbols.includes(selectedSymbol)) cosmetics.symbolMap[key] = undefined;
     }
     for (const key of Object.keys(cosmetics.colorMap)) {
-      const selectedColor = cosmetics.symbolMap[key];
+      const selectedColor = cosmetics.colorMap[key];
       if (!allColors.includes(selectedColor)) cosmetics.colorMap[key] = undefined;
     }
   }
