@@ -64,6 +64,15 @@ class RepositoryPolicyTests(unittest.TestCase):
         self.assertFalse(check(path="assets/records.dat", blob=previous + b"\nother text", previous=previous))
         self.assertTrue(check(path="assets/records.dat", blob=modified, previous=previous))
 
+    def test_indented_unclosed_headers_do_not_hide_complete_pem_changes(self):
+        opening = b"-----BEGIN " + b"PRIVATE KEY-----"
+        ending = b"-----END " + b"PRIVATE KEY-----"
+        incomplete = (b"    " + opening + b"\n") * 256
+        previous = incomplete + opening + b"\nU3ludGhldGljIG9sZA==\n" + ending
+        current = incomplete + opening + b"\nU3ludGhldGljIG5ldw==\n" + ending
+        self.assertFalse(check(path="assets/records.dat", blob=previous, previous=previous))
+        self.assertTrue(check(path="assets/records.dat", blob=current, previous=previous))
+
     def test_renamed_keystore_is_treated_as_sensitive_new_path(self):
         self.assertTrue(check(path="credentials/prod.jks", is_new=True))
 

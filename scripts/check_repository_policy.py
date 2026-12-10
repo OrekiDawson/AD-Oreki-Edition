@@ -25,15 +25,12 @@ BLOCKED_NEW_NAMES = {
 }
 BLOCKED_NEW_SUFFIXES = {".jks", ".keystore", ".p12", ".pfx", ".key"}
 SECRET_MARKERS = re.compile(
-    rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"
-    # Compare complete PEM blocks byte for byte before allowing an existing marker.
-    # Keep detecting a standalone header when the block is incomplete.
-    rb"(?:\r?\n(?:[^\r\n-][^\r\n]*\r?\n|\r?\n)*-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----)?"
-    rb"|github_pat_[A-Za-z0-9_]{20,}"
+    rb"github_pat_[A-Za-z0-9_]{20,}"
     rb"|gh[pousr]_[A-Za-z0-9]{20,}"
     rb"|sk-proj-[A-Za-z0-9_-]{20,}"
     rb"|AKIA[A-Z0-9]{16}"
 )
+PEM_BOUNDARY = re.compile(rb"-----(BEGIN|END) ((?:[A-Z0-9 ]+ )?PRIVATE KEY)-----")
 SHA = re.compile(r"[0-9a-f]{40}\Z")
 
 
@@ -81,6 +78,22 @@ def read_blobs():
         yield read
 
 
+def credential_markers(blob: bytes) -> Counter[bytes]:
+    markers = Counter(SECRET_MARKERS.findall(blob))
+    opening = None
+    for boundary in PEM_BOUNDARY.finditer(blob):
+        if boundary[1] == b"BEGIN":
+            if opening is not None:
+                markers[opening[0]] += 1
+            opening = boundary
+        elif opening is not None and boundary[2] == opening[2]:
+            markers[blob[opening.start():boundary.end()]] += 1
+            opening = None
+    if opening is not None:
+        markers[opening[0]] += 1
+    return markers
+
+
 def inspect(path: str, blob: bytes, previous: bytes, is_new: bool, policy: str) -> list[str]:
     issues = []
     name = Path(path).name.lower()
@@ -94,8 +107,8 @@ def inspect(path: str, blob: bytes, previous: bytes, is_new: bool, policy: str) 
         issues.append("modified text contains CR instead of LF-only lines")
     # Compare tracked bytes independently of Git's text/binary classification.
     # Preserve the existing allowance for unchanged markers in modified text.
-    markers = Counter(SECRET_MARKERS.findall(blob))
-    if markers and (is_new or b"\x00" in blob or markers - Counter(SECRET_MARKERS.findall(previous))):
+    markers = credential_markers(blob)
+    if markers and (is_new or b"\x00" in blob or markers - credential_markers(previous)):
         issues.append("new or binary content contains a private-key or credential-shaped marker")
     return issues
 
@@ -125,7 +138,8 @@ def main() -> int:
             previous_id = previous_blobs.get(path)
             previous = (
                 read(previous_id)
-                if previous_id and not is_new and b"\x00" not in blob and SECRET_MARKERS.search(blob)
+                if previous_id and not is_new and b"\x00" not in blob
+                and (b"PRIVATE KEY-----" in blob or SECRET_MARKERS.search(blob))
                 else b""
             )
             for issue in inspect(path, blob, previous, is_new, args.policy):
