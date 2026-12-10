@@ -89,7 +89,10 @@ let eternityGrowMs = ETERNITY_GROW_START_MS;
 let lastCycleIpLog10 = null;
 
 /** [R99] 当前永恒层成长窗口（毫秒），供托管间隔写入方使用。 */
-export function eternityWaitMs() { return eternityGrowMs; }
+export function eternityWaitMs() {
+  synchronizeSave();
+  return eternityGrowMs;
+}
 
 /** 上一次打印的决策（只用于节流日志：状态翻转才打印）。 */
 let lastKey = null;
@@ -110,8 +113,6 @@ let lastEternityCycleAt = null;
  */
 let frameDecision = null;
 let frameDecisionAt = 0;
-/** 缓存决策所属存档身份；换档后旧决策必须失效。 */
-let frameDecisionSaveId = null;
 /** 缓存决策对应的 Infinity run 标记；同帧内微步坍缩重置后必须失效。 */
 let frameDecisionMarker = null;
 const FRAME_CACHE_TTL_MS = 50;
@@ -140,6 +141,8 @@ const RELEASE_HOLD_MS = 15000;
  */
 let epHighGrowStartedAt = null;
 let epHighGrowBaseMaxAMLog10 = null;
+let policyPlayer = null;
+let policySaveId = null;
 
 /** 进入「EP 高位压坍缩」窗口的最低 EP 指数（e3000）。 */
 const EP_HIGH_GROW_MIN_EXPONENT = 3000;
@@ -191,6 +194,28 @@ function readSaveId() {
   }
 }
 
+function clearPolicyState() {
+  OrekiCrunchPolicy.beginFrame();
+  pendingRelease = null;
+  lastKey = null;
+  waitStartedAt = null;
+  lastEternityCycleAt = null;
+  eternityGrowMs = ETERNITY_GROW_START_MS;
+  lastCycleIpLog10 = null;
+  epHighGrowStartedAt = null;
+  epHighGrowBaseMaxAMLog10 = null;
+}
+
+function synchronizeSave() {
+  const currentPlayer = typeof player === "undefined" ? null : player;
+  const currentSaveId = readSaveId();
+  // 导入或复制的两个档可以拥有相同创建时间，载入后仍需各自重新判定。
+  if (currentPlayer === policyPlayer && currentSaveId === policySaveId) return;
+  policyPlayer = currentPlayer;
+  policySaveId = currentSaveId;
+  clearPolicyState();
+}
+
 /** 标记是否显示「上一无限运行已被重置」= 发生真实大坍缩/永恒。 */
 function crunchConsumedSince(start, now) {
   if (!start || !now) return false;
@@ -236,23 +261,15 @@ export class OrekiCrunchPolicy {
   static beginFrame() {
     frameDecision = null;
     frameDecisionAt = 0;
-    frameDecisionSaveId = null;
     frameDecisionMarker = null;
   }
 
   static decide() {
+    synchronizeSave();
     const now = monotonicNowMs();
-    const saveId = readSaveId();
     const currentMarker = readCrunchMarker();
 
     // 同帧缓存：原生自动器先调用，game.js 托管层后调用，必须看到同一份决策。
-    // 换存档后旧缓存立即失效，避免把上一档的 allow/deny 套到新档。
-    if (frameDecision && saveId !== null && frameDecisionSaveId !== null
-      && saveId !== frameDecisionSaveId) {
-      frameDecision = null;
-      frameDecisionAt = 0;
-      frameDecisionMarker = null;
-    }
     // 同帧内 Autobuyers.tick() 可能跑多个微步；若其中一次微步已真实坍缩，
     // thisInfinity 标记被重置，本帧后续微步不得继续复用坍缩前的 allow。
     // 标记不可读时无法证明“未坍缩”，fail-safe 失效缓存，避免复用坍缩前 allow。
@@ -272,11 +289,7 @@ export class OrekiCrunchPolicy {
     // pending release：一次性 allow 的保留窗口。只有「上一无限运行被重置」
     // （真实大坍缩/永恒）才视为已消费；Currency.infinities 的被动增长不算。
     if (pendingRelease) {
-      if (saveId !== null && pendingRelease.saveId !== null
-        && saveId !== pendingRelease.saveId) {
-        // 换存档：上一档的 release 不得让新档被迫坍缩。
-        pendingRelease = null;
-      } else if (now >= pendingRelease.until) {
+      if (now >= pendingRelease.until) {
         pendingRelease = null;
       } else {
         const marker = readCrunchMarker();
@@ -292,7 +305,6 @@ export class OrekiCrunchPolicy {
           };
           frameDecision = decision;
           frameDecisionAt = now;
-          frameDecisionSaveId = saveId;
           frameDecisionMarker = currentMarker;
           throttleLog(decision);
           return decision;
@@ -318,14 +330,12 @@ export class OrekiCrunchPolicy {
           until: now + RELEASE_HOLD_MS,
           marker,
           reason: decision.reason,
-          saveId,
         };
       }
     }
 
     frameDecision = decision;
     frameDecisionAt = now;
-    frameDecisionSaveId = saveId;
     frameDecisionMarker = currentMarker;
     throttleLog(decision);
     return decision;
@@ -333,12 +343,9 @@ export class OrekiCrunchPolicy {
 
   /** 仅供自检/测试复位（不改游戏状态）。 */
   static resetForTest() {
-    frameDecision = null;
-    frameDecisionAt = 0;
-    frameDecisionSaveId = null;
-    frameDecisionMarker = null;
-    pendingRelease = null;
-    lastKey = null;
+    policyPlayer = null;
+    policySaveId = null;
+    clearPolicyState();
   }
 
   static evaluate() {
