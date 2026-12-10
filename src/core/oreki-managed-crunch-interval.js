@@ -54,6 +54,7 @@ const STATE = {
   lastCrunchMarker: null,
   /** 原值所属存档身份；换档即失效。 */
   originalSaveId: null,
+  originalConfig: null,
   /**
    * [R117-01-03b] 已释放标记：MOD 关闭期间 gameLoop 每帧都会走到 applyFromPolicy，
    * 若每次都读/清 localStorage 会造成每帧 I/O。释放一次后置真，直到下一次真正
@@ -363,7 +364,9 @@ export class OrekiManagedCrunchInterval {
     }
     // 首次写入前记录玩家原值；换档或玩家在两次写入之间手改过时同步刷新。
     // 合并为一个条件，避免两处重复赋值后续漏改。
-    const originalFresh = STATE.originalTime === null || STATE.originalSaveId !== saveId;
+    const config = player.auto.bigCrunch;
+    const originalFresh = STATE.originalTime === null ||
+      STATE.originalConfig !== config || STATE.originalSaveId !== saveId;
     const timeEdited = STATE.lastValue !== null && !sameInterval(actual, STATE.lastValue);
     const modeEdited = STATE.lastMode !== null && actualMode !== STATE.lastMode;
     if (originalFresh) {
@@ -385,6 +388,7 @@ export class OrekiManagedCrunchInterval {
         ? persistedBefore.originalMode
         : actualMode;
       STATE.originalSaveId = saveId;
+      STATE.originalConfig = config;
     } else {
       // mode 与 time 分别记录原值。原版 Eternal reset 可能只重置 mode，
       // 不能因此把仍受管的 time 误当作玩家新原值。
@@ -460,8 +464,7 @@ export class OrekiManagedCrunchInterval {
     const persistedUsable = persisted !== null && saveId !== null &&
       (persisted.sessionId !== MANAGED_TIME_SESSION_ID ||
         STATE.originalSaveId !== saveId);
-    const inMemorySave = STATE.originalSaveId === null || saveId === null ||
-      STATE.originalSaveId === saveId;
+    const inMemorySave = STATE.originalConfig === player.auto.bigCrunch && STATE.originalSaveId === saveId;
     const persistedTimeHit = persistedUsable &&
       persistedContainsManagedTime(persisted, actual);
     const persistedModeHit = persistedUsable &&
@@ -511,6 +514,7 @@ export class OrekiManagedCrunchInterval {
       STATE.originalMode = null;
       STATE.lastCrunchMarker = null;
       STATE.originalSaveId = null;
+      STATE.originalConfig = null;
       STATE.lastValue = null;
       STATE.lastMode = null;
       STATE.released = true;
@@ -536,11 +540,12 @@ export class OrekiManagedCrunchInterval {
       STATE.originalMode = null;
       STATE.lastCrunchMarker = null;
       STATE.originalSaveId = null;
+      STATE.originalConfig = null;
       STATE.lastValue = null;
       STATE.lastMode = null;
       STATE.released = true;
       STATE.releasedSaveId = saveId;
-      clearPersistedManagedTime(saveId);
+      if (sameSave) clearPersistedManagedTime(saveId);
       if (persistedMismatch) {
         console.info(
           `[OrekiCrunchInterval] mod-off restore skipped: player override (persisted) ${actual}`
@@ -564,6 +569,7 @@ export class OrekiManagedCrunchInterval {
     STATE.originalMode = null;
     STATE.lastCrunchMarker = null;
     STATE.originalSaveId = null;
+    STATE.originalConfig = null;
     STATE.lastValue = null;
     STATE.lastMode = null;
     STATE.released = true;
@@ -615,6 +621,7 @@ export class OrekiManagedCrunchInterval {
       STATE.originalMode = null;
       STATE.lastCrunchMarker = null;
       STATE.originalSaveId = null;
+      STATE.originalConfig = null;
       STATE.lastValue = null;
       STATE.lastMode = null;
       STATE.released = false;
@@ -718,6 +725,7 @@ export class OrekiManagedCrunchInterval {
     STATE.originalMode = null;
     STATE.lastCrunchMarker = null;
     STATE.originalSaveId = null;
+    STATE.originalConfig = null;
     STATE.released = false;
     STATE.releasedSaveId = null;
   }

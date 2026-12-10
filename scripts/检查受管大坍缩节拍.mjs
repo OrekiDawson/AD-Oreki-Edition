@@ -669,6 +669,22 @@ check("关闭状态下换档：按 saveId 重试且不串原值", () => {
   player.auto.bigCrunch = crunch111;
 });
 
+check("新存档的身份缺失或相同时也不能恢复上一存档的内存值", () => {
+  for (const nextSaveId of [undefined, 111]) {
+    reset({ time: 30 });
+    bigCrunch.mode = 0;
+    assert.strictEqual(M.apply(60, "resume:x", 1), true);
+    const nextConfig = { ...bigCrunch };
+    player.records.gameCreatedTime = nextSaveId;
+    player.auto.bigCrunch = nextConfig;
+    globalThis.OrekiSmartExecutor.enabled = false;
+    assert.strictEqual(M.releaseToPlayer(), false);
+    assert.strictEqual(nextConfig.time, 60);
+    assert.strictEqual(nextConfig.mode, 1);
+    assert.ok(storage.has(managedRecordKey(111)), "不得清除原存档的恢复记录");
+  }
+});
+
 check("换档后上一档 lastValue 与当前档 actual 不同仍按当前档记录判定", () => {
   reset({ time: 30 });
   M.apply(60, "resume:x", 1); // save111 original=30 / written=60
