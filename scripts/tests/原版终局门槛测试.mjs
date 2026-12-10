@@ -12,6 +12,37 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
 
+test("薇的困难目标未解锁时保留纪录并及时返回", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/V.js", import.meta.url), "utf8");
+  const start = source.indexOf("class VRunUnlockState");
+  const end = source.indexOf("class VUnlockState", start);
+  const playerData = { runUnlocks: [0], runRecords: [0], runGlyphs: [[]], goalReductionSteps: [0] };
+  const notifications = [];
+  const sandbox = {
+    GameMechanicState: class {
+      constructor(config) { this.config = config; this.id = config.id; }
+    },
+    Decimal,
+    player: { celestials: { v: playerData } },
+    Glyphs: { active: [], copyForRecords: glyphs => glyphs },
+    V: { isFlipped: false, updateTotalRunUnlocks() {}, quotes: { all: [] } },
+    GameUI: { notify: { success: message => notifications.push(message) } },
+    formatInt: String,
+    goal: { id: 0, isHard: true, values: [10, 20], currentValue: () => 20, condition: () => true },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(`${source.slice(start, end)}\nconst unlock = new VRunUnlockState(goal);`, sandbox);
+  vm.runInContext("unlock.tryComplete();", sandbox, { timeout: 250 });
+  assert.equal(playerData.runRecords[0], 20);
+  assert.equal(playerData.runUnlocks[0], 0);
+  assert.deepEqual(notifications, []);
+
+  sandbox.V.isFlipped = true;
+  vm.runInContext("unlock.tryComplete(); unlock.tryComplete();", sandbox, { timeout: 250 });
+  assert.equal(playerData.runUnlocks[0], 2);
+  assert.equal(notifications.length, 2);
+});
+
 test("实际高阶进度保留旧存档的打破无限和复制器可见性", () => {
   const source = readFileSync(new URL("../../src/core/player-progress.js", import.meta.url), "utf8")
     .replace(/^export /gm, "");
