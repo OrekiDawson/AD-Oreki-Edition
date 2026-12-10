@@ -163,10 +163,8 @@ jobs:
             [[ "$test_merge" =~ ^[a-f0-9]{40}$ && "$test_merge" != "$sha" ]]
             if [[ "$result" == neutral ]]; then
               [[ "$test_merge" == "$status_sha" ]]
-            else
-              previous="$(gh api "repos/$GITHUB_REPOSITORY/commits/$test_merge/check-runs?check_name=Kody%20Review%20Gate"                 --jq '[.check_runs[] | select(.app.id == 15368)] | length')"
-              if [[ "$previous" =~ ^[1-9][0-9]*$ ]]; then status_sha="$test_merge"; fi
             fi
+            status_sha="$test_merge"
           fi
           current_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.head.sha')"
           if [[ "$current_head" != "$sha" ]]; then
