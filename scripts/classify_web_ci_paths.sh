@@ -12,7 +12,7 @@ while IFS= read -r -d '' path; do
     src-tauri/src/*|src-tauri/capabilities/*|src-tauri/icons/*|src-tauri/gen/android/*|src-tauri/build.rs|src-tauri/README.md|\
     scripts/package_windows_candidate.ps1|scripts/test_windows_installer.ps1|scripts/verify_android_candidate.py|\
     scripts/tests/test_android_candidate.py|scripts/test_android_candidate_emulator.sh|\
-    scripts/check_android_webview_lifecycle.mjs|scripts/verify_android_webview_wasm.mjs|scripts/gradle-kotlin-central-mirror.init.gradle) continue ;;
+    scripts/check_android_webview_lifecycle.mjs|scripts/connect_android_webview.mjs|scripts/verify_android_webview_wasm.mjs|scripts/gradle-kotlin-central-mirror.init.gradle) continue ;;
   esac
   run_game=true
   if [[ "$event" != pull_request ]]; then

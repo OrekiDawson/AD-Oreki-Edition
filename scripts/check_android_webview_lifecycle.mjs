@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { connectAndroidWebView, readAndroidApplicationPid, withTimeout } from "./connect_android_webview.mjs";
 import { verifyAndroidWebViewWasm } from "./verify_android_webview_wasm.mjs";
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
@@ -25,18 +26,13 @@ function start() {
   assert.match(adb("am", "start", "-W", "-n", activity), /^Status: ok\r?$/m);
 }
 
-const devices = await _android.devices();
+const devices = await withTimeout(() => _android.devices(), 30_000, "枚举 Android 测试设备");
 assert.deepEqual(devices.map(device => device.serial()), [serial]);
 const [device] = devices;
 const receipt = { sourceSha: sha, apkSha256, background: "NOT RUN", offlineProgress: "NOT RUN", processRestart: "NOT RUN" };
 
-async function gamePage(processId) {
-  // 按进程选 WebView，避免设备列表尚未移除刚被停止的旧页面。
-  const webView = await device.webView({ socketName: `webview_devtools_remote_${processId}` }, { timeout: 45_000 });
-  assert.equal(webView.pid(), Number(processId));
-  assert.equal(webView.pkg(), app);
-  const page = await webView.page();
-  await page.waitForURL(/^https?:\/\/tauri\.localhost(?:\/|$)/, { timeout: 30_000 });
+async function gamePage(pid) {
+  const page = await connectAndroidWebView(device, app, pid);
   await page.waitForFunction(() => window.GameUI?.initialized &&
     window.GameIntervals?.gameLoop.isStarted && window.player?.records.realTimePlayed > 0,
     null, { timeout: 30_000 });
@@ -44,8 +40,7 @@ async function gamePage(processId) {
 }
 
 try {
-  const pid = adb("pidof", app);
-  assert.match(pid, /^\d+$/);
+  const pid = readAndroidApplicationPid(device, app);
   const page = await gamePage(pid);
   receipt.wasmSha256 = await verifyAndroidWebViewWasm(page, wasmSha256);
   const initial = await page.evaluate(() => ({
@@ -93,8 +88,7 @@ try {
   adb("am", "force-stop", app);
   assert.equal(adb("pidof " + app + " || true"), "");
   start();
-  const restartedPid = adb("pidof", app);
-  assert.match(restartedPid, /^\d+$/);
+  const restartedPid = readAndroidApplicationPid(device, app);
   assert.notEqual(restartedPid, pid, "进程应重新创建");
   const restored = await (await gamePage(restartedPid)).evaluate(() => ({
     id: player.records.gameCreatedTime, playMs: player.records.realTimePlayed,
@@ -109,6 +103,6 @@ try {
   try {
     writeFileSync(output, JSON.stringify(receipt, null, 2) + "\n");
   } finally {
-    await device.close();
+    await withTimeout(() => device.close(), 15_000, "断开 Android 测试设备");
   }
 }

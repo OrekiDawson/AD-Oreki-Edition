@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { _android, chromium } from "@playwright/test";
+import { connectAndroidWebView, readAndroidApplicationPid, withTimeout } from "./connect_android_webview.mjs";
 import { verifyAndroidWebViewWasm } from "./verify_android_webview_wasm.mjs";
 import {
   buildGateSummary,
@@ -423,6 +424,7 @@ async function screenshot(name) {
     await page.screenshot({
       path: path.join(SHOTS, `${name}.png`),
       type: "png",
+      timeout: 30_000,
     });
     summary.screenshots += 1;
     lastShotAt = Date.now();
@@ -443,17 +445,7 @@ async function dismissMessageModal() {
 }
 
 async function readPage(probe, argument) {
-  let watchdog;
-  try {
-    return await Promise.race([
-      page.evaluate(probe, argument),
-      new Promise((_, reject) => {
-        watchdog = setTimeout(() => reject(new Error("页面探针超过 60 秒无响应")), 60_000);
-      }),
-    ]);
-  } finally {
-    clearTimeout(watchdog);
-  }
+  return withTimeout(() => page.evaluate(probe, argument), 60_000, "页面探针");
 }
 
 async function persistCheckpoint(reason) {
@@ -595,12 +587,11 @@ async function main() {
       throw new Error("Android 新装回执不符合当前源码及候选契约");
     }
     summary.android = receipt;
-    [androidDevice] = await _android.devices().then(devices => {
-      if (devices.length !== 1 || devices[0].serial() !== receipt.serial) {
-        throw new Error("仅允许连接本次托管作业启动的模拟器");
-      }
-      return devices;
-    });
+    const devices = await withTimeout(() => _android.devices(), 30_000, "枚举 Android 测试设备");
+    if (devices.length !== 1 || devices[0].serial() !== receipt.serial) {
+      throw new Error("仅允许连接本次托管作业启动的模拟器");
+    }
+    [androidDevice] = devices;
   } else if (HOSTING_BACKEND === "wasm") {
     const wasm = fs.readFileSync(path.join(WEB_ROOT, "public", "oreki-core.wasm"));
     summary.runConfiguration.wasmSha256 = createHash("sha256").update(wasm).digest("hex");
@@ -660,9 +651,10 @@ async function main() {
     const launch = execFileSync("adb", ["-s", serial, "shell", "am", "start", "-W", "-n", activity],
       { encoding: "utf8", timeout: 40_000 });
     if (!/^Status: ok\r?$/m.test(launch)) throw new Error("Android 首次启动失败");
-    const webView = await androidDevice.webView({ pkg: applicationId }, { timeout: 90_000 });
-    page = await webView.page();
-    await page.waitForURL(/^https?:\/\/tauri\.localhost(?:\/|$)/, { timeout: 30_000 });
+    log("Android 候选已启动，正在连接当前进程的 WebView");
+    const pid = readAndroidApplicationPid(androidDevice, applicationId);
+    page = await connectAndroidWebView(androidDevice, applicationId, pid);
+    log("Android WebView 已连接，正在初始化新档探针");
     summary.environment.browser = await readPage(() => navigator.userAgent);
     summary.environment.viewport = await readPage(() => ({ width: innerWidth, height: innerHeight }));
     await readPage(initPageProbe, performance.now() - gameStartMonotonic);
@@ -678,7 +670,9 @@ async function main() {
     { timeout: 120_000 },
   );
   if (androidDevice) {
-    summary.runConfiguration.wasmSha256 = await verifyAndroidWebViewWasm(page, summary.android.wasmSha256);
+    summary.runConfiguration.wasmSha256 = await withTimeout(
+      () => verifyAndroidWebViewWasm(page, summary.android.wasmSha256), 60_000, "核验 Android WASM 制品");
+    log("Android 新档探针与 WASM 制品已就绪");
   }
   if (context) {
     const cdp = await context.newCDPSession(page);
@@ -800,7 +794,14 @@ async function main() {
 }
 
 async function cleanup() {
-  try { await androidDevice?.close(); } catch { /* ignore */ }
+  if (androidDevice) {
+    try {
+      await withTimeout(() => androidDevice.close(), 15_000, "断开 Android 测试设备");
+    } catch (error) {
+      log("Android WebView 清理失败", error.message);
+      process.exitCode = 2;
+    }
+  }
   try { await context?.close(); } catch { /* ignore */ }
   try { await browser?.close(); } catch { /* ignore */ }
   if (server) await new Promise(resolve => server.close(resolve));
@@ -835,4 +836,9 @@ try {
   writeSummary();
 } finally {
   await cleanup();
+  if (ANDROID_RECEIPT) {
+    // 连接超时只会拒绝调用方的等待。若 ADB 或 Playwright 仍持有句柄，给日志
+    // 和已原子写入的终态留出收尾时间，避免由外层长跑超时掩盖真正失败。
+    setTimeout(() => process.exit(process.exitCode ?? 0), 5_000).unref();
+  }
 }
