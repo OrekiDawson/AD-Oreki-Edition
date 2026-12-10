@@ -22,6 +22,7 @@ ARCHIVED_ANDROID = "AD-Oreki-Edition-Android"
 OPEN_LIMIT = 5
 HANDOFF_BATCH_SIZE = 20
 HANDOFF_BUDGET_SECONDS = 30
+GRAPHQL_INT_MAX = 2_147_483_647
 READ_ERRORS = (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError)
 PULL_REFERENCE = re.compile(r"([A-Za-z0-9_.-]+)#([1-9][0-9]*)")
 OPEN_PULLS_QUERY = """
@@ -69,12 +70,17 @@ def lifecycle_age(created_at: datetime, observed_at: datetime) -> dict:
 def read_handoff_pulls(references: list[str]) -> dict[str, dict]:
     """在共享时间预算内回读去重的交接引用，保留 GraphQL 已返回的有效节点。"""
     deadline = monotonic() + HANDOFF_BUDGET_SECONDS
+    queryable = []
+    for reference in references:
+        repository, number = PULL_REFERENCE.fullmatch(reference).groups()
+        # 超范围的编号无法送入 GraphQL，调用方会保留其未核实状态。
+        if len(number) <= 10 and int(number) <= GRAPHQL_INT_MAX:
+            queryable.append((reference, repository, number))
     found = {}
-    for offset in range(0, len(references), HANDOFF_BATCH_SIZE):
-        batch = references[offset:offset + HANDOFF_BATCH_SIZE]
+    for offset in range(0, len(queryable), HANDOFF_BATCH_SIZE):
+        batch = queryable[offset:offset + HANDOFF_BATCH_SIZE]
         selections = []
-        for index, reference in enumerate(batch):
-            repository, number = PULL_REFERENCE.fullmatch(reference).groups()
+        for index, (_, repository, number) in enumerate(batch):
             selections.append(
                 f'p{index}: repository(owner: "OrekiDawson", name: {json.dumps(repository)}) '
                 f'{{ pullRequest(number: {number}) {{ state createdAt }} }}'
@@ -94,7 +100,7 @@ def read_handoff_pulls(references: list[str]) -> dict[str, dict]:
             continue
         if not isinstance(data, dict):
             continue
-        for index, reference in enumerate(batch):
+        for index, (reference, _, _) in enumerate(batch):
             repository_node = data.get(f"p{index}")
             pull = repository_node.get("pullRequest") if isinstance(repository_node, dict) else None
             if isinstance(pull, dict):
