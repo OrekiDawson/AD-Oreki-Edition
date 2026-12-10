@@ -55,11 +55,13 @@ def validate_site(folder: Path) -> list[str]:
         try:
             if url.startswith(("#", "?")):
                 continue
+            reference = urlsplit(url)
             parsed = urlsplit(urljoin(base, url))
             port = parsed.port if parsed.port is not None else 443
             if (parsed.scheme, parsed.hostname, port) != SITE_ORIGIN:
+                if not (reference.scheme or reference.netloc):
+                    errors.append(f"Local HTML asset resolves outside the site: {url}")
                 continue
-            reference = urlsplit(url)
             raw_path = reference.path
             if not (reference.scheme or reference.netloc or raw_path.startswith("/")):
                 raw_path = posixpath.join(base_folder, raw_path)

@@ -45,6 +45,16 @@ class PagesStagingTests(unittest.TestCase):
         (self.root / "game" / "boot.js").touch()
         self.assertEqual(validate_site(self.root), [])
 
+    def test_external_base_cannot_redirect_a_relative_asset(self):
+        (self.root / "index.html").write_text(
+            '<base href="https://example.org/game/">'
+            '<script src="boot.js"></script>'
+            '<script src="https://example.org/explicit.js"></script>',
+            encoding="utf-8",
+        )
+
+        self.assertEqual(validate_site(self.root), ["Local HTML asset resolves outside the site: boot.js"])
+
     def test_missing_core_script_fails(self):
         (self.root / "src/main.js").unlink()
         self.assertTrue(validate_site(self.root))
