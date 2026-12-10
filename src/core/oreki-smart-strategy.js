@@ -258,7 +258,7 @@ const EVAL_MIN_INTERVAL_MS = 1000; // spec.conventions.evaluationPeriod 的默�
 
 /** 机制状态指纹：这些一变就必须立刻重算，不必等 1 s。 */
 function stateSignature() {
-  // [Oreki R44] 阶段识别现在依赖 12 个位，指纹必须全部覆盖 —— 漏一个就会出现
+  // [Oreki R44] 阶段识别依赖多个离散状态，指纹必须覆盖实际分界 —— 漏一个就会出现
   // 「阶段已经换了、决策还是旧的，最多延迟 1 s」；1 s 的延迟在「刚解锁时间膨胀」
   // 「刚打开天神页签」这种当帧就该换策略的节点上会直接买错东西。
   return [
@@ -271,6 +271,7 @@ function stateSignature() {
     EternityChallenge.isRunning ? 1 : 0,
     Pelle.isDoomed ? 1 : 0,
     player.break ? 1 : 0,
+    player.dimensionBoosts >= 1 ? 1 : 0,
     // 阶段分界用的计数位，只取「够不够」不取精确值，避免每买一棵研究就重算整条路线
     (player.timestudy?.studies?.length ?? 0) > 0 ? 1 : 0,
     (player.realities ?? 0) >= 2 ? 1 : 0,

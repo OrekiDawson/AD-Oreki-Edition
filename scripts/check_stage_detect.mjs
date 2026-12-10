@@ -451,5 +451,21 @@ if (purchaseHits !== 0) fail(`解释器出现 purchase ${purchaseHits} 次，违
 else ok("解释器全文 0 处 purchase");
 
 // ════════════════════════════════════════════════════════════════════
+setState({});
+const previousClock = Date.now;
+try {
+  let now = previousClock();
+  Date.now = () => now;
+  if (evaluate(true).stage?.id !== "early") fail("新档应从开局策略开始");
+  S.dimensionBoosts = 1;
+  now += 20;
+  if (evaluate().stage?.id !== "preInfinity") fail("首次维度提升须立刻刷新阶段策略");
+  else ok("首次维度提升须立刻刷新阶段策略");
+  S.dimensionBoosts = 0;
+  now += 20;
+  if (evaluate().stage?.id !== "early") fail("维度提升重置后须立刻刷新阶段策略");
+} finally {
+  Date.now = previousClock;
+}
 console.log(failures === 0 ? "\n全部通过\n" : `\n失败 ${failures} 项\n`);
 process.exit(failures === 0 ? 0 : 1);
