@@ -31,6 +31,20 @@ class PagesStagingTests(unittest.TestCase):
     def test_valid_staging_passes(self):
         self.assertEqual(validate_site(self.root), [])
 
+    def test_assets_follow_the_first_document_base(self):
+        (self.root / "boot.js").touch()
+        (self.root / "index.html").write_text(
+            '<base href="/game/"><base href="/">'
+            '<script src="boot.js?v=1"></script>'
+            '<img src="//oreki.net/public/icon.png" alt="">',
+            encoding="utf-8",
+        )
+
+        self.assertEqual(validate_site(self.root), ["Missing local HTML asset: boot.js?v=1"])
+        (self.root / "game").mkdir()
+        (self.root / "game" / "boot.js").touch()
+        self.assertEqual(validate_site(self.root), [])
+
     def test_missing_core_script_fails(self):
         (self.root / "src/main.js").unlink()
         self.assertTrue(validate_site(self.root))

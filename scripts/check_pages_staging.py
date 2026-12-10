@@ -2,19 +2,27 @@
 """Validate staged Pages bytes BEFORE git push. No external dependencies."""
 from __future__ import annotations
 
+import posixpath
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
+
+
+SITE_URL = "https://oreki.net/index.html"
+SITE_ORIGIN = ("https", "oreki.net", 443)
 
 
 class References(HTMLParser):
     def __init__(self):
         super().__init__()
         self.refs: list[str] = []
+        self.base_href: str | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
+        if tag == "base" and self.base_href is None and "href" in values:
+            self.base_href = values["href"] or ""
         if tag == "link" and values.get("href"):
             self.refs.append(values["href"])
         if tag in {"script", "source", "img"} and values.get("src"):
@@ -38,12 +46,26 @@ def validate_site(folder: Path) -> list[str]:
         return errors
     parser = References()
     parser.feed(index.read_text(encoding="utf-8"))
+    try:
+        base = urljoin(SITE_URL, parser.base_href or "")
+        base_folder = posixpath.dirname(urlsplit(base).path)
+    except ValueError:
+        base, base_folder = SITE_URL, "/"
     for url in parser.refs:
-        parsed = urlsplit(url)
-        if parsed.scheme or parsed.netloc or not parsed.path:
-            continue
         try:
-            decoded = unquote(parsed.path)
+            if url.startswith(("#", "?")):
+                continue
+            parsed = urlsplit(urljoin(base, url))
+            port = parsed.port if parsed.port is not None else 443
+            if (parsed.scheme, parsed.hostname, port) != SITE_ORIGIN:
+                continue
+            reference = urlsplit(url)
+            raw_path = reference.path
+            if not (reference.scheme or reference.netloc or raw_path.startswith("/")):
+                raw_path = posixpath.join(base_folder, raw_path)
+            decoded = unquote(raw_path) or "/"
+            if decoded.endswith("/"):
+                decoded += "index.html"
             target = (root / decoded.lstrip("/")).resolve()
             target.relative_to(root)
         except (ValueError, OSError):
