@@ -155,9 +155,7 @@ globalThis.RealityUpgrade = (id) => (id === 10 ? {
 globalThis.gainedEternityPoints = () => ({ lt: (x) => env.gained < x });
 globalThis.eternity = (a, b) => { env.eternityCalls.push([a, b]); return true; };
 
-const { OrekiEternityAutomation: A } = await import(
-  "file://" + path.join(ROOT, "src/core/oreki-eternity-automation.js")
-);
+const { OrekiEternityAutomation: A } = await import("../src/core/oreki-eternity-automation.js");
 
 /** 把自动化强制置为「启用」，并允许逐条覆盖门禁方法。 */
 function arm({ hold = false, ec = false, autoEternity = true } = {}) {
