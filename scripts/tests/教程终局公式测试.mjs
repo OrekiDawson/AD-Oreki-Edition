@@ -4,6 +4,17 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { splitsNiceWithEnds } from "../../src/components/modals/FormulaGraphModal.js";
+
+test("公式图超大且狭窄的区间生成有限且递增的坐标刻度", () => {
+  const graph = { valToPos: value => value };
+  const splits = splitsNiceWithEnds(5, 0);
+  assert.deepEqual(splits(graph, 0, 0, 10), [0, 5, 10]);
+  assert.deepEqual(splits(graph, 0, 0, Number.MIN_VALUE), [0, Number.MIN_VALUE]);
+  const lower = 2 ** 100;
+  const upper = lower + lower * Number.EPSILON;
+  assert.deepEqual(splits(graph, 0, lower, upper), [lower, upper]);
+});
 
 test("终局公式外层对数底数错误必须被拒绝", () => {
   const data = JSON.parse(fs.readFileSync("src/core/oreki-tutorial-data.json", "utf8"));
