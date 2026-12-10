@@ -7,7 +7,7 @@
 | 范围 | Repository ID | AD MOD 专项规则 | 实际状态 |
 |---|---:|---|---|
 | 全局 | global | 全局审查基线；并发/原子性；PR 原子化；文件迁移；中文协作；任务编号规则 | 回读 11 条 Active。编号规则含以下六仓精确例外，不影响其他项目 |
-| 主工程（原 Workspace） | 1457557422 | `393af1c5-649f-4279-af7b-b0f633fb479c` 三仓边界与统一游戏核心；`15961fe6-d5f0-4cc9-b030-8b78c624b776` 并发资源、原子交付与最小充分验证 | 回读 2 条 Active、19 条 Pending |
+| 主工程（原 Workspace） | 1457557422 | `393af1c5-649f-4279-af7b-b0f633fb479c` 三仓边界与统一游戏核心；`15961fe6-d5f0-4cc9-b030-8b78c624b776` 并发资源、原子交付与最小充分验证 | 回读 2 条 Active、24 条 Pending |
 | Web 静态发布仓 | 1437323812 | `308dfc50-8d4b-4757-bd6c-14551d4e867a` 静态发布制品与来源一致性 | 回读 2 条 Active、19 条 Pending |
 | Android | 1437322870 | `af60d039-82bc-4c5e-9df1-28cdebc10dd2` Tauri Android 兼容与原版数据保护 | 回读 2 条 Active，未回读到 Pending |
 | Wiki | 1458464737 | `1eeb2a73-8158-470d-a0a4-25345ad918b2` Quartz 内容兼容与渐进式 MD3 | 回读 7 条 Active、41 条 Pending、4 条 Rejected；新规则 UUID 已单独回读并确认 Active |
@@ -17,6 +17,8 @@
 全局 `afafa277-9563-423c-aa1c-a73c99420e67`「全局-任务编号单层化」的规则正文列明六个 AD MOD 仓库的例外。例外列明新名称 AD-Oreki-Edition 及其旧称，以及 Web、Android、Wiki、`OrekiDawson.github.io`、`frame-observer`，`inheritance.exclude` 回读为空。其余仓库继续适用 R 编号规则。六个 AD MOD 仓库的 `businessLogic.requireTask` 已逐仓设置为 `false` 并回读为仓库级生效。
 
 ## 审查配置
+
+- GitHub 主工程 main 的原有 Ruleset 29127616 已回读为 Active。必需检查为 Kody Code Review，来源绑定 App 413034，保留会话解决及无绕过人员。迁移候选包含独立回执核验，待主干上线及真实 CI 验证。
 
 - 三活跃仓以仓库 ID 写入并回读 `automatedReviewActive=true`、`reviewCadence.type=automatic`、`baseBranches=["main"]` 和 `runOnDraft=false`。与系统默认值相同的自动开启显示为 default；Draft 关闭显示为继承 global。主工程 ID 1457557422 在 Kodus 仍显示旧称 Workspace，GitHub 已按相同 ID 更名。原 GitHub 保护按仓核验。
 - 全局节奏及其他仓保持原配置。归档 Android 仅保留历史，未重新启用。
