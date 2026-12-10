@@ -49,3 +49,42 @@ test("存档重新载入时不继承现实准备或上次自动现实时间", as
   expect(state.ready).toBe(0);
   expect(state.last).toBe(0);
 });
+
+
+test("四符文升级保留三枚已装备符文，只替换不合格的槽", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.reality.upgradeBits |= 1 << RealityUpgrade(9).id;
+    Glyphs.refreshActive();
+    function createGlyph(strength) {
+      const glyph = GlyphGenerator.startingGlyph(20);
+      glyph.strength = strength;
+      Glyphs.addToInventory(glyph);
+      return glyph;
+    }
+
+    const retained = [0, 1, 2].map(slot => {
+      const glyph = createGlyph(1.6);
+      Glyphs.equip(glyph, slot);
+      return glyph;
+    });
+    const replaced = createGlyph(1.1);
+    Glyphs.equip(replaced, 3);
+    const replacement = createGlyph(1.7);
+
+    const previousReality = player.realities;
+    const previousRun = player.records.thisReality;
+    const equipped = OrekiRealityAutomation._glyphFormFour(glyph => glyph.strength >= 1.5);
+    return {
+      equipped,
+      retained: retained.every((glyph, index) => Glyphs.active[index] === glyph),
+      newSlot: Glyphs.active[3] === replacement,
+      oldSlotSaved: Glyphs.inventoryList.includes(replaced),
+      sameReality: player.realities === previousReality && player.records.thisReality === previousRun,
+    };
+  });
+
+  expect(result).toEqual({ equipped: 1, retained: true, newSlot: true, oldSlotSaved: true, sameReality: true });
+});
