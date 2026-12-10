@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import Decimal from "../../modules/break_infinity.js";
 import { GameEnd, END_STATE_MARKERS } from "../../src/core/celestials/pelle/game-end.js";
 import { GameStorage } from "../../src/core/storage/storage.js";
@@ -10,6 +11,37 @@ import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { migrations } from "../../src/core/storage/migrations.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
+
+test("佩勒裂痕只扣除实际填入量并保留最后一单位复制器", () => {
+  const source = readFileSync(new URL("../../src/core/celestials/pelle/rifts.js", import.meta.url), "utf8");
+  const classSource = source.slice(source.indexOf("class RiftMilestoneState"), source.indexOf("export const PelleRifts"));
+  const RiftState = vm.runInNewContext(`${classSource}\nRiftState;`, {
+    Decimal,
+    GameMechanicState: class {
+      constructor(config) { this.config = config; }
+    },
+    Pelle: { riftDrainPercent: 0.5 },
+    PelleRifts: { vacuum: { milestones: [{ canBeApplied: false }] } },
+  });
+  function fill({ available, filled, capacity, ms }) {
+    const currency = { value: available };
+    const rift = new RiftState({ currency: () => currency, milestones: [] });
+    const data = { active: true, fill: filled };
+    Object.defineProperties(rift, {
+      rift: { value: data },
+      isMaxed: { value: false },
+      maxValue: { value: capacity },
+    });
+    rift.fill(ms);
+    const number = value => value instanceof Decimal ? value.toNumber() : value;
+    return [number(currency.value), number(data.fill)];
+  }
+  const decimal = n => new Decimal(n);
+  assert.deepEqual(fill({ available: decimal(100), filled: decimal(99), capacity: decimal(100), ms: 1000 }), [99, 100]);
+  assert.deepEqual(fill({ available: 0.6, filled: 9.75, capacity: 10, ms: 2000 }), [0.35, 10]);
+  assert.deepEqual(fill({ available: decimal(2), filled: decimal(0), capacity: decimal(100), ms: 100000 }), [1, 1]);
+  assert.deepEqual(fill({ available: 0.6, filled: 10, capacity: 10, ms: 1000 }), [0.6, 10]);
+});
 
 test("旧 Android 原生备份得到可操作的提示且不触碰当前存档", async t => {
   const previous = { Modal: globalThis.Modal, GameStorage: globalThis.GameStorage, window: globalThis.window };
