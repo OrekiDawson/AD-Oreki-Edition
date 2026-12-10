@@ -1,5 +1,41 @@
 import { expect, test } from "@playwright/test";
 
+test("脚本导入核对完整片段及研究预设槽位", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    const backend = AutomatorBackend;
+    const encode = (parts, type) => GameSaveSerializer.encodeText(backend.serializeAutomatorData(parts), type);
+    const originalPresets = JSON.stringify(player.timestudy.presets);
+    const originalScripts = JSON.stringify(player.reality.automator.scripts);
+    const accepts = backend.parseScriptContents(encode(["节奏脚本", "pause 1s"], "automator script"));
+    const oneField = encode(["无正文"], "automator script");
+    const extraField = encode(["节奏脚本", "pause 1s", "多余内容"], "automator script");
+    const truncated = GameSaveSerializer.encodeText("00004内容", "automator script");
+    const full = encode(["研究脚本", "0:首槽:11|0*5:末槽:21|0", "", "pause 1s"], "automator data");
+    const outside = encode(["研究脚本", "6:越界:11|0", "", "pause 1s"], "automator data");
+    return {
+      accepts,
+      rejectsIncomplete: backend.importScriptContents(oneField) === false,
+      rejectsExtra: backend.parseScriptContents(extraField) === null,
+      rejectsTruncated: backend.parseScriptContents(truncated) === null,
+      legalPresetIndexes: backend.parseFullScriptData(full)?.presets.map(preset => preset.id),
+      rejectsOutside: backend.importFullScriptData(outside, {}) === false,
+      preserved: originalPresets === JSON.stringify(player.timestudy.presets) &&
+        originalScripts === JSON.stringify(player.reality.automator.scripts),
+    };
+  });
+  expect(result).toEqual({
+    accepts: { name: "节奏脚本", content: "pause 1s" },
+    rejectsIncomplete: true,
+    rejectsExtra: true,
+    rejectsTruncated: true,
+    legalPresetIndexes: [0, 5],
+    rejectsOutside: true,
+    preserved: true,
+  });
+});
+
 test("automator editor views preserve execution until the running script changes", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();

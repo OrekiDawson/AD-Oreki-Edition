@@ -561,22 +561,19 @@ export const AutomatorBackend = {
 
   // Inverse of the operation performed by serializeAutomatorData(). Can throw an error for malformed inputs, but this
   // will always be caught farther up the call chain and interpreted properly as an invalid dataString.
-  deserializeAutomatorData(dataString) {
-    if (dataString === "") throw new Error("Attempted deserialization of empty string");
-    const dataArray = [];
-    let remainingData = dataString;
-    while (remainingData.length > 0) {
-      const segmentLength = Number(remainingData.slice(0, 5));
-      remainingData = remainingData.substr(5);
-      if (Number.isNaN(segmentLength) || remainingData.length < segmentLength) {
-        throw new Error("Inconsistent or malformed serialized automator data");
-      } else {
-        const segmentData = remainingData.slice(0, segmentLength);
-        remainingData = remainingData.substr(segmentLength);
-        dataArray.push(segmentData);
-      }
+  deserializeAutomatorData(dataString, expectedSegments) {
+    const data = [];
+    let offset = 0;
+    for (let segment = 0; segment < expectedSegments; segment++) {
+      const lengthField = dataString.slice(offset, offset + 5);
+      if (!/^[0-9]{5}$/u.test(lengthField)) throw new Error("自动机导出片段长度无效");
+      const start = offset + 5;
+      offset = start + Number(lengthField);
+      if (offset > dataString.length) throw new Error("自动机导出片段不完整");
+      data.push(dataString.slice(start, offset));
     }
-    return dataArray;
+    if (offset !== dataString.length) throw new Error("自动机导出包含多余内容");
+    return data;
   },
 
   // This exports only the text contents of the currently-visible script
@@ -594,7 +591,7 @@ export const AutomatorBackend = {
     let decoded, parts;
     try {
       decoded = GameSaveSerializer.decodeText(rawInput, "automator script");
-      parts = this.deserializeAutomatorData(decoded);
+      parts = this.deserializeAutomatorData(decoded, 2);
     } catch (e) {
       return null;
     }
@@ -688,23 +685,20 @@ export const AutomatorBackend = {
     let decoded, parts;
     try {
       decoded = GameSaveSerializer.decodeText(rawInput, "automator data");
-      parts = this.deserializeAutomatorData(decoded);
+      parts = this.deserializeAutomatorData(decoded, 4);
     } catch (e) {
       return null;
     }
-    if (parts.length !== 4) return null;
-
     // Parse preset data (needs the conditional because otherwise it'll use the empty string to assign 0/undef/undef)
     const presetData = parts[1];
     const presets = [];
     if (presetData) {
       for (const preset of presetData.split("*")) {
-        const props = preset.split(":");
-        presets.push({
-          id: Number(props[0]),
-          name: props[1],
-          studies: props[2],
-        });
+        const [index, name, studies] = preset.split(":");
+        if (!/^[0-9]+$/u.test(index) || studies === undefined) return null;
+        const id = Number(index);
+        if (id >= Player.defaultStart.timestudy.presets.length) return null;
+        presets.push({ id, name, studies });
       }
     }
     presets.sort((a, b) => a.id - b.id);
