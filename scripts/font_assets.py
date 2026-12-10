@@ -5,7 +5,8 @@ from os import environ
 from pathlib import Path, PurePosixPath
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile, gettempdir
-from urllib.request import urlopen
+from time import sleep
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 
@@ -81,16 +82,23 @@ def cached_file(cache: Path, filename: str, url: str, digest: str) -> Path:
     if offline:
         raise FileNotFoundError(f"离线字体缓存缺少 {filename}: {cache}")
     cache.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(dir=cache, suffix=".part", delete=False) as handle:
-        temporary = Path(handle.name)
-    try:
-        with urlopen(url, timeout=60) as response, temporary.open("wb") as output:
-            copyfileobj(response, output)
-        verify(temporary, digest)
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
-    return path
+    for attempt in range(3):
+        with NamedTemporaryFile(dir=cache, suffix=".part", delete=False) as handle:
+            temporary = Path(handle.name)
+        try:
+            request = Request(url, headers={"Accept-Encoding": "identity"})
+            with urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+                copyfileobj(response, output)
+            verify(temporary, digest)
+        except (OSError, ValueError) as error:
+            if attempt == 2:
+                raise RuntimeError(f"无法获取已锁定的字体资源 {filename}: {error}") from error
+        else:
+            temporary.replace(path)
+            return path
+        finally:
+            temporary.unlink(missing_ok=True)
+        sleep(2 ** attempt)
 
 
 def copy_verified(source: Path, destination: Path, digest: str) -> None:
