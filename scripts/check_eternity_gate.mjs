@@ -273,6 +273,68 @@ player.challenge.eternity.unlocked = 0;
   env.ecCompletions = Array(12).fill(0);
 }
 
+// EC6 入口只报告真实购买，攒够当次要求的星系才购买研究。
+{
+  reset();
+  const saved = {
+    TimeStudy: globalThis.TimeStudy,
+    Replicanti: globalThis.Replicanti,
+    ReplicantiUpgrade: globalThis.ReplicantiUpgrade,
+    replicantiGalaxy: globalThis.replicantiGalaxy,
+  };
+  env.ecCompletions = [5, 5, 5, 5, 5, 0, 0, 0, 0, 0, 0, 0];
+  player.challenge.eternity.unlocked = 0;
+  const state = { bought: 0, capacity: 0, canAfford: false, purchaseCalls: 0, locked: false, unlocked: true };
+  const study = {
+    config: { requirement: [121] },
+    get isEntryGoalMet() { return state.bought >= 2; },
+    get canBeBought() { return this.isEntryGoalMet && player.challenge.eternity.unlocked === 0; },
+    purchase(auto) {
+      if (auto !== true || !this.canBeBought) return false;
+      state.purchaseCalls++;
+      player.challenge.eternity.unlocked = 6;
+      return true;
+    },
+  };
+  globalThis.TimeStudy = Object.assign(id => ({ isBought: id === 121 }), { eternityChallenge: () => study });
+  globalThis.Replicanti = {
+    get areUnlocked() { return state.unlocked; },
+    galaxies: {
+      get bought() { return state.bought; },
+      get max() { return state.capacity; },
+      get canBuyMore() { return state.bought < state.capacity; },
+    },
+  };
+  globalThis.ReplicantiUpgrade = {
+    galaxies: {
+      get value() { return state.capacity; },
+      get canBeBought() { return state.canAfford; },
+      purchase() { if (state.canAfford) state.capacity++; },
+    },
+  };
+  globalThis.replicantiGalaxy = () => { if (Replicanti.galaxies.canBuyMore) state.bought++; };
+  const savedRealityUpgrade = globalThis.RealityUpgrade;
+  globalThis.RealityUpgrade = id => id === 6 ? { isLockingMechanics: state.locked } : savedRealityUpgrade(id);
+
+  check("EC6 买不起星系上限时不报告动作", A.tryReplicantiGalaxyForEc6() === false);
+  check("EC6 不足时不调用研究购买", state.purchaseCalls === 0);
+  state.canAfford = true;
+  state.unlocked = false;
+  check("复制器未解锁时不购买星系上限", A.tryReplicantiGalaxyForEc6() === false && state.capacity === 0);
+  state.unlocked = true;
+  state.locked = true;
+  check("现实升级保护禁止星系时不消耗无限点数", A.tryReplicantiGalaxyForEc6() === false && state.capacity === 0);
+  state.locked = false;
+  check("EC6 首次合法增长只获得一个星系", A.tryReplicantiGalaxyForEc6() && state.bought === 1);
+  check("EC6 第二次成长达标并在同一拍购入研究",
+    A.tryReplicantiGalaxyForEc6() && state.bought === 2 && player.challenge.eternity.unlocked === 6);
+  check("已有 EC 研究时不重复买星系或研究", A.tryReplicantiGalaxyForEc6() === false && state.purchaseCalls === 1);
+  Object.assign(globalThis, saved);
+  globalThis.RealityUpgrade = savedRealityUpgrade;
+  reset();
+  player.challenge.eternity.unlocked = 0;
+}
+
 // EC4 未就绪时不能让其它已经可购买的 EC 无限饥饿。这里直接驱动生产购买循环，
 // 证明目标 EC4 不可买时，EC5 的原版 purchase 路径仍会被调用。
 {

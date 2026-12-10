@@ -1603,29 +1603,16 @@ export const OrekiEternityAutomation = {
   },
 
   /**
-   * I) EC6 的入口是「复制器星系 ≥ 1」（ec-time-studies.js:71，AD15 已按 /100 缩放）。
-   *
-   * 为什么必须单独处理（R25 实测 + 源码核对）：
-   * 1. `Replicanti.galaxies.max = ReplicantiUpgrade.galaxies.value + extra`
-   *    （replicanti.js:550-552），而 `value` 就是 `player.replicanti.boughtGalaxyCap`，
-   *    初始 0；`extra` 来自时间研究 131，效果是 `floor(boughtGalaxyCap / 2)` = 0。
-   *    所以不先买「复制器星系上限」升级，上限恒为 0 → `canBuyMore` 恒 false → 永远 0 个。
-   *    R25 实测末态 `repGalMax: 0`、`repGal: 0`。
-   * 2. 复制器星系的自动购买器在**买到时间研究 131 后被硬性禁用**：
-   *    `ReplicantiGalaxyAutobuyerState.isEnabled` 是
-   *    `Achievement(138).isUnlocked || !TimeStudy(131).isBought`（replicanti-galaxy-autobuyer.js:16）。
-   *    自动化为了推进研究树一定买了 131 → 自动器永久关闭（R25 实测 rgAutoOn = false）。
-   *    这里直接走原版手动购买函数 `replicantiGalaxy(true)`（它本身只校验
-   *    `RealityUpgrade(6)` 与 `canBuyMore`，不受自动器开关影响），不伪造任何状态。
-   * 3. `player.replicanti.galaxies` 会被 `Replicanti.reset()`（eternity.js:120）清零，
-   *    所以只在下一次 EC 就是 EC6 时才刷，避免每帧拖慢别的关。
+   * EC6 需要真实复制器星系。时间研究 131 可能禁用原版星系自动器，
+   * 此处由调度器调用原版购买入口，门槛始终以当前 EC6 研究为准。
    */
   tryReplicantiGalaxyForEc6() {
     try {
       if (!this.active) return false;
       if (this.nextUnfinishedEcId() !== 6) return false;
       const study = TimeStudy.eternityChallenge(6);
-      if (!study || study.isBought) return false;
+      if (!study || player.challenge.eternity.unlocked !== 0) return false;
+      if (study.canBeBought) return study.purchase(true);
       const primaryMet = (study.config.requirement || []).some(s => {
         try {
           return TimeStudy(s).isBought;
@@ -1634,31 +1621,18 @@ export const OrekiEternityAutomation = {
         }
       });
       if (!primaryMet) return false;
-      if (EternityChallenge(6).completions >= EternityChallenge(6).maxCompletions) return false;
-      let did = false;
-      if (Replicanti.galaxies.bought < 1) {
-        if (Replicanti.galaxies.max < 1) {
-          // 上限升级（1e170 IP 起，成本对当前进度可以忽略）
-          ReplicantiUpgrade.galaxies.purchase();
-          did = true;
-        }
-        // `replicantiGalaxy()` 内部自己做 canBuyMore（复制器数量 ≥ 1.8e308）校验
-        if (Replicanti.galaxies.max >= 1) {
-          replicantiGalaxy(true);
-          did = did || Replicanti.galaxies.bought >= 1;
-        }
+      if (study.isEntryGoalMet || !Replicanti.areUnlocked || RealityUpgrade(6).isLockingMechanics) return false;
+
+      const galaxies = Replicanti.galaxies;
+      const capacityBefore = ReplicantiUpgrade.galaxies.value;
+      const galaxiesBefore = galaxies.bought;
+      if (galaxies.bought >= galaxies.max && ReplicantiUpgrade.galaxies.canBeBought) {
+        ReplicantiUpgrade.galaxies.purchase();
       }
-      if (Replicanti.galaxies.bought >= 1 && !study.isBought) {
-        // [R25] 必须在**同一个函数调用里**把 EC6 研究买掉：
-        // `player.replicanti.galaxies` 每次永恒都会被 `Replicanti.reset()` 清零
-        // （eternity.js:120），而永恒自动化每帧都在跑（et 每秒几千次）。
-        // 若留到 20 帧一次的 EC 循环再买，`requirementCurrent` 缓存早被
-        // `invalidateCachedRequirements()` 清掉，又要重新攒 —— 与 AD16 修的是同一类
-        // 「同帧被重置冲掉」问题。
-        study.purchase();
-        did = true;
-      }
-      return did;
+      if (galaxies.canBuyMore) replicantiGalaxy(true);
+      // 入口资源会随永恒重置。达标后在本次调度内通过正式入口购买研究。
+      const studyBought = study.canBeBought && study.purchase(true);
+      return studyBought || ReplicantiUpgrade.galaxies.value > capacityBefore || galaxies.bought > galaxiesBefore;
     } catch (e) {
       this._err("tryReplicantiGalaxyForEc6", e);
       return false;
@@ -1799,13 +1773,13 @@ export const OrekiEternityAutomation = {
         dilation = this.buyDilationStudies();
       }
     }
-    this.tryReplicantiGalaxyForEc6();
+    const ec6Entry = this.tryReplicantiGalaxyForEc6();
     // EC 的进入会触发 eternity 重置；真实时间 2s 节流（原先按帧计数）
     if (nowMs - (this._lastEcTickAt || 0) >= 2000) {
       this._lastEcTickAt = nowMs;
       ec = this.buyEcStudiesAndStart();
     }
-    return { dims, tt, upgrades, studies, dilation, ec, ec8 };
+    return { dims, tt, upgrades, studies, dilation, ec, ec6Entry, ec8 };
   },
 };
 
