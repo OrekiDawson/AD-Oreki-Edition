@@ -1,5 +1,43 @@
 import { expect, test } from "@playwright/test";
 
+test("导入后下一轮按名称重新绑定研究预设槽位", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    const originalTree = window.TimeStudyTree;
+    const loads = [];
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    window.TimeStudyTree = class extends originalTree {
+      constructor(studies) {
+        if (typeof studies === "string") loads.push(studies);
+        super(studies);
+      }
+    };
+    try {
+      const backend = AutomatorBackend;
+      player.timestudy.presets[0] = { name: "Pace", studies: "11|0" };
+      const script = backend.newScript();
+      backend.saveScript(script.id, "studies nowait load name Pace");
+      backend.state.repeat = true;
+      if (!backend.start(script.id)) throw new Error("测试脚本无法执行");
+      const oldFrame = backend.stack.top;
+      const data = backend.serializeAutomatorData(["待修复", "0:Different:21|0*1:Pace:11,21|0", "", "not a command"]);
+      const adopted = backend.importFullScriptData(GameSaveSerializer.encodeText(data, "automator data"), {});
+      const keptFrame = oldFrame === backend.stack.top;
+      loads.length = 0;
+      backend.singleStep();
+      backend.singleStep();
+      return { adopted, keptFrame, loads: loads.filter(studies => studies === "21|0" || studies === "11,21|0") };
+    } finally {
+      window.TimeStudyTree = originalTree;
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ adopted: false, keptFrame: true, loads: ["21|0", "11,21|0"] });
+});
+
 test("导入共享常量后，运行中的脚本在下一轮才应用新值", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
