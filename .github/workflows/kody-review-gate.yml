@@ -8,6 +8,9 @@ name: 核验 Kody 审查
     types: [created, completed, rerequested]
   issue_comment:
     types: [created, edited, deleted]
+  workflow_run:
+    workflows: [接收 PR 审查变更]
+    types: [completed]
   schedule:
     - cron: '17-57/10 * * * *'
   workflow_dispatch:
@@ -24,10 +27,15 @@ jobs:
   candidates:
     name: 定位需要重算的 PR
     if: >-
-      github.repository_id == '1457557422' && (
+      github.repository_id == '1457557422' && github.ref == 'refs/heads/main' && (
       github.event_name == 'pull_request_target' ||
       github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.path == '.github/workflows/kody-review-event.yml' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       (github.event.workflow_run.event == 'pull_request_review' ||
+        github.event.workflow_run.event == 'pull_request_review_comment')) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
        (github.event.comment.author_association == 'OWNER' || github.event.comment.user.login == 'kody-ai[bot]')) ||
       (github.event.check_run.app.id == 413034 && github.event.check_run.name == 'Kody Code Review'))
@@ -45,9 +53,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
           HEAD_SHA: ${{ github.event.check_run.head_sha }}
+          REVIEW_EVENT_SHA: ${{ github.event.workflow_run.head_sha }}
+          REVIEW_EVENT_PRS: ${{ toJSON(github.event.workflow_run.pull_requests) }}
         run: |
           set -euo pipefail
-          if [[ -n "$PR_NUMBER" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            # 只接收 GitHub API 提供的关联信息，无需读取上游工作流输出或制品。
+            [[ "$REVIEW_EVENT_SHA" =~ ^[0-9a-f]{40}$ ]]
+            number="$(jq -br 'if length == 1 then .[0].number else empty end' <<< "$REVIEW_EVENT_PRS")"
+            if [[ "$number" =~ ^[1-9][0-9]*$ ]]; then
+              candidates="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq '[[.]]')"
+            else
+              candidates="$(gh api --paginate --slurp \
+                "repos/$GITHUB_REPOSITORY/commits/$REVIEW_EVENT_SHA/pulls?per_page=100")"
+            fi
+          elif [[ -n "$PR_NUMBER" ]]; then
             [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
             candidates="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" | jq '[[.]]')"
           elif [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
@@ -62,8 +82,9 @@ jobs:
           else
             candidates='[]'
           fi
-          rows="$(jq -c --arg sha "$HEAD_SHA" '
+          rows="$(jq -bc --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" '
             [.[][] | select(.base.ref == "main" and (.state == "open" or .merged_at != null) and
+              .base.repo.full_name == $repo and
               ($sha == "" or .head.sha == $sha)) | {number, sha: .head.sha}] | unique
           ' <<< "$candidates")"
           echo "rows=$rows" >> "$GITHUB_OUTPUT"
@@ -89,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: refs/heads/main
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
       - name: 更新独立审查检查
         env:
