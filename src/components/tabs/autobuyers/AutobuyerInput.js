@@ -22,9 +22,6 @@ export default {
     };
   },
   computed: {
-    inputType() {
-      return this.type === "int" ? "number" : "text";
-    },
     typeFunctions() {
       const functions = AutobuyerInputFunctions[this.type];
       if (functions === undefined) {
@@ -89,7 +86,8 @@ export default {
     data-v-autobuyer-input
     :value="displayValue"
     :class="validityClass"
-    :type="inputType"
+    type="text"
+    :inputmode="type === 'int' ? 'numeric' : null"
     class="o-autobuyer-input"
     @change="handleChange"
     @focus="handleFocus"
@@ -145,11 +143,12 @@ export const AutobuyerInputFunctions = {
     copyValue: value => value,
     tryParse: input => {
       if (!input) return undefined;
+      const digits = input.trim();
       // We explicitly check formatting here instead of letting parseInt handle the whole thing because otherwise the
       // fact that parseInt removes extraneous letters means junk like "361ebqv3" registers as valid and parses as 361
-      if (!/^\d+$/u.test(input.replaceAll(",", ""))) return undefined;
-      const int = parseInt(input, 10);
-      return isNaN(int) || !Number.isInteger(int) ? undefined : int;
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(digits)) return undefined;
+      const value = Number(digits.replaceAll(",", ""));
+      return Number.isSafeInteger(value) ? value : undefined;
     }
   }
 };

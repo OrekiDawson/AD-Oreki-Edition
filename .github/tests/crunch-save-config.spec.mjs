@@ -1,5 +1,29 @@
 import { expect, test } from "@playwright/test";
 
+test("autobuyer integer fields commit full grouped numbers and reject rounded or malformed limits", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    const { default: AutobuyerInput } = await import("/src/components/tabs/autobuyers/AutobuyerInput.js");
+    Object.defineProperty(window, "testAutobuyerLimit", { value: { limit: 7 } });
+    const input = new Vue({
+      render: h => h(AutobuyerInput, { props: { autobuyer: window.testAutobuyerLimit, property: "limit", type: "int" } }),
+    }).$mount();
+    input.$el.id = "autobuyer-limit-regression";
+    document.body.append(input.$el);
+  });
+  const input = page.locator("#autobuyer-limit-regression");
+  const commit = async (text, expected) => {
+    await input.fill(text);
+    await input.press("Tab");
+    expect(await page.evaluate(() => window.testAutobuyerLimit.limit)).toBe(expected);
+  };
+  await commit(" 12,345 ", 12345);
+  await commit("1,2", 12345);
+  await commit("9007199254740993", 12345);
+  await commit("20", 20);
+});
+
 test("unlock reads preserve a low fixed crunch amount after a save reload", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
