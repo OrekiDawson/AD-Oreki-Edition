@@ -235,6 +235,10 @@ jobs:
             sleep 5
           done
           [[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
+          if jq -e 'group_by(.display_title) | any(length > 1)' <<< "$matches" >/dev/null; then
+            echo '::error::历史回执中同一发布请求对应多个运行'
+            exit 1
+          fi
           last="$(jq -c 'map(select(.conclusion == "success")) | max_by(.id)' <<< "$matches")"
           if [[ "$last" == null ]]; then
             last="$(jq -c 'map(select(.status != "completed")) | max_by(.id)' <<< "$matches")"
