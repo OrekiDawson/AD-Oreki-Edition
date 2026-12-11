@@ -514,6 +514,10 @@ async function collect() {
       const exponent = amount?.log10?.();
       return Number.isFinite(exponent) ? exponent : null;
     };
+    const lateReality = save?.realities > 0;
+    const route = lateReality ? window.OrekiPerkAutomation?.debugState?.() : null;
+    const inventory = lateReality && window.Glyphs?.allGlyphs;
+    const upgrade = lateReality ? window.RealityUpgrade?.(19) : null;
     return {
       events: probe.events,
       birth: probe.birth || null,
@@ -521,6 +525,20 @@ async function collect() {
       storageAtStart: probe.storageAtStart,
       probeError: probe.probeError || null,
       visibility: document.visibilityState,
+      realityRoute: lateReality ? {
+        realityMachinesLog10: log10(window.Currency?.realityMachines?.value),
+        dilatedTimeLog10: log10(window.Currency?.dilatedTime?.value),
+        perkPoints: route?.perkPoints ?? null,
+        nextPerk: route?.next?.id ?? null,
+        targetPerk: route?.next?.targetId ?? null,
+        lastPerkAttempt: route?.lastPick ? { id: route.lastPick.id, result: route.lastPick.result } : null,
+        bulkChallenges: window.Perk?.studyECBulk?.isBought ?? null,
+        dilationPerk: window.Perk?.bypassECDilation?.isBought ?? null,
+        basicGlyphs: inventory ? inventory.filter(glyph => glyph.type !== "companion").length : null,
+        sacrificeUpgradeAvailable: upgrade?.isAvailableForPurchase ?? null,
+        sacrificeUpgradeBought: upgrade?.isBought ?? null,
+        teresaPoured: window.Teresa?.pouredAmount ?? null,
+      } : null,
       ec2: sampleEc2 ? {
         studies: [...save.timestudy.studies],
         timeDimensionsBought: save.dimensions.time.map(dimension => dimension.bought),
