@@ -307,7 +307,7 @@ test("研究树导入只有有效目标才允许重新分配并永恒", async ({
   expect(await state()).toEqual({ ...original, secret: true });
   await page.evaluate(() => Modal.studyString.show({ id: -1 }));
   await modal.locator(".c-modal__confirmation-toggle").click();
-  await input.fill("11,22");
+  await input.fill("011,022");
   await input.press("Enter");
   const final = await state();
   expect(final.studies).toEqual([11, 22]);
