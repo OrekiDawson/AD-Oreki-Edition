@@ -13,12 +13,18 @@ from oreki_time import iso_utc, now_local
 
 
 ACTIVE_REPOSITORIES = (
-    "AD-Oreki-Edition",
+    "Antimatter-Dimensions-Hyperfast",
     "AD-Oreki-Edition-Web",
-    "AD-Oreki-Wiki",
+    "AD-Hyperfast-Wiki",
     "OrekiDawson.github.io",
 )
 ARCHIVED_ANDROID = "AD-Oreki-Edition-Android"
+REPOSITORY_NAMES = {name.casefold(): name for name in (*ACTIVE_REPOSITORIES, ARCHIVED_ANDROID)}
+REPOSITORY_NAMES.update({
+    "ad-oreki-edition-workspace": "Antimatter-Dimensions-Hyperfast",
+    "ad-oreki-edition": "Antimatter-Dimensions-Hyperfast",
+    "ad-oreki-wiki": "AD-Hyperfast-Wiki",
+})
 OPEN_LIMIT = 5
 HANDOFF_BATCH_SIZE = 20
 HANDOFF_BUDGET_SECONDS = 30
@@ -108,6 +114,17 @@ def read_handoff_pulls(references: list[str]) -> dict[str, dict]:
     return found
 
 
+def canonical_pull_reference(reference: str) -> tuple[str, str] | None:
+    match = PULL_REFERENCE.fullmatch(reference)
+    if not match:
+        return None
+    repository, number = match.groups()
+    canonical_name = REPOSITORY_NAMES.get(repository.casefold())
+    if canonical_name is None:
+        return None
+    return canonical_name, f"{canonical_name}#{number}"
+
+
 def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime) -> dict[str, list]:
     open_pulls = {f"{pull['repository']}#{pull['number']}": pull for pull in pulls}
     closed_successors = []
@@ -115,14 +132,16 @@ def apply_handoffs(pulls: list[dict], handoffs: list[str], observed_at: datetime
     registered_handoffs = {}
     for handoff in handoffs:
         successor, separator, origin = handoff.partition("=")
-        successor_match = PULL_REFERENCE.fullmatch(successor)
-        origin_match = PULL_REFERENCE.fullmatch(origin)
-        if not separator or not successor_match or not origin_match or successor == origin:
+        successor_match = canonical_pull_reference(successor)
+        origin_match = canonical_pull_reference(origin)
+        if not separator or not successor_match or not origin_match:
             raise ValueError(f"无效的 PR 计时交接：{handoff}")
-        if successor_match[1] not in ACTIVE_REPOSITORIES:
+        successor_repository, successor = successor_match
+        _, origin = origin_match
+        if successor == origin:
+            raise ValueError(f"接续 PR 与原 PR 相同：{handoff}")
+        if successor_repository not in ACTIVE_REPOSITORIES:
             raise ValueError(f"接续 PR 不属于活跃队列：{successor}")
-        if origin_match[1] not in (*ACTIVE_REPOSITORIES, ARCHIVED_ANDROID):
-            raise ValueError(f"原 PR 不属于项目：{origin}")
         if successor in registered_handoffs:
             raise ValueError(f"重复登记接续 PR：{successor}")
         registered_handoffs[successor] = origin
