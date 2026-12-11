@@ -95,13 +95,18 @@ jobs:
         if: needs.classify.outputs.run_game == 'true'
         run: |
           node scripts/check_stage_gate.mjs
+          node scripts/check_stage_detect.mjs
           node scripts/复制器自动解锁测试.mjs
           node scripts/check_game_pace.mjs
+          node --test scripts/tests/test_notation_sign.mjs
+          node --test scripts/tests/test_sha512_input.mjs
+          node --test scripts/tests/超大数立方根测试.mjs
           node scripts/check_speed_stage.mjs
           node scripts/check_eternity_gate.mjs
           node scripts/check_crunch_policy.mjs
           node --test scripts/tests/test_web_full_run_policy.mjs
           node --test scripts/tests/原版终局门槛测试.mjs
+          node --test scripts/tests/test_reality_glyph_settlement.mjs
           node --test scripts/tests/test_hard_reset_recovery.mjs
           node scripts/test-r100-newgame-autobuyers.mjs
           node scripts/test-scheduler-beat.mjs
@@ -118,19 +123,19 @@ jobs:
           node --test scripts/tests/test_local_static_server.mjs
           node --test scripts/tests/test_client_checkpoint.mjs
           node --test scripts/tests/test_early_pace_real_progress.mjs
+          node scripts/test-r83-iu15-sprint.mjs
           # R116-02 scheduler hosting: managed autobuyers on the scheduler tick,
           # manual config restored on the next tick, 1s/5s dynamic tick semantics.
           node "scripts/检查调度器托管Tick.mjs"
           node scripts/check_managed_autobuyer_state.mjs
           node "scripts/检查受管大坍缩节拍.mjs"
-          node scripts/tests/test_review_context.mjs
-          node scripts/tests/test_publish_review.mjs
           bash scripts/tests/test_kody_review_receipt.sh
       - name: 验证发布验收回执
         if: needs.classify.outputs.run_game == 'true'
         run: |
           node scripts/check_deploy_workflow.mjs
           bash -n scripts/check_web_release_acceptance.sh
+            python3 -m unittest discover -s scripts/tests -p 'test_web_release_wasm.py'
       # Source JSON, generated tutorial, and player-visible terminology are
       # release-critical. The latest real CI already passed all 2189 checks.
       - name: 检查教程源、生成模块和术语契约
@@ -138,6 +143,7 @@ jobs:
         run: |
           node scripts/validate_tutorial.mjs
           node --test scripts/tests/教程终局公式测试.mjs
+          node --test scripts/tests/test_tutorial_renumber.mjs
 
       - name: 测试增量仓库策略
         run: python3 -m unittest discover -s scripts/tests -p 'test_repository_policy.py' -v

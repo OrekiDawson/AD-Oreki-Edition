@@ -74,6 +74,11 @@ export default {
     },
     load() {
       if (!this.save || !GameStorage.recoverCarryoverBeforeLoad()) return;
+      const capacityError = GameStorage.glyphInventoryCapacityError(this.save);
+      if (capacityError) {
+        Modal.message.show(capacityError);
+        return;
+      }
       // This seems to be the only way to properly hide the modal after the save is properly loaded,
       // since the offline progress modal appears nearly immediately after clicking the button
       Modal.hide();

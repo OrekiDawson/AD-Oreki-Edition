@@ -5,7 +5,7 @@ import {
   OFFLINE_SIMULATION_MODE, installWasmOfflineSimulationPolicy, offlineSimulationMode,
 } from "../src/core/storage/oreki-offline-simulation-policy.js";
 
-const wasm = await readFile(new URL(
+const wasm = await readFile(process.argv[2] ?? new URL(
   "../crates/oreki-core/target/wasm32-unknown-unknown/release/oreki_core.wasm", import.meta.url,
 ));
 const fetchWasm = async () => new Response(wasm, { status: 200 });

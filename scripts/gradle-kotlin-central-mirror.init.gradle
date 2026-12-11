@@ -1,11 +1,12 @@
 /* 仅供 Android CI 遇到 Maven Central 限流后的单次重试。 */
+def centralMirror = URI.create("https://maven-central.storage-download.googleapis.com/maven2/")
 gradle.beforeSettings { settings ->
     settings.pluginManagement.repositories {
         exclusiveContent {
             forRepository {
                 maven {
                     name = "OrekiAndroidBuildCentralMirror"
-                    url = uri("https://maven-central.storage.googleapis.com/maven2/")
+                    url = centralMirror
                 }
             }
             filter {
@@ -23,5 +24,17 @@ gradle.beforeSettings { settings ->
             }
         }
         gradlePluginPortal()
+    }
+}
+
+// 普通 buildSrc 依赖沿用声明的仓库及顺序，只替换发生限流的 Maven Central 入口。
+gradle.beforeProject { project ->
+    if (project == project.rootProject && project.projectDir.name == "buildSrc") {
+        project.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
+            if (repository.url in [URI.create("https://repo.maven.apache.org/maven2"),
+                                   URI.create("https://repo.maven.apache.org/maven2/")]) {
+                repository.url = centralMirror
+            }
+        }
     }
 }

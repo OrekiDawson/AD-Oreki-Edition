@@ -32,7 +32,7 @@ import { OrekiEternityAutomation } from "./oreki-eternity-automation.js";
 import { OrekiDilationAutomation } from "./oreki-dilation-automation.js";
 import { PlayerProgress } from "./player-progress.js";
 import { startDilatedEternity, getTP, buyDilationUpgrade } from "./dilation.js";
-import { OREKI_V_UNLOCK_DILATED_TIME } from "./secret-formula/celestials/v.js";
+import { OREKI_V_UNLOCK_DILATED_TIME, OREKI_V_UNLOCK_REALITIES } from "./secret-formula/celestials/v.js";
 
 /** 浇注系数：把 0.01 这一项乘 10，原本 ≈23.2s 真实按住降到 ≈2.3s 真实。保留手感不归零。 */
 const OREKI_TERESA_POUR_RATE = 10;
@@ -58,13 +58,11 @@ const OREKI_V_HOLD_GRACE_MS = 5000;
  * 本模块绝不购买、也绝不直接 `unlock()`。
  */
 const OREKI_EFFARIG_BUY_ORDER = ["adjuster", "glyphFilter", "setSaves", "run"];
+// 入场去重只属于当前载入的玩家对象，不能跨槽或影响导入的存档。
+const celestialEntries = new WeakMap();
 
 export const OrekiCelestialAutomation = {
   _lastRealMs: 0,
-  /** 已尝试进入过的天神（避免反复进入把生产卡在天神削弱态） */
-  _entered: {},
-  /** [Oreki R30] 进入时的鹿颈长阶段快照（name -> EFFARIG_STAGES 值），用于阶段推进后重新进入 */
-  _enteredStage: {},
   _vUnlocked: false,
   _unlocksBought: 0,
   /** [Oreki R33] 上一次尝试启动膨胀的时刻（毫秒），用于 3 秒冷却，避免每帧刷永恒 */
@@ -78,11 +76,12 @@ export const OrekiCelestialAutomation = {
   /** [Oreki R37-A] 上次批量买 dtGain 的时刻（250 ms 节流）与累计购买级数（只读观测） */
   _lastDtUpgMs: 0,
   _dtUpgBought: 0,
-  /** [Oreki R33] V 收尾压现实的起始时刻与起始 maxDT 指数，供护栏②超时兜底使用 */
+  /** V 收尾压现实的起点及最近一次可观测的 DT 增长。 */
   _vHoldSinceMs: 0,
-  _vHoldStartDtL: 0,
-  /** [Oreki R35] maxDT 已达标、等 V 解锁的宽限起点（0 = 未进入宽限） */
+  _vHoldProgressMs: 0,
+  _vHoldProgressDtL: 0,
   _vGraceSinceMs: 0,
+  _vHoldReleased: false,
   /** [Oreki R34] 只读门禁计数（见 tickDilation 开头），用于定位播种被哪一道门挡住 */
   _gates: { vUnlocked: 0, notUnlocked: 0, ecRunning: 0, ecEntryPending: 0, ecBypass: 0, passed: 0 },
 
@@ -182,8 +181,9 @@ export const OrekiCelestialAutomation = {
     try {
       if (Pelle.isDoomed) return false;
       if (player.celestials[name].run) return false;
+      const entries = celestialEntries.get(player);
       switch (name) {
-        case "teresa": return !this._entered[name] && Teresa.isUnlocked;
+        case "teresa": return !entries?.entered[name] && Teresa.isUnlocked;
         // Effarig 没有自己的 isUnlocked getter；它的解锁位就是 TeresaUnlocks.effarig
         // （= 特蕾莎浇注到 1e24，teresa.js:15-20）。
         //
@@ -201,7 +201,7 @@ export const OrekiCelestialAutomation = {
           if (!EffarigUnlock.run.isUnlocked) return false;
           const stage = Effarig.currentStage;
           if (stage >= EFFARIG_STAGES.COMPLETED) return false;
-          return this._enteredStage.effarig !== stage;
+          return entries?.stages.effarig !== stage;
         }
         case "enslaved": {
           // [Oreki R33] **必须持有无名氏的入场券 `ENSLAVED_UNLOCKS.RUN`**。
@@ -231,7 +231,7 @@ export const OrekiCelestialAutomation = {
           // 结论：没有门票就不进。宁可放弃无名氏的 EC1×1000 奖励，
           // 也不能让整条现实循环永久停摆（现状是 110 s 零现实）。
           if (!Enslaved.has(ENSLAVED_UNLOCKS.RUN)) return false;
-          return !this._entered[name] && Enslaved.isUnlocked;
+          return !entries?.entered[name] && Enslaved.isUnlocked;
         }
         // V 同样没有 isUnlocked getter；真实解锁位是 VUnlocks.vAchievementUnlock
         // （v.js:100-101 的 bits 读写 + v.js:174 canUnlockCelestial）。
@@ -253,6 +253,7 @@ export const OrekiCelestialAutomation = {
 
   _enterRun(name) {
     try {
+      const currentSave = player;
       const stageBefore = Effarig.currentStage;
       switch (name) {
         case "teresa": Teresa.initializeRun(); break;
@@ -261,9 +262,11 @@ export const OrekiCelestialAutomation = {
         case "v": V.initializeRun(); break;
         default: return false;
       }
-      this._entered[name] = true;
+      const entries = celestialEntries.get(currentSave) ?? { entered: {}, stages: {} };
+      entries.entered[name] = true;
       // 记录进入时的鹿颈长阶段：阶段推进后（run 被 clearCelestialRuns 清掉）才允许再进
-      if (name === "effarig") this._enteredStage.effarig = stageBefore;
+      if (name === "effarig") entries.stages.effarig = stageBefore;
+      celestialEntries.set(currentSave, entries);
       return true;
     } catch (e) {
       return false;
@@ -475,7 +478,7 @@ export const OrekiCelestialAutomation = {
    * 两套条件里的 `TP > 0` 互相锁死（详见 `tickDilation` 里 `holdCond` 的注释）。
    *
    * 三个条件都是**原版字段**，没有任何伪造：
-   *   · `realities >= 200`：V 的第一项 mainUnlock 门槛；
+   *   · 现实次数达到 V 使用的实际门槛；
    *   · V 尚未解锁：解锁后不再压现实；
    *   · `dilationUnlocked`（= `player.dilation.studies.includes(1)`，DS1）或正在膨胀：
    *     DS1 在位 = 同一现实内可以播种 TP / 攒 DT。它也是 `startDilatedEternity()` 的
@@ -508,6 +511,15 @@ export const OrekiCelestialAutomation = {
     }
   },
 
+  resetRealityHold() {
+    this._lastDilationStartOkMs = 0;
+    this._vHoldSinceMs = 0;
+    this._vHoldProgressMs = 0;
+    this._vHoldProgressDtL = 0;
+    this._vGraceSinceMs = 0;
+    this._vHoldReleased = false;
+  },
+
   /**
    * [Oreki R33/R35] 是否处于「V 收尾」阶段 —— 由 `oreki-reality-automation.js` 读取，
    * 为真时**暂停自动现实**，把同一现实的 `maxDT` 攒到 V 的门槛。
@@ -530,9 +542,8 @@ export const OrekiCelestialAutomation = {
    *
    * ── 三条防死锁护栏（缺一不可）────────────────────────────────────────
    * ① **膨胀必须真的在跑**：当前不在膨胀、且连续 60 秒都没成功启动过 → 立刻放开现实。
-   * ② **超时兜底**：压现实累计 > 300 秒而 maxDT 的 log10 增量 < 6
-   *    （= 0.02 数量级/秒 × 300 s）时强制释放并打印 `[V-HOLD] 超时释放`；
-   *    稳定增长不误杀。
+   * ② **超时兜底**：maxDT 每增长六个数量级刷新进度基线。连续 300 秒没有达到这段增量时放开现实，
+   *    避免早期增长掩盖后续停滞。
    * ③ **[R35] 达标宽限**：maxDT 已达标但超过 5 秒仍未解锁 V（说明另有条件没满足，
    *    例如复制器/永恒次数掉下门槛）→ 放开现实，回到正常循环，下一轮再试。
    *
@@ -544,31 +555,28 @@ export const OrekiCelestialAutomation = {
    */
   get holdRealityForV() {
     try {
-      if (!this._vFinishEligible()) {
-        this._vHoldSinceMs = 0;
-        this._vGraceSinceMs = 0;
-        return false;
-      }
+      if (this._vHoldReleased || !this._vFinishEligible()) return false;
       const now = Date.now();
       const active = player.dilation.active === true;
+      const maxDT = player.records.thisReality.maxDT;
 
       // ── 已达 DT 门槛：只在「等 V 解锁」的宽限期内继续压现实（护栏③）──
-      if (player.records.thisReality.maxDT.gte(OREKI_V_UNLOCK_DILATED_TIME)) {
+      if (maxDT.gte(OREKI_V_UNLOCK_DILATED_TIME)) {
         if (!this._vGraceSinceMs) this._vGraceSinceMs = now;
         if (now - this._vGraceSinceMs > OREKI_V_HOLD_GRACE_MS) {
           console.warn(`[V-HOLD] maxDT 已达标但 ${OREKI_V_HOLD_GRACE_MS / 1000} s 内未解锁 V，放开现实重试`);
-          this._vHoldSinceMs = 0;
-          this._vGraceSinceMs = 0;
+          this._vHoldReleased = true;
           return false;
         }
         return true;
       }
       this._vGraceSinceMs = 0;
 
+      const dtL = maxDT.pLog10();
       if (!this._vHoldSinceMs) {
         this._vHoldSinceMs = now;
-        this._vHoldStartDtL = player.records.thisReality.maxDT.pLog10();
-        if (!this._lastDilationStartOkMs) this._lastDilationStartOkMs = now;
+        this._vHoldProgressMs = now;
+        this._vHoldProgressDtL = dtL;
         return true;
       }
 
@@ -587,9 +595,10 @@ export const OrekiCelestialAutomation = {
       // （`OrekiDilationAutomation.hold` 的 60 s 冷却走完）把 hold 顶起来，DS1 才在 484.1 s 买到，
       // maxDT 0 → 1e180 只用 0.4 s，V 在 484.5 s 解锁。
       // DS1 买上之后这条护栏的语义完全不变（「膨胀起不来就放手」）。
-      if (!active && PlayerProgress.dilationUnlocked() && now - this._lastDilationStartOkMs > 60000) {
+      const lastDilationStart = Math.max(this._vHoldSinceMs, this._lastDilationStartOkMs);
+      if (!active && PlayerProgress.dilationUnlocked() && now - lastDilationStart > 60000) {
         console.warn(`[V-HOLD] 膨胀连续 60 s 未能启动，放开现实（压现实 ${Math.round((now - this._vHoldSinceMs) / 1000)} s）`);
-        this._vHoldSinceMs = 0;
+        this._vHoldReleased = true;
         return false;
       }
 
@@ -598,15 +607,16 @@ export const OrekiCelestialAutomation = {
       // 不把整局永久压在膨胀态里。
       if (active && Currency.tachyonParticles.value.lte(0) && now - this._vHoldSinceMs > 60000) {
         console.warn(`[V-HOLD] 膨胀中 60 s 未能播下速子粒子，放开现实重试（压现实 ${Math.round((now - this._vHoldSinceMs) / 1000)} s）`);
-        this._vHoldSinceMs = 0;
+        this._vHoldReleased = true;
         return false;
       }
 
-      const dtL = player.records.thisReality.maxDT.pLog10();
-      if (now - this._vHoldSinceMs > 300000 && dtL - this._vHoldStartDtL < 6) {
-        console.warn(`[V-HOLD] 超时释放：压现实 ${Math.round((now - this._vHoldSinceMs) / 1000)} s，` +
-          `maxDT 仅从 1e${this._vHoldStartDtL.toFixed(1)} 涨到 1e${dtL.toFixed(1)}`);
-        this._vHoldSinceMs = 0;
+      if (dtL - this._vHoldProgressDtL >= 6) {
+        this._vHoldProgressMs = now;
+        this._vHoldProgressDtL = dtL;
+      } else if (now - this._vHoldProgressMs > 300000) {
+        console.warn(`[V-HOLD] DT 持续五分钟未达到下一段增长，放开当前现实（maxDT 约 1e${dtL.toFixed(1)}）`);
+        this._vHoldReleased = true;
         return false;
       }
       return true;
@@ -798,8 +808,8 @@ Object.defineProperty(OrekiCelestialAutomation, "debugState", {
       effarigStage: pick(() => Effarig.currentStage),
       effarigStageName: pick(() => Effarig.currentStageName),
       effarigRunning: pick(() => Effarig.isRunning === true),
-      entered: pick(() => JSON.parse(JSON.stringify(this._entered))),
-      enteredStage: pick(() => JSON.parse(JSON.stringify(this._enteredStage))),
+      entered: pick(() => ({ ...celestialEntries.get(player)?.entered })),
+      enteredStage: pick(() => ({ ...celestialEntries.get(player)?.stages })),
       currentRun: pick(() => ["teresa", "effarig", "enslaved", "v"]
         .filter(n => player.celestials[n] && player.celestials[n].run)),
       inCelestialReality: pick(() => isInCelestialReality() === true),
@@ -814,6 +824,7 @@ Object.defineProperty(OrekiCelestialAutomation, "debugState", {
       maxDTL: pick(() => lg(player.records.thisReality.maxDT)),
       holdRealityForV: pick(() => this.holdRealityForV === true),
       vHoldSince: this._vHoldSinceMs,
+      vHoldReleased: this._vHoldReleased,
       /** [Oreki R35] V 收尾纯状态前提 / maxDT 达标后的宽限起点 */
       vFinishEligible: pick(() => this._vFinishEligible() === true),
       vGraceSince: this._vGraceSinceMs,
@@ -824,6 +835,12 @@ Object.defineProperty(OrekiCelestialAutomation, "debugState", {
   enumerable: true,
   configurable: true,
 });
+
+if (typeof EventHub !== "undefined") {
+  const resetRealityHold = () => OrekiCelestialAutomation.resetRealityHold();
+  EventHub.logic.on(GAME_EVENT.GAME_LOAD, resetRealityHold);
+  EventHub.logic.on(GAME_EVENT.REALITY_RESET_AFTER, resetRealityHold);
+}
 
 try {
   globalThis.OrekiCelestialAutomation = OrekiCelestialAutomation;

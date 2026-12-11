@@ -1,0 +1,313 @@
+import { expect, test } from "@playwright/test";
+
+test("导入后下一轮按名称重新绑定研究预设槽位", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    const originalTree = window.TimeStudyTree;
+    const loads = [];
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    window.TimeStudyTree = class extends originalTree {
+      constructor(studies) {
+        if (typeof studies === "string") loads.push(studies);
+        super(studies);
+      }
+    };
+    try {
+      const backend = AutomatorBackend;
+      player.timestudy.presets[0] = { name: "Pace", studies: "11|0" };
+      const script = backend.newScript();
+      backend.saveScript(script.id, "studies nowait load name Pace");
+      backend.state.repeat = true;
+      if (!backend.start(script.id)) throw new Error("测试脚本无法执行");
+      const oldFrame = backend.stack.top;
+      const data = backend.serializeAutomatorData(["待修复", "0:Different:21|0*1:Pace:11,21|0", "", "not a command"]);
+      const adopted = backend.importFullScriptData(GameSaveSerializer.encodeText(data, "automator data"), {});
+      const keptFrame = oldFrame === backend.stack.top;
+      loads.length = 0;
+      backend.singleStep();
+      backend.singleStep();
+      return { adopted, keptFrame, loads: loads.filter(studies => studies === "21|0" || studies === "11,21|0") };
+    } finally {
+      window.TimeStudyTree = originalTree;
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ adopted: false, keptFrame: true, loads: ["21|0", "11,21|0"] });
+});
+
+test("导入共享常量后，运行中的脚本在下一轮才应用新值", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const backend = AutomatorBackend;
+      backend.modifyConstant("delaySeconds", "0");
+      const script = backend.newScript();
+      backend.saveScript(script.id, "pause delaySeconds");
+      backend.state.repeat = true;
+      if (!backend.start(script.id)) throw new Error("测试脚本无法执行");
+      const originalFrame = backend.stack.top;
+      const data = backend.serializeAutomatorData(["待修复", "", "delaySeconds:7", "not a command"]);
+      const adopted = backend.importFullScriptData(GameSaveSerializer.encodeText(data, "automator data"), {});
+      const previousRoundKept = backend.stack.top === originalFrame;
+      backend.singleStep();
+      const nextFrame = backend.stack.top;
+      backend.singleStep();
+      return {
+        adopted,
+        previousRoundKept,
+        previousRoundFinished: nextFrame !== originalFrame,
+        newDelayApplied: nextFrame === backend.stack.top && nextFrame.commandState?.timeMs === 0,
+        sameRunningScript: backend.state.topLevelScript === script.id,
+      };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ adopted: false, previousRoundKept: true, previousRoundFinished: true,
+    newDelayApplied: true, sameRunningScript: true });
+});
+
+test("自动机 NOWAIT 仍尝试一次合法挑战解锁", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    const study = TimeStudy.eternityChallenge(1);
+    const originalPurchase = study.purchase;
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      return [[true, true], [true, false], [false, false]].map(([nowait, available]) => {
+        const attempts = [];
+        study.purchase = auto => { attempts.push(auto); return available; };
+        const script = AutomatorBackend.newScript();
+        const command = nowait ? "unlock nowait ec 1" : "unlock ec 1";
+        AutomatorBackend.saveScript(script.id, `${command}\nnotify "后续"`);
+        if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+        AutomatorBackend.singleStep();
+        const line = AutomatorBackend.currentLineNumber;
+        AutomatorBackend.stop();
+        return { attempts, line };
+      });
+    } finally {
+      study.purchase = originalPurchase;
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(results).toEqual([{ attempts: [true], line: 2 }, { attempts: [true], line: 2 },
+    { attempts: [true], line: 1 }]);
+});
+
+test("自动机外层 UNTIL 接收嵌套子块运行期间的重置事件", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const lines = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const script = AutomatorBackend.newScript();
+      AutomatorBackend.saveScript(script.id,
+        'until infinity {\nif AM >= 0 {\nnotify "子块"\n}\n}\nnotify "已退出"');
+      if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+      AutomatorBackend.singleStep();
+      AutomatorBackend.singleStep();
+      const inside = AutomatorBackend.currentLineNumber;
+      // 只传递事件，不执行或模拟结算。这是自动机控制流回归。
+      EventHub.logic.dispatch(GAME_EVENT.BIG_CRUNCH_AFTER, []);
+      AutomatorBackend.singleStep();
+      const loop = AutomatorBackend.currentLineNumber;
+      AutomatorBackend.singleStep();
+      return { inside, loop, after: AutomatorBackend.currentLineNumber };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(lines).toEqual({ inside: 3, loop: 1, after: 6 });
+});
+
+test("自动机单步进入 IF 或 WHILE 时停在块内首条命令", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const lines = await page.evaluate(() => {
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      return ["if", "while"].map(command => {
+        const script = AutomatorBackend.newScript();
+        AutomatorBackend.saveScript(script.id, `${command} AM >= 0 {\nnotify "块内"\n}\nnotify "块外"`);
+        if (!AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) throw new Error("测试脚本无法执行");
+        AutomatorBackend.singleStep();
+        const inside = AutomatorBackend.currentLineNumber;
+        AutomatorBackend.singleStep();
+        const after = AutomatorBackend.currentLineNumber;
+        AutomatorBackend.stop();
+        return { inside, after };
+      });
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(lines).toEqual([{ inside: 2, after: 4 }, { inside: 2, after: 1 }]);
+});
+
+test("脚本导入核对完整片段及研究预设槽位", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    const backend = AutomatorBackend;
+    const encode = (parts, type) => GameSaveSerializer.encodeText(backend.serializeAutomatorData(parts), type);
+    const originalPresets = JSON.stringify(player.timestudy.presets);
+    const originalScripts = JSON.stringify(player.reality.automator.scripts);
+    const accepts = backend.parseScriptContents(encode(["节奏脚本", "pause 1s"], "automator script"));
+    const oneField = encode(["无正文"], "automator script");
+    const extraField = encode(["节奏脚本", "pause 1s", "多余内容"], "automator script");
+    const truncated = GameSaveSerializer.encodeText("00004内容", "automator script");
+    const full = encode(["研究脚本", "0:首槽:11|0*5:末槽:21|0", "", "pause 1s"], "automator data");
+    const outside = encode(["研究脚本", "6:越界:11|0", "", "pause 1s"], "automator data");
+    return {
+      accepts,
+      rejectsIncomplete: backend.importScriptContents(oneField) === false,
+      rejectsExtra: backend.parseScriptContents(extraField) === null,
+      rejectsTruncated: backend.parseScriptContents(truncated) === null,
+      legalPresetIndexes: backend.parseFullScriptData(full)?.presets.map(preset => preset.id),
+      rejectsOutside: backend.importFullScriptData(outside, {}) === false,
+      preserved: originalPresets === JSON.stringify(player.timestudy.presets) &&
+        originalScripts === JSON.stringify(player.reality.automator.scripts),
+    };
+  });
+  expect(result).toEqual({
+    accepts: { name: "节奏脚本", content: "pause 1s" },
+    rejectsIncomplete: true,
+    rejectsExtra: true,
+    rejectsTruncated: true,
+    legalPresetIndexes: [0, 5],
+    rejectsOutside: true,
+    preserved: true,
+  });
+});
+
+test("无效导入保留在运行的脚本，有效导入继承暂停状态", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    const backend = AutomatorBackend;
+    const encode = (name, content) => GameSaveSerializer.encodeText(
+      backend.serializeAutomatorData([name, content]), "automator script",
+    );
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const original = backend.newScript();
+      backend.saveScript(original.id, "pause 1s");
+      const started = backend.start(original.id);
+      const previousStack = backend.stack.top;
+      const rejected = backend.importScriptContents(encode("待修改", "not a command"));
+      const draft = backend.findRawScriptObject(backend.state.editorScript);
+      const runningPreserved = backend.isRunning && backend.state.topLevelScript === original.id &&
+        previousStack === backend.stack.top;
+      backend.pause();
+      const adopted = backend.importScriptContents(encode("新脚本", "pause 2s"));
+      const suspended = backend.isOn && !backend.isRunning && backend.state.topLevelScript === backend.state.editorScript &&
+        backend.currentRunningScript.name === "新脚本";
+      backend.stop();
+      const stoppedImport = backend.importScriptContents(encode("仅编辑", "pause 3s"));
+      return { started, rejected, draft: draft.name, runningPreserved, adopted, suspended,
+        stopped: stoppedImport === false && !backend.isOn };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({ started: true, rejected: false, draft: "待修改", runningPreserved: true,
+    adopted: true, suspended: true, stopped: true });
+});
+
+test("automator editor views preserve execution until the running script changes", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const [{ default: controls }, { default: row }, { default: input }] = await Promise.all([
+      import("/src/components/tabs/automator/AutomatorControls.js"),
+      import("/src/components/tabs/automator/AutomatorBlockSingleRow.js"),
+      import("/src/components/tabs/automator/AutomatorBlockSingleInput.js"),
+    ]);
+    GameIntervals.stop();
+    const unlock = Object.getOwnPropertyDescriptor(Player, "automatorUnlocked");
+    const backend = AutomatorBackend;
+    Object.defineProperty(Player, "automatorUnlocked", { configurable: true, value: true });
+    try {
+      const running = backend.newScript();
+      backend.saveScript(running.id, "pause 1s");
+      player.reality.automator.state.editorScript = running.id;
+      backend.start(running.id);
+      const started = backend.isRunning;
+      row.created.call({});
+      input.created.call({
+        b: {}, block: { id: "regression" }, dropdownOptions: [], initialSelection: "",
+        validateInput() {}, recalculateErrorCount() { backend.stop(); },
+      });
+      row.destroyed.call({});
+      backend.saveScript(running.id, running.text);
+      const viewPreservedExecution = backend.isRunning;
+      backend.pause();
+
+      const other = backend.newScript();
+      backend.saveScript(other.id, "not a command");
+      player.reality.automator.state.editorScript = other.id;
+      AutomatorData.recalculateErrors();
+      const hasErrors = AutomatorData.currentErrors().length > 0;
+      controls.methods.play.call({ hasErrors, currentScriptID: other.id });
+      const resumedOriginal = backend.isRunning && backend.currentRunningScript.id === running.id;
+      backend.saveScript(running.id, "pause 2s");
+      const editStoppedExecution = !backend.isOn;
+      controls.methods.play.call({ hasErrors, currentScriptID: other.id });
+      const invalidNeverStarted = !backend.isOn;
+      return { started, viewPreservedExecution, hasErrors, resumedOriginal, editStoppedExecution, invalidNeverStarted };
+    } finally {
+      Object.defineProperty(Player, "automatorUnlocked", unlock);
+    }
+  });
+  expect(result).toEqual({
+    started: true,
+    viewPreservedExecution: true,
+    hasErrors: true,
+    resumedOriginal: true,
+    editStoppedExecution: true,
+    invalidNeverStarted: true,
+  });
+});
+
+test("自动机等待条件保留大写科学记数法的完整指数", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile } = await import("/src/core/automator/compiler.js");
+    player.reality.automator.constants.RealityTarget = "1E400";
+    return ["1e400", "1E400", "RealityTarget"].map(target => {
+      const { compiled, errors } = compile("wait ip >= " + target);
+      if (errors.length) return { target, errors };
+      Currency.infinityPoints.value = new Decimal("9e399");
+      AutomatorBackend.clearWaitingState();
+      compiled[0].run();
+      const waitsBelow = AutomatorData.isWaiting;
+      Currency.infinityPoints.value = new Decimal("1e400");
+      compiled[0].run();
+      return { target, waitsBelow, waitsAt: AutomatorData.isWaiting };
+    });
+  });
+  expect(result).toEqual([
+    { target: "1e400", waitsBelow: true, waitsAt: false },
+    { target: "1E400", waitsBelow: true, waitsAt: false },
+    { target: "RealityTarget", waitsBelow: true, waitsAt: false },
+  ]);
+});

@@ -120,10 +120,10 @@ export function getSingleGlyphEffectFromBitmask(effectName, glyph) {
 // Note this function is used for glyph bitmasks, news ticker bitmasks, and offline achievements
 export function countValuesFromBitmask(bitmask) {
   let numEffects = 0;
-  let bits = bitmask;
+  let bits = bitmask >>> 0;
   while (bits !== 0) {
     numEffects += bits & 1;
-    bits >>= 1;
+    bits >>>= 1;
   }
   return numEffects;
 }

@@ -11,8 +11,9 @@
 //   3. 未 Break               → 放行 pre-break-ip（坍缩是攒 IP 的唯一入口）
 //   4. 已进入永恒层（首次永恒后、膨胀前）→ **收益驱动 + 周期结算**：
 //      a. 一次坍缩至少让 IP 涨 10 倍 → 放行 eternity-ip-jump
-//      b. 距上次结算满 30 秒墙钟      → 放行 eternity-cycle（保证 IP→ID 购买链不断）
-//      c. 其余                       → 等待 eternity-grow（10 分钟上限，超时放行一次）
+//      b. 自适应成长窗口到期         → 放行 eternity-cycle（保证 IP→ID 购买链不断）
+//      c. 其余                       → 等待 eternity-grow（自适应窗口最多 30 分钟）
+//      EC2 优先等待实际收益达到挑战目标，单独保留 10 分钟兜底。
 //      **刻意不用 canEternity 放行**：永恒层里 maxIP 长期 ≥ 1.797e308、canEternity
 //      几乎恒真，用它放行等价于回到无条件坍缩（实测 maxIP 平台 1e593 依旧）；
 //      能否结算永恒由 `OrekiEternity` 自己的收益门槛判断，与坍缩无关。
@@ -43,8 +44,8 @@
 // 为什么等待必须带上限：目标驱动策略在「等峰值 / 等收益」时会暂停坍缩，
 // 判据一旦误判（门槛读错、阶段判断错），无限等待会把通关永久卡死
 // （R96 实测 Android 端 IP 冻结 46 分钟）。上限用真实墙钟累计，不用帧数或
-// 游戏内时间（帧率与倍速都会变）。数值与 Android 一致：15 / 10 / 3 分钟，另加
-// 永恒层 30 秒周期结算（只用于「保证 IP→ID 购买链不断」，不是放宽等待上限）。
+// 游戏内时间（帧率与倍速都会变）。ID 峰值、EC2 目标及普通收益等待分别为 15 / 10 / 3 分钟，
+// 普通永恒层由 1 至 30 分钟的自适应周期给出有界放行。
 //
 // 只读，不修改玩家设置、不写存档字段；节奏仍由原版自动器执行。
 // ---------------------------------------------------------------------------
@@ -58,11 +59,10 @@ const PEAK_WAIT_LIMIT_MS = 900000;
 const GAIN_WAIT_LIMIT_MS = 180000;
 
 /**
- * 永恒层「让维度长起来」的等待上限：10 分钟
- * （与 Android `ETERNITY_GROW_WAIT_LIMIT_NS` 的 600000 ms 一致）。
+ * EC2 禁用无限维度时的成长等待上限：10 分钟。
  * 到点仍放行一次，避免判据误判或真的卡住时把 IP / EP 循环永久按住。
  */
-const ETERNITY_GROW_WAIT_LIMIT_MS = 600000;
+const EC2_GROW_WAIT_LIMIT_MS = 600000;
 
 /**
  * [R99] 永恒层「成长窗口」自适应起点（毫秒），与 Android
@@ -89,7 +89,10 @@ let eternityGrowMs = ETERNITY_GROW_START_MS;
 let lastCycleIpLog10 = null;
 
 /** [R99] 当前永恒层成长窗口（毫秒），供托管间隔写入方使用。 */
-export function eternityWaitMs() { return eternityGrowMs; }
+export function eternityWaitMs() {
+  synchronizeSave();
+  return eternityGrowMs;
+}
 
 /** 上一次打印的决策（只用于节流日志：状态翻转才打印）。 */
 let lastKey = null;
@@ -110,8 +113,6 @@ let lastEternityCycleAt = null;
  */
 let frameDecision = null;
 let frameDecisionAt = 0;
-/** 缓存决策所属存档身份；换档后旧决策必须失效。 */
-let frameDecisionSaveId = null;
 /** 缓存决策对应的 Infinity run 标记；同帧内微步坍缩重置后必须失效。 */
 let frameDecisionMarker = null;
 const FRAME_CACHE_TTL_MS = 50;
@@ -140,6 +141,8 @@ const RELEASE_HOLD_MS = 15000;
  */
 let epHighGrowStartedAt = null;
 let epHighGrowBaseMaxAMLog10 = null;
+let policyPlayer = null;
+let policySaveId = null;
 
 /** 进入「EP 高位压坍缩」窗口的最低 EP 指数（e3000）。 */
 const EP_HIGH_GROW_MIN_EXPONENT = 3000;
@@ -191,6 +194,28 @@ function readSaveId() {
   }
 }
 
+function clearPolicyState() {
+  OrekiCrunchPolicy.beginFrame();
+  pendingRelease = null;
+  lastKey = null;
+  waitStartedAt = null;
+  lastEternityCycleAt = null;
+  eternityGrowMs = ETERNITY_GROW_START_MS;
+  lastCycleIpLog10 = null;
+  epHighGrowStartedAt = null;
+  epHighGrowBaseMaxAMLog10 = null;
+}
+
+function synchronizeSave() {
+  const currentPlayer = typeof player === "undefined" ? null : player;
+  const currentSaveId = readSaveId();
+  // 导入或复制的两个档可以拥有相同创建时间，载入后仍需各自重新判定。
+  if (currentPlayer === policyPlayer && currentSaveId === policySaveId) return;
+  policyPlayer = currentPlayer;
+  policySaveId = currentSaveId;
+  clearPolicyState();
+}
+
 /** 标记是否显示「上一无限运行已被重置」= 发生真实大坍缩/永恒。 */
 function crunchConsumedSince(start, now) {
   if (!start || !now) return false;
@@ -236,23 +261,15 @@ export class OrekiCrunchPolicy {
   static beginFrame() {
     frameDecision = null;
     frameDecisionAt = 0;
-    frameDecisionSaveId = null;
     frameDecisionMarker = null;
   }
 
   static decide() {
+    synchronizeSave();
     const now = monotonicNowMs();
-    const saveId = readSaveId();
     const currentMarker = readCrunchMarker();
 
     // 同帧缓存：原生自动器先调用，game.js 托管层后调用，必须看到同一份决策。
-    // 换存档后旧缓存立即失效，避免把上一档的 allow/deny 套到新档。
-    if (frameDecision && saveId !== null && frameDecisionSaveId !== null
-      && saveId !== frameDecisionSaveId) {
-      frameDecision = null;
-      frameDecisionAt = 0;
-      frameDecisionMarker = null;
-    }
     // 同帧内 Autobuyers.tick() 可能跑多个微步；若其中一次微步已真实坍缩，
     // thisInfinity 标记被重置，本帧后续微步不得继续复用坍缩前的 allow。
     // 标记不可读时无法证明“未坍缩”，fail-safe 失效缓存，避免复用坍缩前 allow。
@@ -272,11 +289,7 @@ export class OrekiCrunchPolicy {
     // pending release：一次性 allow 的保留窗口。只有「上一无限运行被重置」
     // （真实大坍缩/永恒）才视为已消费；Currency.infinities 的被动增长不算。
     if (pendingRelease) {
-      if (saveId !== null && pendingRelease.saveId !== null
-        && saveId !== pendingRelease.saveId) {
-        // 换存档：上一档的 release 不得让新档被迫坍缩。
-        pendingRelease = null;
-      } else if (now >= pendingRelease.until) {
+      if (now >= pendingRelease.until) {
         pendingRelease = null;
       } else {
         const marker = readCrunchMarker();
@@ -292,7 +305,6 @@ export class OrekiCrunchPolicy {
           };
           frameDecision = decision;
           frameDecisionAt = now;
-          frameDecisionSaveId = saveId;
           frameDecisionMarker = currentMarker;
           throttleLog(decision);
           return decision;
@@ -318,14 +330,12 @@ export class OrekiCrunchPolicy {
           until: now + RELEASE_HOLD_MS,
           marker,
           reason: decision.reason,
-          saveId,
         };
       }
     }
 
     frameDecision = decision;
     frameDecisionAt = now;
-    frameDecisionSaveId = saveId;
     frameDecisionMarker = currentMarker;
     throttleLog(decision);
     return decision;
@@ -333,12 +343,9 @@ export class OrekiCrunchPolicy {
 
   /** 仅供自检/测试复位（不改游戏状态）。 */
   static resetForTest() {
-    frameDecision = null;
-    frameDecisionAt = 0;
-    frameDecisionSaveId = null;
-    frameDecisionMarker = null;
-    pendingRelease = null;
-    lastKey = null;
+    policyPlayer = null;
+    policySaveId = null;
+    clearPolicyState();
   }
 
   static evaluate() {
@@ -374,7 +381,7 @@ export class OrekiCrunchPolicy {
       // 等真实收益将 IP 推到挑战目标，保留既有停滞上限和原版结算入口。
       if (challenge?.id === 2 && challenge.config.restriction === undefined &&
         !challenge.isFullyCompleted && !challenge.isGoalReached) {
-        return this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS);
+        return this.waitWithin("eternity-grow", EC2_GROW_WAIT_LIMIT_MS);
       }
       // [R104 P1] EP 高位 + 无法永恒：先压住坍缩让反物质峰值长大（见文件模块状态注释）。
       const epLog10 = Currency.eternityPoints.value.log10();
@@ -422,7 +429,8 @@ export class OrekiCrunchPolicy {
         console.info(`[${TAG}] eternity window settle ipLog=${ipLog} prev=${previous} doubled=${doubled} next=${eternityGrowMs}ms`);
         return { allow: true, reason: "eternity-cycle" };
       }
-      return this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS);
+      // 自适应周期本身有上限，等待使用同一个截止时间。
+      return { allow: false, reason: "eternity-grow" };
     }
 
     // 5) 首次永恒前：本永恒 maxIP 已达到 `Player.eternityGoal`（= Player.canEternity）

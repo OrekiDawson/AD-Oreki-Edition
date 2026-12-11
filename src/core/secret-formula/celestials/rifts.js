@@ -165,7 +165,7 @@ export const pelleRifts = {
         resource: "recursion",
         requirement: 0.15,
         description: "基于永恒挑战的完成数量，提升无限维度的效果",
-        effect: () => DC.E1500.pow(((EternityChallenges.completions - 25) / 20) ** 1.7).max(1),
+        effect: () => DC.E1500.pow((Math.max(EternityChallenges.completions - 25, 0) / 20) ** 1.7),
         formatEffect: x => `无限维度 ${formatX(x)}`
       },
       {

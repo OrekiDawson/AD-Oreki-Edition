@@ -38,12 +38,11 @@ export const AD = {
           ? MultiplierTabHelper.multInNC12(dim)
           : DC.D1;
       }
-      const mult = dim
-        ? AntimatterDimension(dim).multiplier
-        : AntimatterDimensions.all
-          .filter(ad => ad.isProducing)
-          .map(ad => ad.multiplier)
-          .reduce((x, y) => x.times(y), DC.D1);
+      if (dim) return AntimatterDimension(dim).multiplier;
+      const mult = AntimatterDimensions.all
+        .filter(ad => ad.isProducing)
+        .map(ad => ad.multiplier)
+        .reduce((x, y) => x.times(y), DC.D1);
       const highestDim = AntimatterDimension(
         EternityChallenge(7).isRunning ? 7 : MultiplierTabHelper.activeDimCount("AD")).totalAmount;
       return mult.times(highestDim).clampMin(1);
@@ -434,14 +433,15 @@ export const AD = {
   nerfIC: {
     name: dim => (dim ? `无限挑战削弱（第 ${dim} 维）` : "无限挑战削弱"),
     multValue: dim => {
-      let dimMults = Array.repeat(DC.D1, 9);
       if (InfinityChallenge(4).isRunning) {
-        for (let tier = 1; tier <= 8; tier++) {
-          if (player.postC4Tier !== tier) {
-            dimMults[tier] = dimMults[tier].pow(1 - InfinityChallenge(4).effectValue).reciprocal();
-          }
-        }
-      } else if (InfinityChallenge(6).isRunning) {
+        if (dim) return AntimatterDimension(dim).infinityChallengeFourPenalty;
+        return AntimatterDimensions.all
+          .filter(dimension => dimension.isProducing)
+          .reduce((product, dimension) => product.times(dimension.infinityChallengeFourPenalty), DC.D1);
+      }
+
+      let dimMults = Array.repeat(DC.D1, 9);
+      if (InfinityChallenge(6).isRunning) {
         dimMults = Array.repeat(DC.D1.dividedByEffectOf(InfinityChallenge(6)), 9);
       } else if (InfinityChallenge(8).isRunning) {
         dimMults = Array.repeat(DC.D1.timesEffectsOf(InfinityChallenge(8)), 9);

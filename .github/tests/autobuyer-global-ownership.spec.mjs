@@ -29,6 +29,36 @@ async function waitForNextHostingTick(page) {
   });
 }
 
+test("玩法设置使用统一周期和一个托管总开关", async ({ page }, testInfo) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#ui button").first()).toBeVisible();
+  await openNavigation(page);
+  await page.locator(".o-tab-btn--modern-tabs").filter({ hasText: "选项" }).click();
+  await openNavigation(page);
+  await page.locator(".o-tab-btn--subtab").filter({ hasText: "游戏玩法" }).click();
+
+  const period = page.getByLabel("智能自动操作间隔（秒）");
+  const toggle = page.locator("button.c-oreki-sched__toggle");
+  await expect(period).toHaveValue("10");
+  await expect(page.getByText("严格模式：", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/下一有效节拍会恢复受管的自动购买器配置/)).toBeVisible();
+  await period.fill("60");
+  await page.getByRole("button", { name: "应用间隔", exact: true }).click();
+  await expect(page.getByText("调度间隔 60 秒", { exact: true })).toBeVisible();
+  await toggle.click();
+  await expect.poll(() => page.evaluate(() => OrekiSmartExecutor.enabled)).toBe(false);
+  await toggle.click();
+  await expect.poll(() => page.evaluate(() => OrekiSmartExecutor.enabled)).toBe(true);
+  const panel = await page.locator(".c-oreki-sched__info").first().boundingBox();
+  const control = await toggle.boundingBox();
+  expect(Math.abs(panel.width - control.width)).toBeLessThan(2);
+  const field = await period.boundingBox();
+  const unit = await page.locator(".c-oreki-sched__unit").boundingBox();
+  expect(unit.x).toBeGreaterThanOrEqual(field.x + field.width);
+  await toggle.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("统一调度设置.png") });
+});
+
 test("原版总开关在下一托管节拍恢复", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = [];
@@ -128,4 +158,40 @@ test("MOD 总开关关闭时不恢复原版总开关", async ({ page }) => {
     tick: OrekiSmartExecutor.debugState().hosting.tick, global: player.auto.autobuyersOn })))
     .toEqual({ enabled: false, tick, global: false });
   await expect(page.getByRole("button", { name: "恢复自动购买器", exact: true })).toBeVisible();
+});
+
+test("游戏主循环的阶段队列和兜底只读同一帧决策", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    OrekiSmartExecutor.setEnabled(true);
+    player.auto.autobuyersOn = true;
+    const strategy = OrekiSmartStrategy;
+    const evaluate = strategy.evaluate;
+    const infinityUnlocked = PlayerProgress.infinityUnlocked;
+    let reads = 0;
+    strategy.evaluate = (...args) => {
+      if (++reads !== 1) return evaluate(...args);
+      PlayerProgress.infinityUnlocked = () => { throw new Error("测试阶段读取失败"); };
+      try {
+        return evaluate(...args);
+      } finally {
+        PlayerProgress.infinityUnlocked = infinityUnlocked;
+      }
+    };
+    try {
+      gameLoop();
+      const paused = OrekiSmartExecutor.debugState();
+      const firstReads = reads;
+      gameLoop();
+      const recovered = OrekiSmartExecutor.debugState();
+      return {
+        firstReads, totalReads: reads, paused: paused.degraded, recovered: !recovered.degraded,
+      };
+    } finally {
+      strategy.evaluate = evaluate;
+    }
+  });
+  expect(result).toEqual({ firstReads: 1, totalReads: 2, paused: true, recovered: true });
 });

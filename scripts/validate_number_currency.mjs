@@ -21,6 +21,7 @@
 // 退出码：0 = 干净；1 = 发现违例；2 = 自测未拦住（断言本身失效）
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -190,18 +191,20 @@ function selftest() {
   }
 
   // 关键的 fail-closed 检查：负例必须能被 validate 的同类入口拦住
-  let threw = false;
+  let rejected = false;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "oreki-number-currency-"));
   try {
-    const tmp = path.join(HERE, "..", ".tmp-number-currency-selftest");
-    fs.mkdirSync(tmp, { recursive: true });
-    fs.writeFileSync(path.join(tmp, "x.js"), bad + "\n" + bad2);
-    validate(tmp);
-  } catch (e) {
-    threw = true;
+    fs.writeFileSync(path.join(tmp, "x.js"), bad + "\n" + bad2, { flag: "wx" });
+    try {
+      validate(tmp);
+    } catch (error) {
+      if (!error.message.startsWith("发现 7 处 NumberCurrency.value 上调用 Decimal 方法")) throw error;
+      rejected = true;
+    }
   } finally {
-    fs.rmSync(path.join(HERE, "..", ".tmp-number-currency-selftest"), { recursive: true, force: true });
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
-  if (!threw) {
+  if (!rejected) {
     console.error("[自测失败] validate() 没有对负例抛异常（断言形同不存在，见 §26.1）");
     process.exit(2);
   }

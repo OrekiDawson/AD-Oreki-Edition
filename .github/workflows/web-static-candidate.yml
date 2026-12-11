@@ -2,7 +2,7 @@ name: Web 静态制品验证
 
 on:
   push:
-    branches: [main, codex/monorepo-main-migration]
+    branches: [main]
     paths: &web_paths
       - '.github/workflows/web-static-candidate.yml'
       - '.github/web-release.json'
@@ -34,6 +34,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: web-static-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: 构建静态站点和共享 WASM
@@ -51,7 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/build_web_release.py "$RUNNER_TEMP/oreki-site" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
-          node scripts/test-hosting-clock-wasm-parity.mjs
+          node scripts/test-hosting-clock-wasm-parity.mjs "$RUNNER_TEMP/oreki-site/public/oreki-core.wasm"
           tar -C "$RUNNER_TEMP/oreki-site" -czf "$RUNNER_TEMP/oreki-site.tar.gz" .
       - uses: actions/upload-artifact@v7
         with:

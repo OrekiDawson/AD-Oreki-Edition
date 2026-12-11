@@ -59,9 +59,6 @@ export class DilationTimeStudyState extends TimeStudyState {
     if (this.isBought || !this.canBeBought) return false;
     if (this.id === 1) {
       // ID 1 is the dilation unlock study
-      if (!quiet) {
-        Tab.eternity.dilation.show();
-      }
       if (Perk.autounlockDilation1.canBeApplied) {
         for (const id of [4, 5, 6]) player.dilation.upgrades.add(id);
       }
@@ -85,6 +82,7 @@ export class DilationTimeStudyState extends TimeStudyState {
 
     player.dilation.studies.push(this.id);
     Currency.timeTheorems.subtract(this.cost);
+    if (this.id === 1 && !quiet) Tab.eternity.dilation.show();
     return true;
   }
 }

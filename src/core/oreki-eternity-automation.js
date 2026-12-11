@@ -282,12 +282,15 @@ export const OrekiEternityAutomation = {
         return bought;
       }
 
+      const reserve = this.eternityUpgradeReserve();
       for (let tier = 8; tier >= 1; tier--) {
         const td = TimeDimension(tier);
         if (!td.isUnlocked) continue;
         if (!td.isAffordable) continue;
         // 只认真实返回值；失败不计入 bought，避免「假成功」掩盖没买到。
-        if (buyMaxTimeDimension(tier, 0.5) === true) bought = true;
+        const spendLimit = reserve === null ? null : Currency.eternityPoints.value.minus(reserve);
+        if (spendLimit !== null && spendLimit.lte(0)) break;
+        if (buyMaxTimeDimension(tier, 0.5, false, spendLimit) === true) bought = true;
       }
       return bought;
     } catch (e) {
@@ -869,57 +872,22 @@ export const OrekiEternityAutomation = {
       // 若这里立刻释放，下一帧永恒仍可能清空 EC4 刚达到的无限次数。
       // 但这个扩展等待只能用于 EC4：其它 EC 的入口还有 TT/禁用研究等独立门槛，
       // 若它们已达标却因这些因素暂未买下，继续压永恒会停止 EP 增长并形成自锁。
-      if (id !== 4 || study.wasRequirementPreviouslyMet) return false;
-      return true;
+      return id === 4 && !study.wasRequirementPreviouslyMet && study.canBeBought;
     } catch (e) {
       this._err("ecEntryPending", e);
       return false;
     }
   },
 
-  /**
-   * [R118-01 #69] EC 入口等待期间临时抬高原版自动永恒的 X_HIGHEST 阈值。
-   *
-   * 原版 EternityAutobuyer 每帧在 Oreki tick 之前执行，不经过 `tickEternity` 的
-   * `ecEntryPending()` 门禁；保持 X_HIGHEST ×10 时会持续永恒并重置维度，导致
-   * EC3 等入口资源（AD8 totalAmount）永远攒不满（实测 et=21560→23127、AD8=0、
-   * EC3 current=0/173、maxEP 停滞）。
-   *
-   * 这里只改 X_HIGHEST 阈值，不关开关、不动 userClosed，避免触发玩家关闭语义；
-   * 入口达成后恢复原配置。配置读取/写入失败不阻断 tick。
-   */
+  // 原版自动永恒比专项调度先执行。上次托管节拍的等待条件只适用于当时的存档配置。
+  get holdsEternityAutobuyerForEcEntry() {
+    return this._eternityEntryHoldConfig !== undefined &&
+      this._eternityEntryHoldConfig === player.auto.eternity &&
+      globalThis.OrekiSmartExecutor?.enabled === true && this.active;
+  },
+
   _manageEternityHoldForEcEntry() {
-    try {
-      const pending = this.ecEntryPending();
-      const cfg = player?.auto?.eternity;
-      if (!cfg) return;
-      if (pending && this._ecEntryEternityHoldActive !== true) {
-        this._ecEntryEternityHoldSaved = {
-          mode: cfg.mode,
-          amount: cfg.amount,
-          xHighest: cfg.xHighest,
-          time: cfg.time,
-          increaseWithMult: cfg.increaseWithMult,
-        };
-        cfg.mode = globalThis.AUTO_ETERNITY_MODE?.X_HIGHEST ?? 2;
-        // 用足够大的阈值覆盖高倍率存档（xHighest 是 Decimal，可安全承载大指数）。
-        cfg.xHighest = new Decimal("1e1000000");
-        this._ecEntryEternityHoldActive = true;
-      } else if (!pending && this._ecEntryEternityHoldActive === true) {
-        const saved = this._ecEntryEternityHoldSaved;
-        if (saved) {
-          cfg.mode = saved.mode;
-          cfg.amount = saved.amount;
-          cfg.xHighest = saved.xHighest;
-          cfg.time = saved.time;
-          cfg.increaseWithMult = saved.increaseWithMult;
-        }
-        this._ecEntryEternityHoldActive = false;
-        this._ecEntryEternityHoldSaved = null;
-      }
-    } catch (e) {
-      // 配置读写失败不阻断 tick
-    }
+    this._eternityEntryHoldConfig = this.ecEntryPending() ? player.auto.eternity : undefined;
   },
 
   /**
@@ -1403,8 +1371,7 @@ export const OrekiEternityAutomation = {
    * 解锁前持久化 isActive（#69）时也要先调用本方法，避免解锁瞬间按 AMOUNT=1 每帧永恒。
    */
   _configureEternityAutobuyerOnce() {
-    // EC 入口 hold 期间不要覆盖临时抬高的阈值；hold 结束后再由下一次 _adopt 配置。
-    if (this._ecEntryEternityHoldActive === true) return;
+    if (this.holdsEternityAutobuyerForEcEntry) return;
     if (this._eternityAutobuyerConfigured === true) return;
     try {
       const autoCfg = player.auto.eternity;

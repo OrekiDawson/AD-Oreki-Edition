@@ -252,15 +252,20 @@ async function main() {
     }
     const finalState = await sample(page, startedAt);
     await page.screenshot({ path: path.join(out, "final.png") });
-    const checkpoint = await page.evaluate(() => {
-      try {
-        return GameStorage.exportModifiedSave();
-      } catch (error) {
-        return `ERROR: ${String(error?.message || error)}`;
-      }
-    });
-    const checkpointPath = path.join(out, "checkpoint.txt");
-    fs.writeFileSync(checkpointPath, `${checkpoint}\n`);
+    let checkpointPath = null;
+    let checkpointError = null;
+    try {
+      const checkpoint = await page.evaluate(() => {
+        const save = GameStorage.exportModifiedSave();
+        if (!GameSaveSerializer.deserialize(save)?.records) throw new Error("导出的存档无法重新读取");
+        return save;
+      });
+      const destination = path.join(out, "checkpoint.txt");
+      fs.writeFileSync(destination, checkpoint + "\n");
+      checkpointPath = destination;
+    } catch (error) {
+      checkpointError = String(error?.message || error);
+    }
     const summary = {
       save: savePath,
       source: path.basename(REPO),
@@ -275,11 +280,12 @@ async function main() {
       initial: samples[0] || null,
       final: finalState,
       checkpointPath,
+      checkpointError,
       errors,
     };
     fs.writeFileSync(path.join(out, "summary.json"), `${JSON.stringify(summary, null, 2)}\n`);
     console.log(JSON.stringify(summary, null, 2));
-    if (!completed || errors.length) process.exitCode = 2;
+    if (!completed || checkpointError !== null || errors.length) process.exitCode = 2;
   } finally {
     await context.close();
     await browser.close();

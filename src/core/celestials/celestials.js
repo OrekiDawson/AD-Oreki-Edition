@@ -1,6 +1,6 @@
 import { Effarig } from "./effarig.js";
 import { Enslaved } from "./enslaved.js";
-import { Laitela } from "./laitela/laitela.js";
+import { Laitela, OREKI_LAITELA_TIER_WINDOW_SEC } from "./laitela/laitela.js";
 import { Pelle } from "./pelle/pelle.js";
 import { Ra } from "./ra/ra.js";
 import { Teresa } from "./teresa.js";
@@ -114,7 +114,9 @@ GameDatabase.celestials.descriptions = [
       ${disabledText}`;
     },
     description() {
-      return `在这个现实中，反物质产生熵。熵达到 ${formatPercents(1)} 时，该现实将出现不稳定。你将基于达到 ${formatPercents(1)} 的用时，获得暗物质维度加成。如果你能在 ${formatInt(30)} 秒内令该现实出现不稳定，该现实的难度将大幅提升，不过你能获得更强大的加成。该现实出现不稳定 ${formatInt(8)} 次后，暗能量的产量 ${formatX(8)}。`;
+      return `在这个现实中，反物质产生熵。熵达到 ${formatPercents(1)} 时，该现实将出现不稳定。
+      达到不稳定用时越短，暗物质维度加成越强。如果耗时少于 ${formatInt(OREKI_LAITELA_TIER_WINDOW_SEC)} 秒，
+      现实会提高难度，并提供更强的加成。完成 ${formatInt(8)} 次升阶后，暗能量的产量 ${formatX(8)}。`;
     }
   },
 ];

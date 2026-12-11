@@ -11,8 +11,10 @@ export const ElectronRuntime = {
       return;
     }
 
-    zoomFactor = Number(localStorage.getItem("Zoom"));
-    zoomFactor = Number.isFinite(zoomFactor) ? zoomFactor : 1;
+    const savedZoom = Number(localStorage.getItem("Zoom") ?? 1);
+    zoomFactor = savedZoom > 0 && Number.isFinite(savedZoom)
+      ? Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, savedZoom))
+      : 1;
     window.addEventListener("resize", () => this.updateZoom());
   },
 
@@ -25,7 +27,7 @@ export const ElectronRuntime = {
       return;
     }
 
-    if (zoomFactor > MAX_ZOOM) {
+    if (zoomFactor >= MAX_ZOOM) {
       GameUI.notify.info("Zoom Level is at Maximum");
       return;
     }
@@ -38,7 +40,7 @@ export const ElectronRuntime = {
       return;
     }
 
-    if (zoomFactor < MIN_ZOOM) {
+    if (zoomFactor <= MIN_ZOOM) {
       GameUI.notify.info("Zoom Level is at Minimum");
       return;
     }
@@ -59,7 +61,7 @@ export const ElectronRuntime = {
   },
 
   set zoomFactor(value) {
-    zoomFactor = value;
+    zoomFactor = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value));
     localStorage.setItem("Zoom", zoomFactor.toString());
     this.updateZoom();
     GameUI.notify.info(`Size changed to ${Math.round(zoomFactor * 100)}%`);

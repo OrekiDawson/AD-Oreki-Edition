@@ -212,19 +212,17 @@ function initPageProbe(startOffsetMs = 0) {
       if (!p) return;
       const pageWallSeconds = Math.round((heartbeatAt - window.__r124.t0) / 100) / 10;
       const pageMonotonicSeconds = Math.round(performance.now() / 100) / 10;
-      const modal = document.querySelector(
-        "[data-v-modal-progress-bar], .c-modal-message",
-      );
-      const modalText = String(modal?.innerText || "");
-      const offlineCatchupVisible = Boolean(modal)
-        && /离线进度模拟|在你离开的/.test(modalText);
-      if (offlineCatchupVisible && !window.__r124.offlineCatchupSeen) {
-        window.__r124.offlineCatchupSeen = {
-          wallSeconds: pageWallSeconds,
-          catchupSeconds: null,
-          text: modalText.slice(0, 500),
-          iso: new Date(heartbeatAt).toISOString(),
-        };
+      if (!window.__r124.offlineCatchupSeen) {
+        const modal = document.querySelector("[data-v-modal-progress-bar], .c-modal-message");
+        const modalText = modal?.textContent ?? "";
+        if (/离线进度模拟|在你离开的/.test(modalText)) {
+          window.__r124.offlineCatchupSeen = {
+            wallSeconds: pageWallSeconds,
+            catchupSeconds: null,
+            text: modalText.slice(0, 500),
+            iso: new Date(heartbeatAt).toISOString(),
+          };
+        }
       }
       const snapshot = {
         wallSeconds: pageWallSeconds,
@@ -372,6 +370,11 @@ function initPageProbe(startOffsetMs = 0) {
 }
 
 function startServer(root) {
+  const siteRoot = fs.realpathSync(root);
+  const isInsideSite = file => {
+    const relative = path.relative(siteRoot, file);
+    return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+  };
   const mime = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -389,30 +392,44 @@ function startServer(root) {
     ".wasm": "application/wasm",
   };
   return new Promise((resolve, reject) => {
-    const instance = http.createServer((request, response) => {
+    const instance = http.createServer(async (request, response) => {
+      let relative;
       try {
-        let relative = decodeURIComponent(String(request.url || "/").split("?")[0]);
-        if (relative.endsWith("/")) relative += "index.html";
-        const target = path.resolve(root, `.${relative}`);
-        if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
+        relative = decodeURIComponent(String(request.url || "/").split("?")[0]);
+        if (!relative.startsWith("/") || relative.includes("\0")) throw new URIError("无效请求路径");
+      } catch {
+        response.writeHead(400).end("400");
+        return;
+      }
+      if (relative.endsWith("/")) relative += "index.html";
+      const target = path.resolve(siteRoot, `.${relative}`);
+      if (!isInsideSite(target)) {
+        response.writeHead(403).end("403");
+        return;
+      }
+      let realFile;
+      try {
+        realFile = await fs.promises.realpath(target);
+        // 文件系统解析同时覆盖符号链接和 Windows 目录联接。
+        if (!isInsideSite(realFile)) {
           response.writeHead(403).end("403");
           return;
         }
-        fs.stat(target, (error, stat) => {
-          if (error || !stat.isFile()) {
-            response.writeHead(404).end("404");
-            return;
-          }
-          response.writeHead(200, {
-            "Content-Type": mime[path.extname(target).toLowerCase()]
-              || "application/octet-stream",
-            "Cache-Control": "no-store",
-          });
-          fs.createReadStream(target).pipe(response);
-        });
+        if (!(await fs.promises.stat(realFile)).isFile()) throw new Error("非普通站点文件");
       } catch {
-        response.writeHead(500).end("500");
+        response.writeHead(404).end("404");
+        return;
       }
+      const source = fs.createReadStream(realFile);
+      source.once("error", error => response.destroy(error));
+      source.once("open", () => {
+        response.writeHead(200, {
+          "Content-Type": mime[path.extname(target).toLowerCase()] || "application/octet-stream",
+          "Cache-Control": "no-store",
+        });
+        source.pipe(response);
+      });
+      response.once("close", () => source.destroy());
     });
     instance.once("error", reject);
     instance.listen(0, "127.0.0.1", () => resolve(instance));
@@ -490,14 +507,30 @@ async function persistCheckpoint(reason) {
 }
 
 async function collect() {
-  const current = await readPage(() => ({
-    events: window.__r124.events,
-    birth: window.__r124.birth || null,
-    last: window.__r124.last,
-    storageAtStart: window.__r124.storageAtStart,
-    probeError: window.__r124.probeError || null,
-    visibility: document.visibilityState,
-  }));
+  const current = await readPage(() => {
+    const { player: save, __r124: probe } = window;
+    const sampleEc2 = save?.challenge?.eternity?.current === 2;
+    const log10 = amount => {
+      const exponent = amount?.log10?.();
+      return Number.isFinite(exponent) ? exponent : null;
+    };
+    return {
+      events: probe.events,
+      birth: probe.birth || null,
+      last: probe.last,
+      storageAtStart: probe.storageAtStart,
+      probeError: probe.probeError || null,
+      visibility: document.visibilityState,
+      ec2: sampleEc2 ? {
+        studies: [...save.timestudy.studies],
+        timeDimensionsBought: save.dimensions.time.map(dimension => dimension.bought),
+        peakAntimatterLog10: log10(save.records.thisEternity.maxAM),
+        recentCrunches: save.records.recentInfinities
+          .filter(([, wallMs]) => wallMs < Number.MAX_VALUE)
+          .map(([_time, wallMs, gainedIP, _count, challenge]) => ({ wallMs, gainedIPLog10: log10(gainedIP), challenge })),
+      } : null,
+    };
+  });
   const sample = {
     wallSeconds: wallSeconds(),
     ...current,
@@ -732,6 +765,7 @@ async function main() {
         secondsWithoutObservedProgress: sample.secondsWithoutObservedProgress,
         events: sample.events.map(event => event.key),
         state: sample.last,
+        ec2: sample.ec2,
       }));
       if (summary.runtimeErrors.length > 0) {
         summary.resultReason = summary.runtimeErrors[0];
@@ -765,8 +799,8 @@ async function main() {
     confirmRegressions: summary.confirm.regressions,
     firstRealityWallSeconds: summary.timing.firstRealityWallSeconds,
   });
-  summary.gates = quarantineRuntimeGates(summary.gates, summary.runtimeErrors.length);
   await screenshot("结束");
+  summary.gates = quarantineRuntimeGates(summary.gates, summary.runtimeErrors.length);
   summary.result = overallResult(summary.gates, {
     gameEnd,
     totalWallSeconds: summary.timing.totalWallSeconds,

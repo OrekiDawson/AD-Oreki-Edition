@@ -16,7 +16,14 @@ export class NodeModule {
      * @type {TModule}
      * @private
      */
-    this.__module__ = STEAM && window.require !== undefined ? window.require(name) : undefined;
+    this.__module__ = undefined;
+    if (STEAM && typeof window.require === "function") {
+      try {
+        this.__module__ = window.require(name);
+      } catch (error) {
+        console.warn(`Failed to load optional node module "${name}".`, error);
+      }
+    }
   }
 
   get isLoaded() {

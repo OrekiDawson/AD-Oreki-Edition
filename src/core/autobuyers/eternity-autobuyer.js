@@ -1,3 +1,5 @@
+import { OrekiEternityAutomation } from "../oreki-eternity-automation.js";
+
 import { AutobuyerState } from "./autobuyer.js";
 
 export class EternityAutobuyerState extends AutobuyerState {
@@ -59,6 +61,7 @@ export class EternityAutobuyerState extends AutobuyerState {
 
   autoEternitiesAvailable(considerMilestoneReached) {
     return (considerMilestoneReached || EternityMilestone.autoEternities.isReached) &&
+      !OrekiEternityAutomation.holdsEternityAutobuyerForEcEntry &&
       !Player.isInAnyChallenge && !player.dilation.active &&
       player.auto.autobuyersOn && this.data.isActive &&
       this.mode === AUTO_ETERNITY_MODE.AMOUNT &&
@@ -86,6 +89,7 @@ export class EternityAutobuyerState extends AutobuyerState {
       // without the ECB perk or when capped at max completions with it (and true otherwise)
       return !EternityChallenge.current?.gainedCompletionStatus.hasMoreCompletions;
     }
+    if (OrekiEternityAutomation.holdsEternityAutobuyerForEcEntry) return false;
 
     switch (this.mode) {
       case AUTO_ETERNITY_MODE.AMOUNT:

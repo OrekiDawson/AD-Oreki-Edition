@@ -7,7 +7,7 @@ const sourcePath = fileURLToPath(new URL("../src/core/oreki-smart-executor.js", 
 const wasmPath = fileURLToPath(new URL(
   "../crates/oreki-core/target/wasm32-unknown-unknown/release/oreki_core.wasm", import.meta.url,
 ));
-const { instance } = await WebAssembly.instantiate(readFileSync(wasmPath));
+const { instance } = await WebAssembly.instantiate(readFileSync(process.argv[2] ?? wasmPath));
 const wasm = instance.exports;
 const clock = wasm.oreki_hosting_clock_new();
 const otherClock = wasm.oreki_hosting_clock_new();

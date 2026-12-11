@@ -155,9 +155,7 @@ globalThis.RealityUpgrade = (id) => (id === 10 ? {
 globalThis.gainedEternityPoints = () => ({ lt: (x) => env.gained < x });
 globalThis.eternity = (a, b) => { env.eternityCalls.push([a, b]); return true; };
 
-const { OrekiEternityAutomation: A } = await import(
-  "file://" + path.join(ROOT, "src/core/oreki-eternity-automation.js")
-);
+const { OrekiEternityAutomation: A } = await import("../src/core/oreki-eternity-automation.js");
 
 /** 把自动化强制置为「启用」，并允许逐条覆盖门禁方法。 */
 function arm({ hold = false, ec = false, autoEternity = true } = {}) {
@@ -218,6 +216,7 @@ env.ecCompletions = [5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 let ec4EntryGoalMet = false;
 let ec4Bought = false;
 let ec4PreviouslyMet = false;
+let ec4Purchasable = false;
 globalThis.TimeStudy = Object.assign(
   id => ({ isBought: Math.abs(id - 143) < 1e-9 }),
   {
@@ -226,6 +225,7 @@ globalThis.TimeStudy = Object.assign(
       config: { requirement: id === 4 ? [143] : [171] },
       get isEntryGoalMet() { return id === 4 && ec4EntryGoalMet; },
       get wasRequirementPreviouslyMet() { return id === 4 && ec4PreviouslyMet; },
+      get canBeBought() { return id === 4 && ec4Purchasable; },
     }),
   },
 );
@@ -233,6 +233,8 @@ check("[R126] EC1～3 完成后目标为 EC4", A.nextUnfinishedEcId() === 4);
 check("[R126] EC4 只差真实无限次数时暂停自动永恒",
   A.ecEntryPending() === true);
 ec4EntryGoalMet = true;
+check("EC4 入口已达标但 TT 不足时放行永恒补足资源", A.ecEntryPending() === false);
+ec4Purchasable = true;
 check("[R126] EC4 峰值达标但研究未买下时继续暂停自动永恒",
   A.ecEntryPending() === true);
 ec4PreviouslyMet = true;
@@ -593,11 +595,14 @@ for (const dimension of InfinityDimensions.all) dimension.purchases = 1;
 player.eterc8ids = 2;
 player.eterc8repl = 2;
 player.auto.eternity.isActive = true;
+const beforeEc8DimensionPurchases = InfinityDimensions.all.reduce((total, dimension) => total + dimension.purchases, 0);
 const ec8Tick = A.tick();
 check("EC8 采购在 tick 的 inactive 提前返回前接线", ec8Tick?.ec8 === true,
   JSON.stringify(ec8Tick));
-check("经 tick 真实购买 EC8 无限维度", InfinityDimensions.all[0].purchases > 0,
-  `purchases=${InfinityDimensions.all[0].purchases}`);
+const ec8DimensionPurchases = InfinityDimensions.all.reduce((total, dimension) => total + dimension.purchases, 0)
+  - beforeEc8DimensionPurchases;
+check("经 tick 实际购买 EC8 无限维度并扣除限额", ec8DimensionPurchases === 2 && player.eterc8ids === 0,
+  `purchases=${ec8DimensionPurchases} remaining=${player.eterc8ids}`);
 
 // ---------------- ⑧ holdForRealityUpgrade10 语义 ----------------
 reset();
@@ -805,7 +810,7 @@ try {
     src.includes("if (!needsFirstSeed && !this.isEternityPointsBeyondReserve()) return false;"));
   check("不再无条件置 bought=true（只认真实返回值）",
     !src.includes("buyMaxTimeDimension(tier, 0.5);\n        bought = true;")
-    && src.includes("if (buyMaxTimeDimension(tier, 0.5) === true) bought = true;"));
+    && src.includes("if (buyMaxTimeDimension(tier, 0.5, false, spendLimit) === true) bought = true;"));
   {
     const tickBody = src.split("tick() {")[1]?.split("this._frame++;")[0] || "";
     check("tick 顺序：先买永恒升级，再买时间维度",
@@ -814,6 +819,35 @@ try {
   }
 }
 
+{
+  const savedDimension = globalThis.TimeDimension;
+  const savedBuy = globalThis.buyMaxTimeDimension;
+  const savedReserve = A.eternityUpgradeReserve;
+  const savedCurrency = globalThis.Currency;
+  let balance = new Decimal(10);
+  const budgets = [];
+  try {
+    globalThis.Currency = { ...savedCurrency, eternityPoints: { get value() { return balance; } } };
+    globalThis.TimeDimension = tier => ({ bought: tier === 1 ? 1 : 0, isUnlocked: tier <= 2, isAffordable: true });
+    A.eternityUpgradeReserve = () => new Decimal(10);
+    globalThis.buyMaxTimeDimension = (tier, fraction, maxAll, limit) => {
+      const budget = Decimal.min(balance.times(fraction), limit ?? balance);
+      budgets.push(budget.toNumber());
+      balance = balance.minus(budget);
+      return budget.gt(0);
+    };
+    check("TD 不可花掉刚好够下一项永恒升级的全部预留", A.buyTimeDimensions() === false && balance.eq(10));
+    balance = new Decimal(13);
+    budgets.length = 0;
+    check("TD 批购只花当前余额中超过预留的部分",
+      A.buyTimeDimensions() === true && balance.eq(10) && budgets.length === 1 && budgets[0] === 3);
+  } finally {
+    globalThis.TimeDimension = savedDimension;
+    globalThis.buyMaxTimeDimension = savedBuy;
+    globalThis.Currency = savedCurrency;
+    A.eternityUpgradeReserve = savedReserve;
+  }
+}
 // ---------------- ⑬ R101 P0：原版「自动永恒」单项开关（与 Android 同语义） ----------------
 //
 // 缺陷背景：tickEternity() 直接调原版「无确认永恒」入口，历史上只看 MOD 总开关
@@ -1007,7 +1041,7 @@ try {
   check("EC4 不得继续排除在入口等待之外",
     !src.includes("if (id === 1 || id === 4) return false;"));
   check("其它 EC 入口达标后不得继续压制自动永恒",
-    src.includes("if (id !== 4 || study.wasRequirementPreviouslyMet) return false;"));
+    src.includes("return id === 4 && !study.wasRequirementPreviouslyMet && study.canBeBought;"));
 }
 
 // ---------------- ⑭ [R114-03] 真实永恒单一门禁（EC / 膨胀 / TP 播种 / 退出膨胀） ----------------
@@ -1366,23 +1400,37 @@ try {
   reset();
 }
 
-// ---------------- [R118-01 #69] EC 入口等待期间的永恒阈值 hold ----------------
+// ---------------- EC 入口等待期间的自动永恒执行门禁 ----------------
 {
   reset();
-  player.auto.eternity.mode = 2;
+  const { EternityAutobuyerState } = await import("../src/core/autobuyers/eternity-autobuyer.js");
+  const autobuyer = new EternityAutobuyerState();
+  const previousExecutor = globalThis.OrekiSmartExecutor;
+  const previousModes = globalThis.AUTO_ETERNITY_MODE;
+  const previousGained = globalThis.gainedEternityPoints;
+  globalThis.OrekiSmartExecutor = { enabled: true };
+  globalThis.AUTO_ETERNITY_MODE = { AMOUNT: 0, TIME: 1, X_HIGHEST: 2 };
+  globalThis.gainedEternityPoints = () => new Decimal(10);
+  player.auto.eternity.mode = AUTO_ETERNITY_MODE.AMOUNT;
   player.auto.eternity.xHighest = new Decimal(10);
   player.auto.eternity.amount = new Decimal(1);
-  A.ecEntryPending = () => true;
-  A._ecEntryEternityHoldActive = false;
-  A._manageEternityHoldForEcEntry();
-  const held = A._ecEntryEternityHoldActive === true &&
-    player.auto.eternity.xHighest.eq(new Decimal("1e1000000"));
-  A.ecEntryPending = () => false;
-  A._manageEternityHoldForEcEntry();
-  const restored = A._ecEntryEternityHoldActive === false &&
-    player.auto.eternity.xHighest.eq(10);
-  check("EC 入口等待时抬高 X_HIGHEST，达成后恢复（#69）", held && restored);
-  reset();
+  const previousConfig = JSON.stringify(player.auto.eternity);
+  try {
+    check("入口未等待时允许达到阈值的正常自动永恒", autobuyer.willEternity);
+    A.ecEntryPending = () => true;
+    A._manageEternityHoldForEcEntry();
+    check("EC 入口等待时暂缓自动永恒并保留配置",
+      !autobuyer.willEternity && JSON.stringify(player.auto.eternity) === previousConfig);
+    A.ecEntryPending = () => false;
+    A._manageEternityHoldForEcEntry();
+    check("EC 入口等待结束后恢复自动永恒",
+      autobuyer.willEternity && JSON.stringify(player.auto.eternity) === previousConfig);
+  } finally {
+    globalThis.OrekiSmartExecutor = previousExecutor;
+    globalThis.AUTO_ETERNITY_MODE = previousModes;
+    globalThis.gainedEternityPoints = previousGained;
+    reset();
+  }
 }
 
 // ---------------- 汇总 ----------------

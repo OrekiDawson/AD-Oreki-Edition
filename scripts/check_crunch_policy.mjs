@@ -179,7 +179,13 @@ function makeHarness(over = {}) {
   const context = vm.createContext(sandbox);
   vm.runInContext(policyClassSource(), context, { filename: POLICY_PATH });
   const policy = context.__OrekiCrunchPolicy;
-  return { cfg, clock, logs, policy, decide: () => policy.decide() };
+  return {
+    cfg, clock, logs, policy,
+    decide: () => policy.decide(),
+    reloadPlayer() {
+      sandbox.player = Object.defineProperties({}, Object.getOwnPropertyDescriptors(sandbox.player));
+    },
+  };
 }
 
 // ---------------------------------------------------------------- willInfinity 接入
@@ -257,9 +263,9 @@ export function runCrunchPolicyChecks(check) {
     !POLICY_SRC.includes('"post-eternity"') &&
     POLICY_SRC.includes('"eternity-ip-jump"') && POLICY_SRC.includes('"eternity-grow"'));
 
-  check("静态：保留 10 分钟 eternity-grow 兜底上限（600000 ms；在自适应窗口持续等待时兜底）",
-    /ETERNITY_GROW_WAIT_LIMIT_MS\s*=\s*600000/.test(POLICY_SRC) &&
-    POLICY_SRC.includes('this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS)'));
+  check("静态：EC2 保留 10 分钟成长兜底上限（600000 ms）",
+    /EC2_GROW_WAIT_LIMIT_MS\s*=\s*600000/.test(POLICY_SRC) &&
+    POLICY_SRC.includes('this.waitWithin("eternity-grow", EC2_GROW_WAIT_LIMIT_MS)'));
 
   check("静态：永恒层没有 canEternity 放行（全文件仅首次永恒前一处），eternity-ready 只属于首次永恒前",
     POLICY_SRC.split("if (Player.canEternity) return").length - 1 === 1 &&
@@ -409,6 +415,19 @@ export function runCrunchPolicyChecks(check) {
   }
   {
     const h = makeHarness({ eternityPointsExponent: 1, gainedExponent: 5, ipExponent: 5 });
+    const timeline = [0, 60, 180, 420, 900, 901, 1501, 1860, 1861, 2461, 3660].map(seconds => {
+      h.clock.t = 1000 * seconds;
+      return d(h.decide());
+    });
+    check("周期：低收益时等待完整的 16 和 30 分钟，并在各自截止点放行",
+      timeline.join(",") === [
+        "false:eternity-grow", "true:eternity-cycle", "true:eternity-cycle", "true:eternity-cycle",
+        "true:eternity-cycle", "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
+        "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
+      ].join(","), timeline.join(" / "));
+  }
+  {
+    const h = makeHarness({ eternityPointsExponent: 1, gainedExponent: 5, ipExponent: 5 });
     h.decide();
     h.clock.t = 60_000;
     h.cfg.gainedExponent = 6;
@@ -535,6 +554,23 @@ export function runCrunchPolicyChecks(check) {
       beforeLimit.reason === "gain-wait", d(beforeLimit));
     check("上限：收益等待满 180000 ms → 放行 stall-gain-wait",
       atLimit.allow === true && atLimit.reason === "stall-gain-wait", d(atLimit));
+  }
+  {
+    const h = makeHarness({ lockedFrom: 9, gainedExponent: 10, ipExponent: 10 });
+    h.decide();
+    h.clock.t = 179999;
+    h.decide();
+    h.reloadPlayer();
+    h.policy.beginFrame();
+    h.clock.t = 180001;
+    const fresh = h.decide();
+    h.clock.t += 179999;
+    const beforeLimit = h.decide();
+    h.clock.t++;
+    const atLimit = h.decide();
+    check("换档：相同创建时间的玩家对象仍需独立等待完整周期",
+      fresh.reason === "gain-wait" && beforeLimit.reason === "gain-wait" && atLimit.reason === "stall-gain-wait",
+      `${d(fresh)} / ${d(beforeLimit)} / ${d(atLimit)}`);
   }
   {
     // 放行后计时清零：先等 10 分钟，再放行一次，然后重新等待；

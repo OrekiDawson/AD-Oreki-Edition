@@ -407,7 +407,7 @@ check("19. ID1 操作与首次永恒通过同一托管节拍", () => {
   // `early`（买无限维度/无限升级）与 `eternityReset`（触发永恒）都注册在同一个调度器
   assert.match(GAME_SRC, /\["early", 20, \(\) => OrekiEarlyAutomation\.tick\(\)/);
   assert.match(GAME_SRC,
-    /\["eternityReset", 31, orekiEternityResetTick, "cont"\]/);
+    /\["eternityReset", 31, orekiEternityResetTick\]/);
   // 统一全局节拍：任一真动作之间必须 ≥ intervalSec，且没有 `cont` 类旁路
   assert.match(EXECUTOR_SRC, /if \(!globalGateFree\(gateNow\)\) break;/);
   assert.doesNotMatch(EXECUTOR_SRC, /if \(task\.cls === "cont"\)/,

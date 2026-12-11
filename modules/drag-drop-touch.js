@@ -66,11 +66,11 @@ var DragDropTouch;
          * @param type Type of data to remove.
          */
         DataTransfer.prototype.clearData = function (type) {
-            if (type != null) {
+            if (type) {
                 delete this._data[type];
             }
             else {
-                this._data = null;
+                this._data = {};
             }
         };
         /**
@@ -191,7 +191,7 @@ var DragDropTouch;
                             e.preventDefault();
                         }
                         // show context menu if the user hasn't started dragging after a while
-                        setTimeout(function () {
+                        this._contextMenuTimer = setTimeout(function () {
                             if (_this._dragSource == src && _this._img == null) {
                                 if (_this._dispatchEvent(e, 'contextmenu', src)) {
                                     _this._reset();
@@ -209,6 +209,7 @@ var DragDropTouch;
             }
         };
         DragDropTouch.prototype._touchmove = function (e) {
+            if (!this._dragSource) return;
             if (this._shouldCancelPressHoldMove(e)) {
               this._reset();
               return;
@@ -224,10 +225,12 @@ var DragDropTouch;
                 return;
                 }
                 // start dragging
-                if (this._dragSource && !this._img && this._shouldStartDragging(e)) {
-                    this._dispatchEvent(e, 'dragstart', this._dragSource);
+                if (!this._img && this._shouldStartDragging(e)) {
+                    if (this._dispatchEvent(e, 'dragstart', this._dragSource)) {
+                        this._reset();
+                        return;
+                    }
                     this._createImage(e);
-                    this._dispatchEvent(e, 'dragenter', target);
                 }
                 // continue dragging
                 if (this._img) {
@@ -246,29 +249,27 @@ var DragDropTouch;
             }
         };
         DragDropTouch.prototype._touchend = function (e) {
-            if (this._shouldHandle(e)) {
-                // see if target wants to handle up
-                if (this._dispatchEvent(this._lastTouch, 'mouseup', e.target)) {
-                    if (e.cancelable) {
-                        e.preventDefault();
-                    }
-                    return;
+            var canceled = e.type === 'touchcancel' || e.defaultPrevented;
+            if (!this._dragSource || (!canceled && !this._shouldHandle(e))) return;
+            try {
+                var handled = !canceled && this._dispatchEvent(this._lastTouch, 'mouseup', e.target);
+                if (handled && e.cancelable) {
+                    e.preventDefault();
                 }
-                // user clicked the element but didn't drag, so clear the source and simulate a click
-                if (!this._img) {
-                    this._dragSource = null;
-                    this._dispatchEvent(this._lastTouch, 'click', e.target);
-                    this._lastClick = Date.now();
-                }
-                // finish dragging
-                this._destroyImage();
-                if (this._dragSource) {
-                    if (e.type.indexOf('cancel') < 0 && this._isDropZone) {
+                if (this._img) {
+                    this._destroyImage();
+                    if (!canceled && !handled && this._isDropZone) {
                         this._dispatchEvent(this._lastTouch, 'drop', this._lastTarget);
                     }
                     this._dispatchEvent(this._lastTouch, 'dragend', this._dragSource);
-                    this._reset();
                 }
+                else if (!canceled && !handled) {
+                    this._dispatchEvent(this._lastTouch, 'click', e.target);
+                    this._lastClick = Date.now();
+                }
+            }
+            finally {
+                this._reset();
             }
         };
         // ** utilities
@@ -313,7 +314,8 @@ var DragDropTouch;
             this._isDragEnabled = false;
             this._isDropZone = false;
             this._dataTransfer = new DataTransfer();
-            clearInterval(this._pressHoldInterval);
+            clearTimeout(this._pressHoldInterval);
+            clearTimeout(this._contextMenuTimer);
         };
         // get point for a touch event
         DragDropTouch.prototype._getPoint = function (e, page) {

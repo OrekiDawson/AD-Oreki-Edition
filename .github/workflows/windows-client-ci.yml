@@ -23,7 +23,7 @@ on:
       - 'scripts/package_windows_candidate.ps1'
       - 'scripts/test_windows_installer.ps1'
   push:
-    branches: [main, codex/monorepo-main-migration]
+    branches: [main]
     paths: *client_paths
   workflow_dispatch:
 
