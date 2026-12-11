@@ -159,3 +159,39 @@ test("MOD 总开关关闭时不恢复原版总开关", async ({ page }) => {
     .toEqual({ enabled: false, tick, global: false });
   await expect(page.getByRole("button", { name: "恢复自动购买器", exact: true })).toBeVisible();
 });
+
+test("游戏主循环的阶段队列和兜底只读同一帧决策", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    OrekiSmartExecutor.setEnabled(true);
+    player.auto.autobuyersOn = true;
+    const strategy = OrekiSmartStrategy;
+    const evaluate = strategy.evaluate;
+    const infinityUnlocked = PlayerProgress.infinityUnlocked;
+    let reads = 0;
+    strategy.evaluate = (...args) => {
+      if (++reads !== 1) return evaluate(...args);
+      PlayerProgress.infinityUnlocked = () => { throw new Error("测试阶段读取失败"); };
+      try {
+        return evaluate(...args);
+      } finally {
+        PlayerProgress.infinityUnlocked = infinityUnlocked;
+      }
+    };
+    try {
+      gameLoop();
+      const paused = OrekiSmartExecutor.debugState();
+      const firstReads = reads;
+      gameLoop();
+      const recovered = OrekiSmartExecutor.debugState();
+      return {
+        firstReads, totalReads: reads, paused: paused.degraded, recovered: !recovered.degraded,
+      };
+    } finally {
+      strategy.evaluate = evaluate;
+    }
+  });
+  expect(result).toEqual({ firstReads: 1, totalReads: 2, paused: true, recovered: true });
+});

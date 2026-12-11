@@ -127,6 +127,27 @@ check("阶段策略降级时阶段队列和兜底均暂停，恢复后继续执�
   assert.equal(purchases, 1);
 });
 
+check("同一帧读取阶段失败后，兜底只使用本帧的暂停决策", () => {
+  const { exec, sandbox, advance, executorCalls } = createHarness(true);
+  const recovered = sandbox.OrekiSmartStrategy.evaluate();
+  const paused = { ...recovered, ok: false, degraded: true };
+  let reads = 0;
+  sandbox.OrekiSmartStrategy.evaluate = () => ++reads === 1 ? paused : recovered;
+  const tasks = [["early", 20, () => { throw new Error("暂停帧不得进入阶段任务"); }]];
+  const frameDecision = sandbox.OrekiSmartStrategy.evaluate();
+  const observed = exec.runCycle(tasks, frameDecision);
+  const outcome = exec.tick(observed, frameDecision);
+  assert.equal(outcome, paused);
+  assert.equal(reads, 1);
+  assert.equal(executorCalls(), 0);
+  assert.equal(exec.debugState().degradedStops, 1);
+  advance(1000);
+  const next = sandbox.OrekiSmartStrategy.evaluate();
+  assert.equal(exec.tick({}, next).executor.acted, true);
+  assert.equal(reads, 2);
+  assert.equal(executorCalls(), 1);
+});
+
 check("手动保护期间照常推进配置节拍，阶段与兜底不执行购买", () => {
   const { exec, sandbox, advance, executorCalls } = createHarness(true);
   const decision = sandbox.OrekiSmartStrategy.evaluate();

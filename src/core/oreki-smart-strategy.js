@@ -860,14 +860,14 @@ function planRoute(stage, strategy, now) {
  */
 export function evaluate(force = false) {
   const now = Date.now();
-  let sig;
+  let 阶段指纹;
   try {
-    sig = stateSignature();
-    if (!force && lastFailure && lastFailure.signature === sig &&
+    阶段指纹 = stateSignature();
+    if (!force && lastFailure && lastFailure.signature === 阶段指纹 &&
         now >= lastFailure.at && now - lastFailure.at < EVAL_MIN_INTERVAL_MS) {
       return lastFailure.decision;
     }
-    if (!force && !lastFailure && sig === lastSignature &&
+    if (!force && !lastFailure && 阶段指纹 === lastSignature &&
         now >= lastEvalAt && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
       // 节流时仍重算手动保护窗口，避免把已到期的保护沿用到下一次求值。
       return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
@@ -942,7 +942,7 @@ export function evaluate(force = false) {
     };
     lastKnownGood = decision;
     lastEvalAt = now;
-    lastSignature = sig;
+    lastSignature = 阶段指纹;
     lastFailure = null;
     return decision;
   } catch (error) {
@@ -951,7 +951,7 @@ export function evaluate(force = false) {
     degradedCount++;
     const description = lastKnownGood ?? { reason: "no-last-known-good" };
     const decision = { ...description, ok: false, degraded: true, error: lastError, at: now };
-    lastFailure = { signature: sig, at: now, decision };
+    lastFailure = { signature: 阶段指纹, at: now, decision };
     return decision;
   }
 }

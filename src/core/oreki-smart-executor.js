@@ -1121,6 +1121,7 @@ function runCycle(tasks, decision = { ok: true }) {
 /**
  * 主入口。在 `game.js` 的所有阶段模块之后调用一次。
  * @param {Record<string, any>} observed source → 该模块本帧 tick() 的返回值
+ * @param {object|null} frameDecision 当前帧与阶段队列共用的策略结果
  * @returns {object|null} 本帧决策（只读快照）
  *
  * [Oreki R45] 本函数是**主循环里唯一没有上层 try/catch 的调用点**
@@ -1128,16 +1129,16 @@ function runCycle(tasks, decision = { ok: true }) {
  * 任何意外异常都只记进 `lastError`（面板「⑥ 阻塞」/降级提示会显示），
  * 返回 null，绝不让异常穿到 gameLoop 触发全局崩溃弹窗。
  */
-function tick(observed) {
+function tick(observed, frameDecision) {
   try {
-    return tickUnsafe(observed);
+    return tickUnsafe(observed, frameDecision);
   } catch (e) {
     STATE.lastError = `tick: ${(e && e.message) || e}`;
     return null;
   }
 }
 
-function tickUnsafe(observed) {
+function tickUnsafe(observed, frameDecision) {
   try {
     if (observed && typeof observed === "object") {
       for (const [source, result] of Object.entries(observed)) observe(source, result);
@@ -1151,7 +1152,7 @@ function tickUnsafe(observed) {
 
   installManualWatch();
 
-  const decision = OrekiSmartStrategy.evaluate();
+  const decision = frameDecision === undefined ? OrekiSmartStrategy.evaluate() : frameDecision;
   STATE.lastDecision = decision;
   if (!decision || decision.ok !== true) {
     // [Oreki R67] 只统计「真的因为降级而停手」的帧：启动瞬间还没决策时不算。

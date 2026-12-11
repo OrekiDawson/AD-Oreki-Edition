@@ -1159,7 +1159,7 @@ export function gameLoop(passDiff, options = {}) {
   // 把这一拍真正跑到的任务结果喂给执行层：`observe()` 用它们累计 `idle`（连续无动作帧数），
   // 没被跑到的任务**不喂**（不喂 = 不累加 idle），否则节流会被误读成「模块没事干」，
   // 执行层就会在同一拍里替它动手，等于绕过间隔。
-  OrekiSmartExecutor.tick(orekiCycle);
+  OrekiSmartExecutor.tick(orekiCycle, decision);
 
   // IP generation is broken into a couple of places in gameLoop; changing that might change the
   // behavior of eternity farming.
