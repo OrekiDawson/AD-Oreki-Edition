@@ -178,8 +178,8 @@ export default {
           if (tree.invalidStudies.length > 0) return;
           tree.attemptBuyArray(studies, true);
           if (tree.purchasedStudies.length === 0) return;
-          player.respec = true;
-          animateAndEternity(() => TimeStudyTree.commitToGameState(tree.purchasedStudies, false, tree.startEC));
+          animateAndEternity(() => TimeStudyTree.commitToGameState(tree.purchasedStudies, false, tree.startEC),
+            { respecStudies: true });
           return;
         }
         this.importTree();

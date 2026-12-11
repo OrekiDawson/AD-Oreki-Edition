@@ -126,7 +126,7 @@ export function eternity(force, auto, specialConditions = {}) {
   resetChallengeStuff();
   AntimatterDimensions.reset();
 
-  if (!specialConditions.enteringEC && player.respec) {
+  if (!specialConditions.enteringEC && (player.respec || specialConditions.respecStudies)) {
     if (noStudies) {
       SecretAchievement(34).unlock();
     }
@@ -158,10 +158,10 @@ export function eternity(force, auto, specialConditions = {}) {
 }
 
 // eslint-disable-next-line no-empty-function
-export function animateAndEternity(callback) {
+export function animateAndEternity(callback, { respecStudies = false } = {}) {
   if (!Player.canEternity || GameEnd.creditsEverClosed) return false;
   const finishEternity = () => {
-    if (!GameEnd.creditsEverClosed && eternity()) callback?.();
+    if (!GameEnd.creditsEverClosed && eternity(false, false, { respecStudies })) callback?.();
   };
   const hasAnimation = !FullScreenAnimationHandler.isDisplaying &&
     !RealityUpgrade(10).isLockingMechanics &&
@@ -171,7 +171,7 @@ export function animateAndEternity(callback) {
 
   if (hasAnimation) {
     if (player.dilation.active) {
-      animateAndUndilate(callback);
+      animateAndUndilate(callback, { respecStudies });
     } else {
       eternityAnimation();
       setTimeout(finishEternity, 2250);

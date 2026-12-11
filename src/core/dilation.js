@@ -11,10 +11,10 @@ export function animateAndDilate() {
 }
 
 // eslint-disable-next-line no-empty-function
-export function animateAndUndilate(callback) {
+export function animateAndUndilate(callback, { respecStudies = false } = {}) {
   FullScreenAnimationHandler.display("a-undilate", 2);
   setTimeout(() => {
-    if (eternity(false, false, { switchingDilation: true })) callback?.();
+    if (eternity(false, false, { switchingDilation: true, respecStudies })) callback?.();
   }, 1000);
 }
 

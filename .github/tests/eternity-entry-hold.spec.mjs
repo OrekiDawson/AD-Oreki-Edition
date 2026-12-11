@@ -10,18 +10,23 @@ for (const scenario of ["片尾关闭", "门槛失效", "结算成功"]) {
       player.options.animations.dilation = true;
       player.options.animations.eternity = true;
       Currency.infinityPoints.value = new Decimal("1e350");
+      Currency.timeTheorems.value = new Decimal(100);
+      TimeStudy(11).purchase();
       const sequence = [];
       EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => sequence.push("结算"));
-      const animated = animateAndEternity(() => sequence.push("后续"));
+      const animated = animateAndEternity(() => sequence.push("后续"), { respecStudies: true });
       if (scenario === "片尾关闭") GameEnd.creditsEverClosed = true;
       if (scenario === "门槛失效") {
         Currency.infinityPoints.value = new Decimal(0);
         player.records.thisEternity.maxIP = new Decimal(0);
       }
       await new Promise(resolve => setTimeout(resolve, scenario === "门槛失效" ? 2300 : 1050));
-      return { animated, sequence };
+      return { animated, sequence, studies: [...player.timestudy.studies], respec: player.respec };
     }, scenario);
-    expect(result).toEqual({ animated: true, sequence: scenario === "结算成功" ? ["结算", "后续"] : [] });
+    const settled = scenario === "结算成功";
+    expect(result).toEqual({
+      animated: true, sequence: settled ? ["结算", "后续"] : [], studies: settled ? [] : [11], respec: false,
+    });
   });
 }
 
@@ -366,6 +371,40 @@ test("研究树导入只有有效目标才允许重新分配并永恒", async ({
   expect(final.studies).toEqual([11, 22]);
   expect(Number(final.eternities)).toBeGreaterThan(Number(original.eternities));
   expect(final.respec).toBe(false);
+});
+
+test("研究导入被永恒门禁拒绝时保留当前研究及原有洗点选项", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: StudyStringModal } = await import("/src/components/modals/StudyStringModal.js");
+    const { default: PresetButton } =
+      await import("/src/components/tabs/time-studies/tt-shop/TimeStudySaveLoadButton.js");
+    Currency.infinityPoints.value = new Decimal("1e350");
+    Currency.timeTheorems.value = new Decimal(100);
+    TimeStudy(11).purchase();
+    TimeStudy(21).purchase();
+    RealityUpgrade(10).hasPlayerLock = true;
+    if (!Player.canEternity || !RealityUpgrade(10).isLockingMechanics || !TimeStudy(21).isBought) {
+      throw new Error("用例需要真实研究树和处于限制中的永恒");
+    }
+    const calls = [
+      () => PresetButton.methods.respecAndLoad.call({ hideContextMenu() {}, preset: { studies: "11,22" } }),
+      () => StudyStringModal.methods.confirm.call({
+        isImporting: true, respecAndLoad: true, inputIsValidTree: true, truncatedInput: "11,22",
+      }),
+    ];
+    return calls.flatMap(call => [false, true].map(alreadyRequested => {
+      player.respec = alreadyRequested;
+      call();
+      return { alreadyRequested, respec: player.respec, studies: [...player.timestudy.studies] };
+    }));
+  });
+  for (const outcome of result) {
+    expect(outcome.studies).toEqual([11, 21]);
+    expect(outcome.respec).toBe(outcome.alreadyRequested);
+  }
 });
 
 test("可以从确认框删除无法解析的旧研究预设，并保留其他槽位", async ({ page }) => {
