@@ -14,7 +14,8 @@ export default {
   },
   data() {
     return {
-      backupRevision: 0,
+      backupCollectionRevision: 0,
+      backupSlotRevisions: {},
       ignoreOffline: false,
     };
   },
@@ -29,7 +30,8 @@ export default {
   },
   methods: {
     update() {
-      this.backupRevision = GameStorage.backupRevision;
+      this.backupCollectionRevision = GameStorage.backupCollectionRevision;
+      this.backupSlotRevisions = GameStorage.backupSlotRevisions;
       this.ignoreOffline = player.options.loadBackupWithoutOffline;
     },
     offlineOptionClass() {
@@ -81,7 +83,7 @@ export default {
       >
         <BackupEntry
           v-for="slot in backupSlots"
-          :key="backupRevision + ':' + slot.id"
+          :key="backupCollectionRevision + ':' + slot.id + ':' + (backupSlotRevisions[slot.id] ?? 0)"
           class="l-backup-entry"
           :slot-data="slot"
           data-v-backup-window-modal

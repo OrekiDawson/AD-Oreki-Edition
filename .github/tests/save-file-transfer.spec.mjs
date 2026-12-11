@@ -78,6 +78,10 @@ test("导入同一计时的备份后，预览和恢复均使用新备份", async
   await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
   const slot = page.locator(".c-modal .c-bordered-entry", { has: page.getByRole("heading", { name: "槽位 #8:", exact: true }) });
   await expect(slot.getByText("反物质: 10", { exact: true })).toBeVisible();
+  const unchangedSlot = page.locator(".c-modal .c-bordered-entry", {
+    has: page.getByRole("heading", { name: "槽位 #1:", exact: true }),
+  });
+  await unchangedSlot.evaluate(element => element.setAttribute("data-unchanged-row", "original"));
 
   const imported = await page.evaluate(() => {
     const backup = GameSaveSerializer.deserialize(GameSaveSerializer.serialize(player));
@@ -91,6 +95,7 @@ test("导入同一计时的备份后，预览和恢复均使用新备份", async
   });
   expect(imported).toEqual({ success: true, name: "同计时的新备份" });
   await expect(slot.getByText("反物质: 10", { exact: true })).toHaveCount(0);
+  await expect(unchangedSlot).toHaveAttribute("data-unchanged-row", "original");
   await slot.getByRole("button", { name: "加载", exact: true }).click();
   await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("同计时的新备份");
 });
