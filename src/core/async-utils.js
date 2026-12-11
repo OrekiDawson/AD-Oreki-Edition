@@ -63,11 +63,13 @@ window.Async = {
     // 调用方（simulateTime、扩增现实）把「重启计时器 / 解冻倍率 / 清除进度条」放在 asyncExit 里，
     // 原先这条分支完全不调用它，会留下：GameIntervals 停摆 + OrekiSpeed 冻结令牌泄漏。
     let syncFailure = null;
+    let completed = false;
     try {
       if (!config.shouldCancel?.()) config.asyncEntry?.(0);
       for (let remaining = maxIter; remaining > 0 && !config.shouldCancel?.(); --remaining) {
         fun(remaining);
       }
+      completed = !config.shouldCancel?.();
     } catch (e) {
       syncFailure = e;
     } finally {
@@ -81,7 +83,7 @@ window.Async = {
       }
     }
     if (syncFailure) throw syncFailure;
-    if (!config.shouldCancel?.()) config.then?.();
+    if (completed) config.then?.();
   },
   /**
    * @private
@@ -92,6 +94,7 @@ window.Async = {
     // (e.g. someone speeding up offline progress)
     config.progress.maxIter = maxIter;
     let failure = null;
+    let completed = false;
     try {
       config.progress.remaining = this.runForTime(fun, config.progress.maxIter, config);
       const sleepTime = config.sleepTime || 1;
@@ -102,6 +105,7 @@ window.Async = {
         config.progress.remaining = this.runForTime(fun, config.progress.remaining, config);
         if (!config.shouldCancel?.()) config.asyncProgress?.(config.progress.maxIter - config.progress.remaining);
       }
+      completed = !config.shouldCancel?.();
     } catch (e) {
       failure = e;
     } finally {
@@ -116,6 +120,6 @@ window.Async = {
       }
     }
     if (failure) throw failure;
-    return !config.shouldCancel?.();
+    return completed;
   }
 };

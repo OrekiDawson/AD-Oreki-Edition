@@ -45,7 +45,10 @@ test("批次失去存档归属时跳过剩余迭代和结算，只清理一次",
       maxTime: 0,
       shouldCancel: () => !ownsSave,
       asyncProgress: () => { progressReports++; },
-      asyncExit: () => { cleanups++; },
+      asyncExit: () => {
+        cleanups++;
+        ownsSave = true; // 清理复位共享标志，当前执行的取消决定仍然有效。
+      },
       then: () => { completions++; },
     });
     assert.deepEqual(calls, [4]);
