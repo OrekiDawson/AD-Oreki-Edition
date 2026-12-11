@@ -163,7 +163,7 @@ class GlyphEffectConfig {
 
   /** @private */
   static setupCombine(setup) {
-    let combine = setup.combine;
+    const combine = setup.combine;
     const softcap = setup.softcap;
     const emptyCombine = combine([]);
     // No supplied capped indicator
@@ -177,11 +177,10 @@ class GlyphEffectConfig {
     }
     if (emptyCombine instanceof Decimal) {
       if (softcap === undefined) return effects => ({ value: combine(effects), capped: false });
-      const neqTest = emptyCombine.value instanceof Decimal ? (a, b) => a.neq(b) : (a, b) => a !== b;
-      return combine = effects => {
+      return effects => {
         const rawValue = combine(effects);
-        const cappedValue = softcap(rawValue.value);
-        return { value: cappedValue, capped: rawValue.capped || neqTest(rawValue.value, cappedValue) };
+        const cappedValue = softcap(rawValue);
+        return { value: cappedValue, capped: rawValue.neq(cappedValue) };
       };
     }
     // The result's an object, so it already has a capped propery, so we don't need to do anything.
