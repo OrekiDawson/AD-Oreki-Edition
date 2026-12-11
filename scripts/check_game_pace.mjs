@@ -30,7 +30,7 @@ const normalChallenges = fs.readFileSync(
 );
 
 assert.match(speed, /export const GAME_SPEED_DEFAULT = 50;/);
-assert.match(speed, /export const GAME_SPEED_POST_BREAK = 60;/);
+assert.match(speed, /export const GAME_SPEED_POST_BREAK = 52;/);
 assert.match(speed, /export const GAME_SPEED_POST_REALITY = 3000;/);
 assert.match(speed, /export const GAME_SPEED_MAX = 100000;/);
 assert.match(speed, /let dynamicEnabled = readStoredFlag\(DYNAMIC_KEY, true\);/);
