@@ -159,7 +159,10 @@ export function eternity(force, auto, specialConditions = {}) {
 
 // eslint-disable-next-line no-empty-function
 export function animateAndEternity(callback) {
-  if (!Player.canEternity) return false;
+  if (!Player.canEternity || GameEnd.creditsEverClosed) return false;
+  const finishEternity = () => {
+    if (!GameEnd.creditsEverClosed && eternity()) callback?.();
+  };
   const hasAnimation = !FullScreenAnimationHandler.isDisplaying &&
     !RealityUpgrade(10).isLockingMechanics &&
     !(RealityUpgrade(12).isLockingMechanics && EternityChallenge(1).isRunning) &&
@@ -171,14 +174,10 @@ export function animateAndEternity(callback) {
       animateAndUndilate(callback);
     } else {
       eternityAnimation();
-      setTimeout(() => {
-        eternity();
-        if (callback) callback();
-      }, 2250);
+      setTimeout(finishEternity, 2250);
     }
   } else {
-    eternity();
-    if (callback) callback();
+    finishEternity();
   }
   return hasAnimation;
 }

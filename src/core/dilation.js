@@ -14,8 +14,7 @@ export function animateAndDilate() {
 export function animateAndUndilate(callback) {
   FullScreenAnimationHandler.display("a-undilate", 2);
   setTimeout(() => {
-    eternity(false, false, { switchingDilation: true });
-    if (callback) callback();
+    if (eternity(false, false, { switchingDilation: true })) callback?.();
   }, 1000);
 }
 

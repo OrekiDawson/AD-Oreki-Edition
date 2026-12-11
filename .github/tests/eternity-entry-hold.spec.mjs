@@ -1,5 +1,30 @@
 import { expect, test } from "@playwright/test";
 
+for (const scenario of ["片尾关闭", "门槛失效", "结算成功"]) {
+  test(`永恒动画的后续操作只接受成功结算：${scenario}`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    const result = await page.evaluate(async scenario => {
+      GameIntervals.stop();
+      player.dilation.active = scenario !== "门槛失效";
+      player.options.animations.dilation = true;
+      player.options.animations.eternity = true;
+      Currency.infinityPoints.value = new Decimal("1e350");
+      const sequence = [];
+      EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => sequence.push("结算"));
+      const animated = animateAndEternity(() => sequence.push("后续"));
+      if (scenario === "片尾关闭") GameEnd.creditsEverClosed = true;
+      if (scenario === "门槛失效") {
+        Currency.infinityPoints.value = new Decimal(0);
+        player.records.thisEternity.maxIP = new Decimal(0);
+      }
+      await new Promise(resolve => setTimeout(resolve, scenario === "门槛失效" ? 2300 : 1050));
+      return { animated, sequence };
+    }, scenario);
+    expect(result).toEqual({ animated: true, sequence: scenario === "结算成功" ? ["结算", "后续"] : [] });
+  });
+}
+
 test("a failed eternity challenge study purchase leaves the challenge locked", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
