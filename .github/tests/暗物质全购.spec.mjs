@@ -119,3 +119,30 @@ test("暗物质维度的计时百分比随真实行状态更新", async ({ page 
   });
   expect(displays).toEqual(["25.0%", "60.0%", "50.0%"]);
 });
+
+test("自动湮灭输入拒绝无穷阈值并保留最后一次合法设置", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: AnnihilationButton } =
+      await import("/src/components/tabs/celestial-laitela/AnnihilationButton.js");
+    const Button = Vue.extend(AnnihilationButton);
+    const widget = new Button().$mount();
+    widget.darkMatterMult = 2;
+    widget.autobuyerUnlocked = true;
+    document.body.append(widget.$el);
+  });
+  const threshold = page.locator(".c-laitela-annihilation-input");
+  const apply = async value => {
+    await threshold.fill(value);
+    await threshold.press("Tab");
+  };
+  await apply("3.5");
+  await expect.poll(() => page.evaluate(() => player.auto.annihilation.multiplier)).toBe(3.5);
+  for (const overflow of ["1e309", "-1e309", "Infinity", "无效输入"]) {
+    await apply(overflow);
+    await expect(threshold).toHaveValue("3.5");
+    expect(await page.evaluate(() => player.auto.annihilation.multiplier)).toBe(3.5);
+  }
+});
