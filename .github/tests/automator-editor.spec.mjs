@@ -822,3 +822,55 @@ test("孤立右括号不会让积木预检抛错或把损坏脚本当成空白�
     { hasErrors: false, rejected: false, blocks: 1 },
   ]);
 });
+
+test("模式切换按钮拒绝部分可转换的损坏脚本并保留撤销记录", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const source = 'notify "第一行"\n}\nnotify "最后一行"';
+  const valid = 'notify "第一行"\nnotify "最后一行"';
+  const id = await page.evaluate(async ({ source, valid }) => {
+    GameIntervals.stop();
+    const { blockifyTextAutomator } = await import("/src/core/automator/compiler.js");
+    const partial = blockifyTextAutomator(source);
+    if (!partial.hasSyntaxErrors || partial.blocks.length === 0) throw new Error("用例没有生成部分积木");
+
+    const { default: ModeSwitch } = await import("/src/components/tabs/automator/AutomatorModeSwitch.js");
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    const script = AutomatorBackend.newScript();
+    player.reality.automator.state.editorScript = script.id;
+    player.reality.automator.type = AUTOMATOR_TYPE.TEXT;
+    player.options.confirmations.switchAutomatorMode = false;
+    AutomatorTextUI.initialize();
+    AutomatorTextUI.editor.setValue(source);
+    AutomatorBackend.saveScript(script.id, source);
+    AutomatorData.undoBuffer = [valid];
+    AutomatorData.redoBuffer = ['notify "重做"'];
+    const Switch = Vue.extend(ModeSwitch);
+    const widget = new Switch().$mount();
+    widget.update();
+    const holder = document.createElement("div");
+    holder.id = "automator-mode-switch-test";
+    holder.style.cssText = "position:fixed;left:16px;top:16px;z-index:100000";
+    holder.append(widget.$el);
+    document.body.append(holder);
+    return script.id;
+  }, { source, valid });
+
+  const button = page.locator("#automator-mode-switch-test button");
+  await button.click();
+  const state = () => page.evaluate(id => ({
+    textMode: player.reality.automator.type === AUTOMATOR_TYPE.TEXT,
+    source: player.reality.automator.scripts[id].content,
+    undo: AutomatorData.undoBuffer,
+    redo: AutomatorData.redoBuffer,
+  }), id);
+  expect(await state()).toEqual({ textMode: true, source, undo: [valid], redo: ['notify "重做"'] });
+
+  await page.evaluate(async ({ id, valid }) => {
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    AutomatorTextUI.editor.setValue(valid);
+    AutomatorBackend.saveScript(id, valid);
+  }, { id, valid });
+  await button.click();
+  expect(await state()).toEqual({ textMode: false, source: valid, undo: [], redo: [] });
+});

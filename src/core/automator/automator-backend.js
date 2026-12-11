@@ -1066,17 +1066,19 @@ export const AutomatorBackend = {
     } else {
       const toConvert = AutomatorTextUI.editor.getDoc().getValue();
       const { blocks, hasSyntaxErrors } = blockifyTextAutomator(toConvert);
-      if (hasSyntaxErrors && blocks.length === 0) {
+      if (hasSyntaxErrors) {
         GameUI.notify.error("脚本无法转换，已保留原文本。");
-        return;
+        return false;
       }
       Tutorial.moveOn(TUTORIAL_STATE.AUTOMATOR);
       BlockAutomator.lines = blocks;
       AutomatorBackend.saveScript(scriptID, toConvert);
       player.reality.automator.type = AUTOMATOR_TYPE.BLOCK;
     }
+    AutomatorData.clearUndoData();
     AutomatorHighlighter.clearAllHighlightedLines();
     EventHub.ui.dispatch(GAME_EVENT.AUTOMATOR_TYPE_CHANGED);
+    return true;
   },
 
   clearEditor() {

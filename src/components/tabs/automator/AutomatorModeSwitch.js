@@ -83,7 +83,6 @@ export default {
       } else {
         AutomatorBackend.changeModes(this.currentScriptID);
       }
-      AutomatorData.clearUndoData();
     }
   },
   template: `
