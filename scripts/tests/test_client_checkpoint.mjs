@@ -381,14 +381,39 @@ function 创建存档重启夹具(故障注入 = {}) {
     slot: staged.slot, id: 故障注入.managedMismatch ? 12 : staged.id, commitId: staged.committedId,
     settings: [[false, 1], [true, 10]],
   };
-  const portable = {
-    persisted: progress, loaded: 故障注入.portableMismatch ? { ...progress, id: 22 } : progress,
-    slot: portableImport.slot,
+  const stored = {
+    records: { gameCreatedTime: progress.id },
+    infinities: progress.infinities, eternities: progress.eternities, realities: progress.realities,
+    options: { saveFileName: 故障注入.oldBackupName ? "旧存档" : "验收备份" },
   };
-  const receipt = { portableSaveImport: "FAIL", managedAutobuyerRollback: "FAIL" };
+  const activePlayer = {};
+  const storage = {
+    currentSlot: staged.slot,
+    clientSaveJournal: {
+      read() {
+        if (故障注入.portableReadError) throw new Error("无法读取导入槽位");
+        return { saves: { [portableImport.slot]: stored } };
+      },
+    },
+    loadSlot(slot) {
+      this.currentSlot = slot;
+      // 切槽可用正确的内存备份覆盖设备记录，测试须在此之前留取设备值。
+      stored.options.saveFileName = "验收备份";
+      Object.assign(activePlayer, stored, {
+        records: { gameCreatedTime: 故障注入.portableMismatch ? 22 : progress.id },
+      });
+    },
+  };
+  const receipt = { portableSaveImport: "FAIL", managedAutobuyerRollback: "FAIL", backupRestore: "FAIL" };
   const 设备调用 = [];
   const check = vm.runInNewContext(`${source.slice(start, end)}\ncheckSaveRestarts;`, {
     receipt,
+    backupRestoreName: "验收备份",
+    withTimeout(operation) { return operation(); },
+    GameIntervals: { stop() {} },
+    GameSaveSerializer: { deserialize: value => value },
+    GameStorage: storage,
+    player: activePlayer,
     device: {},
     app: "test",
     adb(...参数) {
@@ -410,10 +435,8 @@ function 创建存档重启夹具(故障注入 = {}) {
       assert.deepEqual(设备调用, ["强停", "启动", "查询新进程"]);
       设备调用.push("连接新页面");
       return {
-        evaluate(_run, slot) {
-          const checkPortableSlot = slot === portableImport.slot;
-          if (checkPortableSlot && 故障注入.portableReadError) throw new Error("无法读取导入槽位");
-          return checkPortableSlot ? portable : managed;
+        evaluate(run, slot) {
+          return slot === portableImport.slot ? run(slot) : managed;
         },
       };
     },
@@ -447,4 +470,15 @@ test("托管恢复失败时仍核对导入档，两个失败分别留因", async
   assert.equal(both.receipt.portableSaveImport, "FAIL");
   assert.equal(both.receipt.managedAutobuyerRollback, "FAIL");
   assert.deepEqual(both.设备调用, ["强停", "启动", "查询新进程", "连接新页面"]);
+});
+
+test("切槽后载入正确备份不能掩盖切槽前的旧设备快照", async () => {
+  const stale = 创建存档重启夹具({ oldBackupName: true });
+  await assert.rejects(stale.run(), /重启后备份不一致/);
+  assert.equal(stale.receipt.portableSaveImport, "PASS");
+  assert.equal(stale.receipt.backupRestore, "FAIL");
+
+  const current = 创建存档重启夹具();
+  await current.run();
+  assert.equal(current.receipt.backupRestore, "PASS");
 });

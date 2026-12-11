@@ -246,7 +246,7 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
 
   receipt.portableSaveImport = "FAIL";
   try {
-    const portable = await restartedPage.evaluate(async portableSlot => {
+    const portable = await withTimeout(() => restartedPage.evaluate(async portableSlot => {
       GameIntervals.stop();
       // 两个独立槽位共用一次物理重启。先读设备存档，再走生产入口切槽。
       const deviceSave = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
@@ -257,17 +257,25 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
         eternities: String(save.eternities),
         realities: save.realities,
       });
+      const persisted = progressOf(importedSlot);
+      const persistedBackupName = importedSlot.options.saveFileName;
       GameStorage.offlineEnabled = false;
       GameStorage.loadSlot(portableSlot);
       return {
-        persisted: progressOf(importedSlot), loaded: progressOf(player), slot: GameStorage.currentSlot,
+        persisted, loaded: progressOf(player), slot: GameStorage.currentSlot,
+        persistedBackupName, loadedBackupName: player.options.saveFileName,
       };
-    }, portableImport.slot);
-    assert.deepEqual(portable, {
+    }, portableImport.slot), 15_000, "重启后读取设备存档并切换导入槽位");
+    assert.deepEqual({ persisted: portable.persisted, loaded: portable.loaded, slot: portable.slot }, {
       persisted: portableImport.progress, loaded: portableImport.progress, slot: portableImport.slot,
     });
     receipt.portableSaveImport = "PASS";
     receipt.portableSaveSha256 = portableImport.sha256;
+    if (portable.persistedBackupName === backupRestoreName && portable.loadedBackupName === backupRestoreName) {
+      receipt.backupRestore = "PASS";
+    } else {
+      failures.push(new Error("重启后备份不一致：须在切槽前从设备读到备份，切槽后从活动存档读到相同名称"));
+    }
   } catch (error) {
     failures.push(new Error(`导入槽恢复：${error.message}`, { cause: error }));
   }
@@ -276,7 +284,6 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
   if (failures.length > 1) {
     throw new AggregateError(failures, failures.map(error => error.message).join("\n"));
   }
-  return restartedPage;
 }
 
 try {
@@ -333,20 +340,7 @@ try {
   receipt.backupRestore = "FAIL";
   await verifyBackupRestore(restartedPage);
   receipt.managedAutobuyerRollback = "FAIL";
-  const reloadedPage = await checkSaveRestarts(restartedPage, restartedPid, portableImport);
-  const backupAfterRestart = await withTimeout(() => reloadedPage.evaluate(async slot => {
-    const encoded = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
-    const root = GameSaveSerializer.deserialize(encoded);
-    return {
-      currentSlot: GameStorage.currentSlot,
-      persistedName: root?.saves?.[slot]?.options.saveFileName,
-      loadedName: player.options.saveFileName,
-    };
-  }, portableImport.slot), 15_000, "重启后读回已恢复的备份");
-  assert.deepEqual(backupAfterRestart, {
-    currentSlot: portableImport.slot, persistedName: backupRestoreName, loadedName: backupRestoreName,
-  });
-  receipt.backupRestore = "PASS";
+  await checkSaveRestarts(restartedPage, restartedPid, portableImport);
 } catch (error) {
   receipt.failure = String(error.message);
   throw error;
