@@ -139,3 +139,42 @@ test("导入存档后旧符文批次停止，保留新存档的进度和计时�
     progressKept: true, glyphsKept: true, timerRunning: true, runnerAvailable: true,
   });
 });
+
+test("符文筛选导入拒绝不完整的词条预览并保留玩家设置", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const fixture = await page.evaluate(() => {
+    GameIntervals.stop();
+    const current = player.reality.glyphs.filter;
+    const altered = JSON.parse(JSON.stringify(current));
+    const firstType = ALCHEMY_BASIC_GLYPH_TYPES[0];
+    altered.types[firstType].effectScores[0] = -25;
+    const groups = ALCHEMY_BASIC_GLYPH_TYPES.map(type => {
+      const info = altered.types[type];
+      return [info.rarity, info.score, info.effectCount, info.specifiedMask, info.effectScores.join("/")].join(",");
+    });
+    const encode = values => GameSaveSerializer.encodeText(
+      [altered.select, altered.simple, altered.trash, ...values].join("|"), "glyph filter");
+    const incomplete = groups.slice();
+    incomplete[0] = incomplete[0].split(",").slice(0, 4).join(",");
+    Modal.importFilter.show();
+    return { noType: encode(groups.slice(0, -1)), noScore: encode(incomplete), valid: encode(groups), firstType };
+  });
+  const input = page.locator(".c-modal-import__input");
+  for (const invalid of [fixture.noType, fixture.noScore]) {
+    await input.fill(invalid);
+    await expect(page.getByText("导入的符文筛选无效")).toBeVisible();
+    await expect(page.getByRole("button", { name: "导入", exact: true })).toHaveCount(0);
+    await input.press("Enter");
+    expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
+  }
+  await input.fill(fixture.valid);
+  await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
+  expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
+  await input.press("Enter");
+  expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(-25);
+  expect(errors).toEqual([]);
+});
