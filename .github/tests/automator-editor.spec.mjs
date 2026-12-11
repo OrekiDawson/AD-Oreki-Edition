@@ -311,3 +311,131 @@ test("自动机等待条件保留大写科学记数法的完整指数", async ({
     { target: "RealityTarget", waitsBelow: true, waitsAt: false },
   ]);
 });
+
+test("自动机资料面板只提供克隆积木，说明区域不能接收脚本积木", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const { default: AutomatorBlocks } = await import("/src/components/tabs/automator/AutomatorBlocks.js");
+    const palette = new Vue(AutomatorBlocks).$mount();
+    document.body.append(palette.$el);
+    try {
+      const paletteList = palette.$el.querySelector(".block-container").__vue__._sortable;
+      const group = paletteList.options.group;
+      const editor = { options: { group: { name: "code-blocks" } } };
+      return {
+        isDropTarget: palette.$children.some(child => child.$el === palette.$el &&
+          child._sortable?.options.group.checkPut(child._sortable, editor)),
+        pull: group.checkPull(editor, paletteList),
+        put: group.checkPut(paletteList, editor),
+      };
+    } finally {
+      palette.$destroy();
+      palette.$el.remove();
+    }
+  });
+  expect(result).toEqual({ isDropTarget: false, pull: "clone", put: false });
+});
+
+test("积木移动检查可处理没有 Vue 实例的目标容器", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const found = await page.evaluate(async () => {
+    const { default: draggable } = await import("/modules/vuedraggable.js");
+    const target = document.createElement("div");
+    const context = draggable.methods.getRelatedContextFromMoveEvent.call(draggable.methods, { to: target });
+    return typeof context.component;
+  });
+  expect(found).toBe("undefined");
+});
+
+test("触屏能够拖动自动机分栏，系统取消后可以重新拖动", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    const { default: AutomatorTab } = await import("/src/components/tabs/automator/AutomatorTab.js");
+    const panel = new Vue({
+      render(create) {
+        return create(AutomatorTab.components.SplitPane, {
+          props: { split: "vertical", minPercent: 44, defaultPercent: 50 },
+        });
+      },
+    }).$mount();
+    const wrapper = document.createElement("div");
+    wrapper.className = "c-automator-split-pane";
+    wrapper.id = "split-test";
+    Object.assign(wrapper.style, {
+      position: "fixed", left: "20px", top: "80px", width: "360px", height: "120px", zIndex: 10000,
+    });
+    wrapper.append(panel.$el);
+    document.body.append(wrapper);
+  });
+  const handle = page.locator("#split-test .splitter-pane-resizer");
+  const leftPane = page.locator("#split-test .splitter-paneL");
+  const getPercentage = () => leftPane.evaluate(pane => Number.parseFloat(pane.style.width));
+  const touch = await page.context().newCDPSession(page);
+  const bounds = await page.locator("#split-test").boundingBox();
+
+  async function send(type, x) {
+    const touchPoints = x === undefined ? [] : [{ x, y: bounds.y + 50, id: 1 }];
+    await touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+  }
+
+  expect(await getPercentage()).toBe(50);
+  await send("touchStart", bounds.x + bounds.width * 0.5);
+  await send("touchMove", bounds.x + bounds.width * 0.55);
+  await expect.poll(getPercentage).toBeGreaterThan(53);
+  await send("touchCancel");
+  await expect(handle).toBeVisible();
+  const position = await handle.boundingBox();
+  await send("touchStart", position.x + position.width / 2);
+  await send("touchMove", bounds.x + bounds.width * 0.45);
+  await send("touchEnd");
+  await expect.poll(getPercentage).toBeLessThan(47);
+
+  const positionAfterTouch = await handle.boundingBox();
+  await page.mouse.move(positionAfterTouch.x + positionAfterTouch.width / 2, bounds.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.54, bounds.y + 50, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(getPercentage).toBeGreaterThan(53);
+});
+
+test("积木索引重建按 DOM 顺序映射，并保留过渡与页脚语义", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const observed = await page.evaluate(async () => {
+    const { default: draggable } = await import("/modules/vuedraggable.js");
+    const parent = document.createElement("div");
+    const nodes = Array.from({ length: 384 }, () => document.createElement("span"));
+    const slots = nodes.map(elm => ({ elm }));
+    slots.push({ elm: nodes[0] });
+    parent.append(document.createElement("div"), ...nodes.slice().reverse(), document.createElement("footer"));
+    const state = {
+      getChildrenNodes: () => slots,
+      rootContainer: parent,
+      transitionMode: false,
+      footerOffset: 1,
+      $nextTick: callback => callback(),
+    };
+    const indexOf = Array.prototype.indexOf;
+    let scans = 0;
+    Array.prototype.indexOf = function(element) {
+      if (this.length === slots.length && this[0] === nodes[0]) scans++;
+      return indexOf.call(this, element);
+    };
+    try {
+      draggable.methods.computeIndexes.call(state);
+      const plain = state.visibleIndexes;
+      state.transitionMode = true;
+      draggable.methods.computeIndexes.call(state);
+      return { plain, transition: state.visibleIndexes, scans };
+    } finally {
+      Array.prototype.indexOf = indexOf;
+    }
+  });
+  const mapped = Array.from({ length: 384 }, (_, index) => 383 - index);
+  expect(observed.plain).toEqual([-1, ...mapped, 385]);
+  expect(observed.transition).toEqual([...mapped, 385]);
+  expect(observed.scans).toBe(0);
+});

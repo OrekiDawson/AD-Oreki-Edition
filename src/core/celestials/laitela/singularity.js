@@ -73,8 +73,16 @@ class SingularityMilestoneState extends GameMechanicState {
   }
 
   get progressToNext() {
-    const prog = (Currency.singularities.value - this.previousGoal) / this.nextGoal;
-    return formatPercents(Math.clampMax(prog, 1));
+    const 上一门槛 = this.isUnique ? 0 : this.previousGoal;
+    const 本级跨度 = this.nextGoal - 上一门槛;
+    return formatPercents(Math.clamp((Currency.singularities.value - 上一门槛) / 本级跨度, 0, 1));
+  }
+
+  get partialCompletion() {
+    if (!this.isUnlocked || this.isMaxed) return 0;
+    const 上一门槛 = this.previousGoal;
+    return Math.clamp(Math.log(Currency.singularities.value / 上一门槛) /
+      Math.log(this.nextGoal / 上一门槛), 0, 1);
   }
 
   get isMaxed() {
@@ -128,21 +136,15 @@ export const SingularityMilestones = {
         break;
       case SINGULARITY_MILESTONE_SORT.CURRENT_COMPLETIONS:
         // Also counts partial completion on the current step
-        sortFn = m => {
-          // For never-completed repeatable milestones, this is zero and will cause NaN bugs if we don't set it to 1
-          const prev = Math.clampMin(m.previousGoal, 1);
-          const part = Math.clamp(Math.log(Currency.singularities.value / prev) / Math.log(m.nextGoal / prev), 0, 1);
-          return (m.completions + part) / 20;
-        };
+        sortFn = m => (m.completions + m.partialCompletion) / 20;
         break;
       case SINGULARITY_MILESTONE_SORT.PERCENT_COMPLETIONS:
         // Orders infinite milestones based on completion count, putting them after all limited ones even if
         // they're completed
         sortFn = m => {
           const limit = Number.isFinite(m.limit) ? m.limit : 100;
-          const currComp = Math.log(Currency.singularities.value / m.previousGoal) /
-            Math.log(m.nextGoal / m.previousGoal);
-          return Math.clampMax((m.completions + currComp) / limit, 1) + (Number.isFinite(m.limit) ? 0 : 1);
+          return Math.clampMax((m.completions + m.partialCompletion) / limit, 1) +
+            (Number.isFinite(m.limit) ? 0 : 1);
         };
         break;
       case SINGULARITY_MILESTONE_SORT.FINAL_COMPLETION:

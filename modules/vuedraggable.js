@@ -1947,13 +1947,16 @@ function _computeIndexes(slots, children, isTransition, footerOffset) {
     return [];
   }
 
-  var elmFromNodes = slots.map(function (elt) {
-    return elt.elm;
+  var indexesByElement = new Map();
+  slots.forEach(function (slot, index) {
+    if (!indexesByElement.has(slot.elm)) indexesByElement.set(slot.elm, index);
   });
   var footerIndex = children.length - footerOffset;
 
   var rawIndexes = _toConsumableArray(children).map(function (elt, idx) {
-    return idx >= footerIndex ? elmFromNodes.length : elmFromNodes.indexOf(elt);
+    if (idx >= footerIndex) return slots.length;
+    var slotIndex = indexesByElement.get(elt);
+    return slotIndex === undefined ? -1 : slotIndex;
   });
 
   return isTransition ? rawIndexes.filter(function (ind) {
@@ -2246,7 +2249,9 @@ var draggableComponent = {
     getUnderlyingPotencialDraggableComponent: function getUnderlyingPotencialDraggableComponent(_ref) {
       var vue = _ref.__vue__;
 
-      if (!vue || !vue.$options || !isTransitionName(vue.$options._componentTag)) {
+      if (!vue) return;
+
+      if (!vue.$options || !isTransitionName(vue.$options._componentTag)) {
         if (!("realList" in vue) && vue.$children.length === 1 && "realList" in vue.$children[0]) return vue.$children[0];
         return vue;
       }
