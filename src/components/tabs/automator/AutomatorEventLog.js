@@ -14,7 +14,7 @@ export default {
   computed: {
     events() {
       // eslint-disable-next-line no-nested-ternary
-      const sorted = this.unsortedEvents.sort((a, b) => (a.timestamp === b.timestamp
+      const sorted = [...this.unsortedEvents].sort((a, b) => (a.timestamp === b.timestamp
         ? (a.thisReality === b.thisReality
           ? a.line - b.line
           : a.thisReality - b.thisReality)
@@ -171,7 +171,7 @@ export default {
         @click="setTimestampMode('RELATIVE_NOW')"
       />
       <button
-        v-tooltip="距上次事件的时间''"
+        v-tooltip="'距上次事件的时间'"
         :style="timestampStyle('RELATIVE_PREV')"
         :class="buttonClassObject"
         class="fa-arrow-left"

@@ -79,16 +79,35 @@ query='query($owner:String!, $repo:String!, $number:Int!, $endCursor:String) {
     }
   } }
 }'
-if ! gh api graphql --paginate --slurp -f query="$query" -f owner="${GITHUB_REPOSITORY%/*}" \
-  -f repo="${GITHUB_REPOSITORY#*/}" -F number="$number" |
-  jq -e --arg sha "$head_sha" '
-    length > 0 and all(.[].data.repository.pullRequest;
-      .headRefOid == $sha and .reviewDecision != "CHANGES_REQUESTED" and
-      (.reviewThreads.nodes | type == "array") and all(.reviewThreads.nodes[]; .isResolved == true))
-  ' >/dev/null; then
-  echo 'PR HEAD 已变化、存在未解决线程或变更请求，或无法读取审查状态'
-  exit 1
-fi
+cursor=''
+declare -A read_cursors=()
+while :; do
+  graphql_args=(graphql -f query="$query" -f owner="${GITHUB_REPOSITORY%/*}"
+    -f repo="${GITHUB_REPOSITORY#*/}" -F number="$number")
+  if [[ -n "$cursor" ]]; then graphql_args+=(-f endCursor="$cursor"); fi
+  if ! page="$(gh api "${graphql_args[@]}")" ||
+    ! jq -e --arg sha "$head_sha" '
+      ((.errors // []) | length == 0) and
+      (.data.repository.pullRequest |
+        .headRefOid == $sha and .reviewDecision != "CHANGES_REQUESTED" and
+        (.reviewThreads.nodes | type == "array") and all(.reviewThreads.nodes[]; .isResolved == true) and
+        (.reviewThreads.pageInfo.hasNextPage | type == "boolean") and
+        (if .reviewThreads.pageInfo.hasNextPage then
+          (.reviewThreads.pageInfo.endCursor | type == "string" and length > 0)
+         else true end))
+    ' <<< "$page" >/dev/null; then
+    echo 'PR HEAD 已变化、存在未解决线程或变更请求，或无法读取审查状态'
+    exit 1
+  fi
+  has_next="$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage' <<< "$page")"
+  [[ "$has_next" == true ]] || break
+  cursor="$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor' <<< "$page")"
+  if [[ -n "${read_cursors[$cursor]+seen}" ]]; then
+    echo '审查线程分页没有前进'
+    exit 1
+  fi
+  read_cursors["$cursor"]=1
+done
 
 # A top-level Kody finding has no review thread to resolve. Require the owner
 # to record the disposition against both its comment ID and the reviewed SHA.

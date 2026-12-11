@@ -51,7 +51,7 @@ export default {
       return { select, simple, trash, types: typeInfo };
     },
     selectStr() {
-      return this.changedValue(this.parsedSettings.select, this.currentSettings.select,
+      return this.changedValue(this.currentSettings.select, this.parsedSettings.select,
         x => AutoGlyphProcessor.filterModeName(x));
     },
     basicCountStr() {
@@ -59,7 +59,7 @@ export default {
         value => Number.isInteger(value) ? formatInt(value) : String(value));
     },
     trashStr() {
-      return this.changedValue(this.parsedSettings.trash, this.currentSettings.trash,
+      return this.changedValue(this.currentSettings.trash, this.parsedSettings.trash,
         x => AutoGlyphProcessor.trashModeDesc(x));
     },
     // Hide effarig if it hasn't been unlocked yet

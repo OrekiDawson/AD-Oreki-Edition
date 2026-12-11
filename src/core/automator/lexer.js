@@ -357,7 +357,17 @@ const LCurly = createToken({ name: "LCurly", pattern: /[ \t]*{/ });
 const RCurly = createToken({ name: "RCurly", pattern: /[ \t]*}/ });
 const Comma = createToken({ name: "Comma", pattern: /,/ });
 const Pipe = createToken({ name: "Pipe", pattern: /\|/, label: "|" });
-const Dash = createToken({ name: "Dash", pattern: /-/, label: "-" });
+const Dash = createToken({
+  name: "Dash",
+  pattern: (text, offset, tokens) => {
+    if (text[offset] !== "-") return null;
+    // 范围的连接符紧随一个数字词元。其他位置让 NumberLiteral 解析负号。
+    return tokens.at(-1)?.tokenType === NumberLiteral || !/[0-9]/.test(text[offset + 1] ?? "") ? ["-"] : null;
+  },
+  start_chars_hint: ["-"],
+  line_breaks: false,
+  label: "-",
+});
 const Exclamation = createToken({ name: "Exclamation", pattern: /!/, label: "!" });
 
 // The order here is the order the lexer looks for tokens in.
@@ -421,6 +431,6 @@ export const standardizeAutomatorValues = function(x) {
 // final resulting array. Note that this technically duplicates words present in multiple phrases (eg. "pending")
 const ignoredPatterns = ["Identifier", "LCurly", "RCurly"];
 export const forbiddenConstantPatterns = lexer.lexerDefinition
-  .filter(p => !ignoredPatterns.includes(p.name))
+  .filter(p => p.PATTERN instanceof RegExp && !ignoredPatterns.includes(p.name))
   .map(p => p.PATTERN.source)
   .flatMap(p => ((p.includes("(") || p.includes(")")) ? p : p.split("[ \\t]+")));

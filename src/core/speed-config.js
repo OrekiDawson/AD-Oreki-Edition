@@ -13,6 +13,8 @@
  *    本模块只负责「取值」，不参与计时数学。
  */
 
+import { GameIntervals } from "./intervals.js";
+
 const STORAGE_KEY = "oreki-game-speed";
 /** 实验开关：自动购买器 interval 是否按全局倍率缩放（独立持久化，默认关闭） */
 const AUTOBUYER_SCALE_KEY = "oreki-autobuyer-interval-scale";
@@ -27,6 +29,7 @@ const STAGE_KEY = "oreki-game-speed-stage";
 /** 动态控制器参数：连续无进度多久算停滞、两次升档的最小间隔、每次升档的倍数 */
 const DYN_STALL_MS = 4000;
 const DYN_ADJUST_MS = 5000;
+const DYN_SAMPLE_MS = 1000;
 const DYN_STEP = 2;
 /** 延迟读取全局 player，避免与 player.js 的初始化顺序耦合 */
 function target_player() {
@@ -155,9 +158,16 @@ const dyn = {
   lastSignal: null,     // 上一次「进度指纹」
   stagnantMs: 0,        // 连续无进度累计
   lastAdjustAt: 0,      // 上次调整倍率的墙钟
-  lastSampleAt: 0,
+  lastSampleAt: null,
+  loopGeneration: null,
   ramps: 0,             // 本次运行升档次数（诊断用）
 };
+
+function resetDynamicSample() {
+  dyn.lastSignal = null;
+  dyn.stagnantMs = 0;
+  dyn.lastSampleAt = null;
+}
 
 function positive(value) {
   if (typeof value === "number") return value > 0;
@@ -254,7 +264,7 @@ export const GameSpeed = {
   setDynamic(value) {
     dynamicEnabled = !!value;
     writeStoredFlag(DYNAMIC_KEY, dynamicEnabled);
-    if (!dynamicEnabled) { dyn.stagnantMs = 0; dyn.lastSignal = null; }
+    if (!dynamicEnabled) resetDynamicSample();
     return dynamicEnabled;
   },
   get dynamicStorageKey() { return DYNAMIC_KEY; },
@@ -292,17 +302,28 @@ export const GameSpeed = {
    * 返回本次是否调整了倍率（便于测试断言）。
    */
   tickDynamic(now = Date.now()) {
-    if (!dynamicEnabled || simulationToken !== null) return false;
-    // 游戏主循环没在跑（例如暂停/未开始）时不调整
+    const gameLoop = GameIntervals.gameLoop;
+    if (!dynamicEnabled || simulationToken !== null || !gameLoop.isStarted) {
+      resetDynamicSample();
+      return false;
+    }
+    // 主循环重启、系统休眠或时钟跳转后，从本次采样重新判断。
+    const elapsed = dyn.lastSampleAt === null ? 0 : now - dyn.lastSampleAt;
+    if (gameLoop.generation !== dyn.loopGeneration || elapsed < 0 || elapsed > 2 * DYN_SAMPLE_MS) {
+      resetDynamicSample();
+    }
+    dyn.loopGeneration = gameLoop.generation;
     let signal = null;
     try {
       const p = target_player();
-      if (!p) return false;
       // 首次现实前仍处于离散的无限/永恒成长链，调度动作与自动器 tick 对倍率非常敏感；
       // 此阶段统一保持用户设定倍率，不把“IP 尚未跳变”误当成挂机停滞。真实 Reality
       // 结算后才允许动态升档。不能使用 eternities：新档该字段存在内部初值，且 Reality
       // 会清零；EP 也会被升级消费，三者都不能稳定表示“首次现实已经发生”。
-      if (!positive(p.realities)) return false;
+      if (!p || !positive(p.realities)) {
+        resetDynamicSample();
+        return false;
+      }
       // 用 0.01 数量级的分辨率做指纹：只看 exponent 取整会把「同一数量级内的真实增长」
       // 误判成停滞（例如 1.2e100 → 4.8e100）。尾数信息一起纳入，既不漏判也不过敏。
       const ex = v => {
@@ -319,9 +340,12 @@ export const GameSpeed = {
         ex(p.timestudy?.theorem), p.dimensionBoosts, p.galaxies,
         p.break ? 1 : 0,
       ].join("|");
-    } catch (e) { return false; }
+    } catch (e) {
+      resetDynamicSample();
+      return false;
+    }
 
-    const dt = dyn.lastSampleAt === 0 ? 0 : Math.max(0, now - dyn.lastSampleAt);
+    const dt = dyn.lastSampleAt === null ? 0 : now - dyn.lastSampleAt;
     dyn.lastSampleAt = now;
     if (dyn.lastSignal !== signal) {
       dyn.lastSignal = signal;
@@ -375,6 +399,7 @@ export const GameSpeed = {
 
   /** 开始一次时间模拟，冻结当前倍率；返回用于结束的令牌 */
   beginSimulation() {
+    resetDynamicSample();
     simulationToken = { factor: currentFactor };
     return simulationToken;
   },
@@ -429,7 +454,7 @@ export function installSpeedGlobals(target = window) {
           GameSpeed.tickProgressionSpeed();
           GameSpeed.tickDynamic();
         } catch (e) { /* 控制器异常不得影响主循环 */ }
-      }, 1000);
+      }, DYN_SAMPLE_MS);
     }
   } catch (e) { /* 非浏览器环境忽略 */ }
   return GameSpeed;

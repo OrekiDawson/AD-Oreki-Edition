@@ -3924,6 +3924,10 @@ p[data-v-pelle-effects-modal] {
   background-color: #bbbbbb;
 }
 
+.c-automator-split-pane .splitter-pane-resizer {
+  touch-action: none;
+}
+
 .s-base--dark .c-automator-split-pane[data-v-automator-tab] {
   width: 100%;
   background-color: #474747;

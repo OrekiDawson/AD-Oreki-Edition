@@ -24,7 +24,6 @@ export default {
       canBuyPowerDE: false,
       isIntervalCapped: false,
       timer: 0,
-      timerPecent: 0,
       intervalAscensionBump: 10000,
       intervalAfterAscension: 0,
       darkEnergyPerSecond: 0,
@@ -35,6 +34,9 @@ export default {
     };
   },
   computed: {
+    timerPercent() {
+      return this.interval > 0 ? this.timer / this.interval : 0;
+    },
     name() {
       return `${DarkMatterDimension(this.tier).shortDisplayName}暗物质维度`;
     },
@@ -118,7 +120,6 @@ export default {
       this.canBuyPowerDE = dim.canBuyPowerDE;
       this.isIntervalCapped = dim.interval <= dim.intervalPurchaseCap;
       this.timer = dim.timeSinceLastUpdate;
-      this.timerPercent = this.timer / this.interval;
       this.intervalAscensionBump = SingularityMilestone.ascensionIntervalScaling.effectOrDefault(1200);
       this.intervalAfterAscension = dim.intervalAfterAscension;
       this.darkEnergyPerSecond = dim.productionPerSecond;

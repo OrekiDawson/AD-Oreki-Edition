@@ -12,6 +12,38 @@ import { migrations } from "../../src/core/storage/migrations.js";
 import { OrekiRealityAutomation } from "../../src/core/oreki-reality-automation.js";
 import ImportSaveModal from "../../src/components/modals/ImportSaveModal.js";
 import BackupEntry from "../../src/components/modals/options/BackupEntry.js";
+import { Effect } from "../../src/core/game-mechanics/effect.js";
+
+test("常量与动态游戏效果可以使用数值上限", () => {
+  const previousDecimal = globalThis.Decimal;
+  globalThis.Decimal = Decimal;
+  try {
+    const constant = new Effect(12, 8);
+    assert.equal(constant.uncappedEffectValue, 12);
+    assert.equal(constant.effectValue, 8);
+    const decimal = new Effect(new Decimal("1e800"), new Decimal("1e700"));
+    assert.ok(decimal.effectValue.eq("1e700"));
+
+    let cap;
+    const currentCap = () => cap;
+    const variableCap = new Effect(12, currentCap);
+    assert.equal(variableCap.effectValue, 12);
+    cap = 8;
+    assert.equal(variableCap.effectValue, 8);
+
+    let amount = 3;
+    const variableEffect = new Effect(() => amount, currentCap);
+    assert.equal(variableEffect.effectValue, 3);
+    amount = 10;
+    assert.equal(variableEffect.effectValue, 8);
+    cap = undefined;
+    assert.equal(variableEffect.effectValue, 10);
+    assert.equal(new Effect(12).effectValue, 12);
+  } finally {
+    if (previousDecimal === undefined) delete globalThis.Decimal;
+    else globalThis.Decimal = previousDecimal;
+  }
+});
 
 test("EC5 批量维度提升到达超大数边界时仍能完成搜索", () => {
   const source = readFileSync(new URL("../../src/core/dimboost.js", import.meta.url), "utf8");
@@ -865,7 +897,8 @@ test("旧 Android 原生备份得到可操作的提示且不触碰当前存档",
   const recovery = t.mock.method(GameStorage, "recoverCarryoverBeforeLoad", () => true);
   const save = t.mock.method(GameStorage, "save", () => true);
   const nativeExport = "\uFEFF AntimatterDimensionsAndroidSaveFormatAAA\n";
-  const guidance = ImportSaveModal.computed.saveCheckString.call({ input: nativeExport });
+  const legacyAndroidMessage = ImportSaveModal.computed.legacyAndroidMessage.call({ input: nativeExport });
+  const guidance = ImportSaveModal.computed.saveCheckString.call({ legacyAndroidMessage });
 
   assert.match(guidance, /导出到网页或Steam版/);
   assert.equal(GameStorage.import(nativeExport), false);
@@ -1614,10 +1647,14 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     Object.assign(globalThis, previousGlobals);
   }
 
-  globalThis.tryImportSecret = () => true;
-  assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
-  assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
-  globalThis.tryImportSecret = () => false;
+  const importSave = GameStorage.import;
+  try {
+    GameStorage.import = () => false;
+    assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
+    assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
+  } finally {
+    GameStorage.import = importSave;
+  }
   const lastBackup = window.localStorage.getItem(OrekiSaveTool.backupKey);
   window.localStorage.setItem = () => { throw new Error("备份空间不足"); };
   assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);

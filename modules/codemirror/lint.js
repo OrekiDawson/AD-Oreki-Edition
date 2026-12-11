@@ -142,22 +142,6 @@ import CodeMirror from "./codemirror.js";
     return tip;
   }
 
-  function lintAsync(cm, getAnnotations) {
-    var state = cm.state.lint
-    var id = ++state.waitingFor
-    function abort() {
-      id = -1
-      cm.off("change", abort)
-    }
-    cm.on("change", abort)
-    getAnnotations(cm.getValue(), function(annotations, arg2) {
-      cm.off("change", abort)
-      if (state.waitingFor != id) return
-      if (arg2 && annotations instanceof CodeMirror) annotations = arg2
-      cm.operation(function() {updateLinting(cm, annotations)})
-    }, state.linterOptions, cm);
-  }
-
   function startLinting(cm) {
     var state = cm.state.lint;
     if (!state) return;
@@ -168,15 +152,19 @@ import CodeMirror from "./codemirror.js";
      */
     var getAnnotations = options.getAnnotations || cm.getHelper(CodeMirror.Pos(0, 0), "lint");
     if (!getAnnotations) return;
+    var request = ++state.waitingFor;
+    function apply(annotations, legacyAnnotations) {
+      if (cm.state.lint !== state || state.waitingFor !== request) return;
+      if (legacyAnnotations && annotations instanceof CodeMirror) annotations = legacyAnnotations;
+      if (annotations) cm.operation(function() { updateLinting(cm, annotations); });
+    }
+
     if (options.async || getAnnotations.async) {
-      lintAsync(cm, getAnnotations)
+      getAnnotations(cm.getValue(), apply, state.linterOptions, cm);
     } else {
       var annotations = getAnnotations(cm.getValue(), state.linterOptions, cm);
-      if (!annotations) return;
-      if (annotations.then) annotations.then(function(issues) {
-        cm.operation(function() {updateLinting(cm, issues)})
-      });
-      else cm.operation(function() {updateLinting(cm, annotations)})
+      if (annotations && typeof annotations.then === "function") annotations.then(apply);
+      else apply(annotations);
     }
   }
 
@@ -192,9 +180,16 @@ import CodeMirror from "./codemirror.js";
       var anns = annotations[line];
       if (!anns) continue;
 
-      // filter out duplicate messages
-      var message = [];
-      anns = anns.filter(function(item) { return message.indexOf(item.message) > -1 ? false : message.push(item.message) });
+      var distinct = new Set();
+      anns = anns.filter(function(item) {
+        var key = JSON.stringify([
+          item.from.ch, item.to && item.to.line, item.to && item.to.ch,
+          item.severity || "error", item.message, item.messageHTML
+        ]);
+        if (distinct.has(key)) return false;
+        distinct.add(key);
+        return true;
+      });
 
       var maxSeverity = null;
       var tipLabel = state.hasGutter && document.createDocumentFragment();
@@ -213,9 +208,8 @@ import CodeMirror from "./codemirror.js";
           __annotation: ann
         }));
       }
-      // use original annotations[line] to show multiple messages
       if (state.hasGutter)
-        cm.setGutterMarker(line, GUTTER_ID, makeMarker(cm, tipLabel, maxSeverity, annotations[line].length > 1,
+        cm.setGutterMarker(line, GUTTER_ID, makeMarker(cm, tipLabel, maxSeverity, anns.length > 1,
                                                        options.tooltips));
 
       if (options.highlightLines)
@@ -227,6 +221,8 @@ import CodeMirror from "./codemirror.js";
   function onChange(cm) {
     var state = cm.state.lint;
     if (!state) return;
+    ++state.waitingFor;
+    if (!state.options.lintOnChange) return;
     clearTimeout(state.timeout);
     state.timeout = setTimeout(function(){startLinting(cm);}, state.options.delay);
   }
@@ -258,8 +254,8 @@ import CodeMirror from "./codemirror.js";
   CodeMirror.defineOption("lint", false, function(cm, val, old) {
     if (old && old != CodeMirror.Init) {
       clearMarks(cm);
-      if (cm.state.lint.options.lintOnChange !== false)
-        cm.off("change", onChange);
+      cm.off("change", onChange);
+      cm.off("swapDoc", onChange);
       CodeMirror.off(cm.getWrapperElement(), "mouseover", cm.state.lint.onMouseOver);
       clearTimeout(cm.state.lint.timeout);
       delete cm.state.lint;
@@ -269,8 +265,8 @@ import CodeMirror from "./codemirror.js";
       var gutters = cm.getOption("gutters"), hasLintGutter = false;
       for (var i = 0; i < gutters.length; ++i) if (gutters[i] == GUTTER_ID) hasLintGutter = true;
       var state = cm.state.lint = new LintState(cm, val, hasLintGutter);
-      if (state.options.lintOnChange)
-        cm.on("change", onChange);
+      cm.on("change", onChange);
+      cm.on("swapDoc", onChange);
       if (state.options.tooltips != false && state.options.tooltips != "gutter")
         CodeMirror.on(cm.getWrapperElement(), "mouseover", state.onMouseOver);
 
