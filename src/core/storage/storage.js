@@ -382,14 +382,15 @@ export const GameStorage = {
       saves: this.saves
     };
     const save = root.saves[root.current];
-    const encoded = GameSaveSerializer.serialize(root);
-    const settleAutobuyers = ManagedAutobuyers.captureManagedAutobuyersSave(save);
+    let settleAutobuyers;
     const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(save?.auto?.bigCrunch);
     const confirmRelease = () => {
       settleAutobuyers?.(true);
       confirmCrunch?.();
     };
     try {
+      settleAutobuyers = ManagedAutobuyers.captureManagedAutobuyersSave(save);
+      const encoded = GameSaveSerializer.serialize(root);
       localStorage.setItem(this.localStorageKey, encoded);
       if (this.clientSaveJournal) {
         this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);

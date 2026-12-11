@@ -85,3 +85,116 @@ for (const saveAgain of [false, true]) {
       : [{ active: false, mode: 1 }, { active: true, mode: 10 }]);
   });
 }
+
+for (const scenario of [
+  { name: "仅旧档已提交", secondCommitted: false },
+  { name: "新档已提交但未回执", secondCommitted: true },
+  { name: "旧版存档没有提交标识", secondCommitted: false, legacy: true },
+]) {
+  test(`相同自动购买器快照按设备实际落盘选择原值（${scenario.name}）`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    const result = await page.evaluate(async ({ secondCommitted, legacy }) => {
+      GameIntervals.stop();
+      const executor = OrekiSmartExecutor;
+      const managed = OrekiManagedAutobuyerState;
+      const first = Autobuyer.antimatterDimension(1);
+      const second = Autobuyer.antimatterDimension(2);
+      const writes = [];
+      GameStorage.clientSaveJournal = {
+        write(_key, encoded) {
+          return new Promise(resolve => writes.push({ encoded, resolve }));
+        },
+      };
+      const apply = () => {
+        executor.setEnabled(true);
+        player.auto.autobuyersOn = true;
+        managed.applyAll({ tick: managed.debugState().lastTick + 1 });
+        if (!GameStorage.save(true)) throw new Error("无法保存托管状态");
+      };
+      first.isActive = false;
+      first.mode = AUTOBUYER_MODE.BUY_SINGLE;
+      second.isActive = true;
+      second.mode = AUTOBUYER_MODE.BUY_10;
+      apply();
+      writes[0].resolve();
+      await GameStorage.clientSaveCommit;
+
+      executor.setEnabled(false);
+      first.isActive = true;
+      first.mode = AUTOBUYER_MODE.BUY_10;
+      second.isActive = false;
+      second.mode = AUTOBUYER_MODE.BUY_SINGLE;
+      apply();
+      executor.setEnabled(false);
+      const roots = writes.slice(0, 2).map(({ encoded }) => GameSaveSerializer.deserialize(encoded));
+      const [oldSave, newSave] = roots.map(root => root.saves[root.current]);
+      const sameGameplaySnapshot = oldSave.lastUpdate === newSave.lastUpdate &&
+        JSON.stringify(oldSave.auto) === JSON.stringify(newSave.auto);
+      const distinctCommits = Boolean(oldSave.records.orekiAutobuyerRollbackId &&
+        newSave.records.orekiAutobuyerRollbackId &&
+        oldSave.records.orekiAutobuyerRollbackId !== newSave.records.orekiAutobuyerRollbackId);
+      if (legacy) {
+        const key = `oreki.managedAutobuyerOriginals:${roots[0].current}:${oldSave.records.gameCreatedTime}:snapshots`;
+        const previousLedger = JSON.parse(localStorage.getItem(key));
+        for (const snapshot of [previousLedger.confirmed, ...previousLedger.pending]) delete snapshot.commitId;
+        localStorage.setItem(key, JSON.stringify(previousLedger));
+        delete oldSave.records.orekiAutobuyerRollbackId;
+      }
+      GameStorage.loadRoot(roots[secondCommitted ? 1 : 0]);
+      GameIntervals.stop();
+      return {
+        sameGameplaySnapshot,
+        distinctCommits,
+        settings: [1, 2].map(tier => {
+          const autobuyer = Autobuyer.antimatterDimension(tier);
+          return [autobuyer.isActive, autobuyer.mode];
+        }),
+      };
+    }, scenario);
+    expect(result).toEqual({
+      sameGameplaySnapshot: true,
+      distinctCommits: true,
+      settings: scenario.secondCommitted ? [[true, 10], [false, 1]] : [[false, 1], [true, 10]],
+    });
+  });
+}
+
+test("暂存恢复记录失败时保留已提交存档，恢复写入后可重试", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    OrekiSmartExecutor.setEnabled(true);
+    player.auto.autobuyersOn = true;
+    const dimension = Autobuyer.antimatterDimension(1);
+    dimension.isActive = false;
+    dimension.mode = AUTOBUYER_MODE.BUY_SINGLE;
+    const state = OrekiManagedAutobuyerState;
+    state.applyAll({ tick: state.debugState().lastTick + 1 });
+    if (!GameStorage.save(true)) throw new Error("无法保存首份存档");
+    const saveKey = GameStorage.localStorageKey;
+    const committed = localStorage.getItem(saveKey);
+    const token = player.records.orekiAutobuyerRollbackId;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function(key, value) {
+      if (key.endsWith(":snapshots")) throw new Error("恢复记录写入受阻");
+      return setItem.call(this, key, value);
+    };
+    let rejected = false;
+    try {
+      GameStorage.save(true);
+    } catch (error) {
+      rejected = error.message === "无法保存自动购买器恢复记录";
+    } finally {
+      Storage.prototype.setItem = setItem;
+    }
+    const previousSaveKept = localStorage.getItem(saveKey) === committed &&
+      player.records.orekiAutobuyerRollbackId === token;
+    return {
+      rejected, previousSaveKept,
+      retryCommitted: GameStorage.save(true) && localStorage.getItem(saveKey) !== committed,
+    };
+  });
+  expect(result).toEqual({ rejected: true, previousSaveKept: true, retryCommitted: true });
+});
