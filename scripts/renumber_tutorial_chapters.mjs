@@ -349,6 +349,7 @@ if (APPLY) {
     fs.writeFileSync(stagedTarget, output, { encoding: "utf8", flag: "wx", mode });
     fs.writeFileSync(stagedBackup, raw, { flag: "wx", mode });
     if (!fs.readFileSync(target).equals(raw)) throw new Error("源文件在处理期间被修改");
+    if (fs.realpathSync(JSON_PATH) !== target) throw new Error("源路径在处理期间改指其他文件");
     fs.renameSync(stagedBackup, backupPath);
     fs.renameSync(stagedTarget, target);
   } catch (error) {

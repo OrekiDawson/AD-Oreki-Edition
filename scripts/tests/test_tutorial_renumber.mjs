@@ -108,3 +108,27 @@ test("同一实际文件的两个写入进程不能交错替换正文与备份",
   assert.equal(fs.readFileSync(fixture.file + ".bak", "utf8"), fixture.original);
   assert.deepEqual(fs.readdirSync(fixture.directory).sort(), ["tutorial.json", "tutorial.json.bak"]);
 });
+
+test("提交前原路径解析结果变化时保留正文和已有备份", t => {
+  const fixture = makeFixture(t, [{ id: "ch00" }, { id: "chXX" }]);
+  const backup = fixture.file + ".bak";
+  fs.writeFileSync(backup, "上次备份");
+  const redirectedPath = [
+    'import fs from "node:fs";',
+    'import path from "node:path";',
+    'const resolve = fs.realpathSync.bind(fs);',
+    'const input = process.argv[process.argv.indexOf("--file") + 1];',
+    'let inputResolutions = 0;',
+    'fs.realpathSync = (file, options) => {',
+    '  const resolved = resolve(file, options);',
+    '  if (file === input && ++inputResolutions > 1) return path.join(path.dirname(resolved), "different.json");',
+    '  return resolved;',
+    '};',
+  ].join("\n");
+  const result = fixture.run(["--import", "data:text/javascript," + encodeURIComponent(redirectedPath)]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /源路径在处理期间改指其他文件/u);
+  assert.equal(fixture.contents(), fixture.original);
+  assert.equal(fs.readFileSync(backup, "utf8"), "上次备份");
+  assert.deepEqual(fs.readdirSync(fixture.directory).sort(), ["tutorial.json", "tutorial.json.bak"]);
+});
