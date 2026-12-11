@@ -311,3 +311,40 @@ test("自动机等待条件保留大写科学记数法的完整指数", async ({
     { target: "RealityTarget", waitsBelow: true, waitsAt: false },
   ]);
 });
+
+test("自动机资料面板只提供克隆积木，说明区域不能接收脚本积木", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const { default: AutomatorBlocks } = await import("/src/components/tabs/automator/AutomatorBlocks.js");
+    const palette = new Vue(AutomatorBlocks).$mount();
+    document.body.append(palette.$el);
+    try {
+      const paletteList = palette.$el.querySelector(".block-container").__vue__._sortable;
+      const group = paletteList.options.group;
+      const editor = { options: { group: { name: "code-blocks" } } };
+      return {
+        isDropTarget: palette.$children.some(child => child.$el === palette.$el &&
+          child._sortable?.options.group.checkPut(child._sortable, editor)),
+        pull: group.checkPull(editor, paletteList),
+        put: group.checkPut(paletteList, editor),
+      };
+    } finally {
+      palette.$destroy();
+      palette.$el.remove();
+    }
+  });
+  expect(result).toEqual({ isDropTarget: false, pull: "clone", put: false });
+});
+
+test("积木移动检查可处理没有 Vue 实例的目标容器", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const found = await page.evaluate(async () => {
+    const { default: draggable } = await import("/modules/vuedraggable.js");
+    const target = document.createElement("div");
+    const context = draggable.methods.getRelatedContextFromMoveEvent.call(draggable.methods, { to: target });
+    return typeof context.component;
+  });
+  expect(found).toBe("undefined");
+});
