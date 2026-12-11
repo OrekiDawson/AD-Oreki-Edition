@@ -130,6 +130,21 @@ test("连续正常页面不会被页面心跳门禁误报", () => {
   assert.deepEqual(summary.runtimeErrors, []);
 });
 
+test("页面心跳或双时钟读数缺失、非数值或为负时使长跑证据失效", () => {
+  for (const invalid of [undefined, null, "", "0", Number.NaN, Infinity, -1]) {
+    const summary = { runtimeErrors: [] };
+    recordPageContinuity(summary, { maxHeartbeatGapMs: invalid, pageWallSeconds: 0 }, 0);
+    recordPageContinuity(summary, { maxHeartbeatGapMs: 0, pageWallSeconds: invalid }, 0);
+    recordPageContinuity(summary, { maxHeartbeatGapMs: 0, pageWallSeconds: 0 }, invalid);
+    assert.equal(summary.runtimeErrors.length, 2);
+    assert.match(summary.runtimeErrors[0], /^page-heartbeat:/);
+    assert.match(summary.runtimeErrors[1], /^page-clock:/);
+    const gates = quarantineRuntimeGates({ pacing: "PASS", endgame: "PASS" }, summary.runtimeErrors.length);
+    assert.equal(gates.pacing, "NOT RUN");
+    assert.equal(gates.endgame, "NOT RUN");
+  }
+});
+
 test("连续性失效后五项独立门禁全部作废", () => {
   const gates = buildGateSummary({
     gameEnd: true,
