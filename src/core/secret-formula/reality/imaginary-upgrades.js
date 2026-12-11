@@ -242,8 +242,7 @@ export const imaginaryUpgrades = [
     cost: 6e9,
     requirement: () => `在自动凝聚中，一次性获得至少 ${formatInt(20)} 个奇点`,
     hasFailed: () => false,
-    checkRequirement: () => Singularity.singularitiesGained >= 20 &&
-      Currency.darkEnergy.gte(Singularity.cap * SingularityMilestone.autoCondense.effectOrDefault(Infinity)),
+    checkRequirement: settlement => settlement?.automatic === true && settlement.gained >= 20,
     checkEvent: GAME_EVENT.SINGULARITY_RESET_BEFORE,
     description: "解锁第三暗物质维度",
   },

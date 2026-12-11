@@ -19,7 +19,7 @@ export class SingularityAutobuyerState extends AutobuyerState {
 
   tick() {
     if (Currency.darkEnergy.value >= Singularity.cap * SingularityMilestone.autoCondense.effectValue) {
-      Singularity.perform();
+      Singularity.perform(true);
     }
   }
 }

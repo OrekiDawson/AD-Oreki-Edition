@@ -470,7 +470,9 @@ try {
 setState({});
 const opening = evaluate(true);
 const originalInfinityUnlocked = PlayerProgress.infinityUnlocked;
+let failureTime = previousClock();
 try {
+  Date.now = () => failureTime;
   S.doomed = true;
   let reads = 0;
   PlayerProgress.infinityUnlocked = () => {
@@ -492,7 +494,20 @@ try {
   reads = 0;
   if (!evaluate(true).degraded) fail("强制读取异常必须暂停");
   reads = 0;
-  if (!evaluate().degraded) fail("读取仍异常时不得复用未降级的旧缓存");
+  const paused = evaluate();
+  if (!paused.degraded || paused.ok !== false) fail("读取异常时只允许展示上次状态，不能执行该策略");
+  if (reads !== 1) fail("指纹不变的失败窗口不应再次进入阶段求值");
+
+  reads = 0;
+  if (!evaluate(true).degraded || reads < 2) fail("强制求值应立即重试阶段探测");
+
+  S.dimensionBoosts = 1;
+  reads = 0;
+  if (!evaluate().degraded || reads < 2) fail("阶段指纹变化时应立即重试");
+  failureTime += 1000;
+  reads = 0;
+  if (!evaluate().degraded || reads < 2) fail("失败退避期满应再次尝试阶段探测");
+  S.dimensionBoosts = 0;
 
   PlayerProgress.infinityUnlocked = () => { throw new Error("阶段指纹读取失败"); };
   const missingFingerprint = evaluate(true);
@@ -501,6 +516,7 @@ try {
     fail("指纹读取异常必须进入同一降级路径");
   }
 } finally {
+  Date.now = previousClock;
   PlayerProgress.infinityUnlocked = originalInfinityUnlocked;
 }
 if (evaluate(true).stage?.id !== "doomed") fail("阶段读取恢复后应继续采用当前合法策略");

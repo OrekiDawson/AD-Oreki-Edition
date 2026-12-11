@@ -33,8 +33,9 @@ export default {
       const general = parts.slice(0, 3);
       if (!general.every(isNumber)) return null;
       const [select, simple, trash] = general.map(Number);
+      const simpleIsValid = Number.isSafeInteger(simple) || (simple >= 0 && simple <= 8);
       if (!Object.values(AUTO_GLYPH_SCORE).includes(select) ||
-          !Object.values(AUTO_GLYPH_REJECT).includes(trash) || !Number.isSafeInteger(simple)) return null;
+          !Object.values(AUTO_GLYPH_REJECT).includes(trash) || !simpleIsValid) return null;
 
       const typeInfo = {};
       for (const [index, type] of types.entries()) {
@@ -54,7 +55,8 @@ export default {
         x => AutoGlyphProcessor.filterModeName(x));
     },
     basicCountStr() {
-      return this.changedValue(this.parsedSettings.simple, this.currentSettings.simple, formatInt);
+      return this.changedValue(this.currentSettings.simple, this.parsedSettings.simple,
+        value => Number.isInteger(value) ? formatInt(value) : String(value));
     },
     trashStr() {
       return this.changedValue(this.parsedSettings.trash, this.currentSettings.trash,

@@ -143,8 +143,9 @@ export class TimeStudyTree {
           ? this.studyRangeToArray(studyRangeSplit[0], studyRangeSplit[1])
           : studyRangeSplit;
         for (const study of studyArray) {
-          if (studyDB.includes(parseInt(study, 10))) {
-            const tsObject = TimeStudy(study);
+          const studyId = Number.parseInt(study, 10);
+          if (studyDB.includes(studyId)) {
+            const tsObject = TimeStudy(studyId);
             this.selectedStudies.push(tsObject);
             output.push(tsObject);
           } else {
