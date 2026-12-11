@@ -90,11 +90,12 @@ for (const scenario of [
   { name: "仅旧档已提交", secondCommitted: false },
   { name: "新档已提交但未回执", secondCommitted: true },
   { name: "旧版存档没有提交标识", secondCommitted: false, legacy: true },
+  { name: "浏览器未保留独立恢复记录", secondCommitted: false, noLedger: true },
 ]) {
   test(`相同自动购买器快照按设备实际落盘选择原值（${scenario.name}）`, async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#loading")).toBeHidden();
-    const result = await page.evaluate(async ({ secondCommitted, legacy }) => {
+    const result = await page.evaluate(async ({ secondCommitted, legacy, noLedger }) => {
       GameIntervals.stop();
       const executor = OrekiSmartExecutor;
       const managed = OrekiManagedAutobuyerState;
@@ -134,12 +135,14 @@ for (const scenario of [
       const distinctCommits = Boolean(oldSave.records.orekiAutobuyerRollbackId &&
         newSave.records.orekiAutobuyerRollbackId &&
         oldSave.records.orekiAutobuyerRollbackId !== newSave.records.orekiAutobuyerRollbackId);
+      const key = `oreki.managedAutobuyerOriginals:${roots[0].current}:${oldSave.records.gameCreatedTime}:snapshots`;
+      if (noLedger) localStorage.removeItem(key);
       if (legacy) {
-        const key = `oreki.managedAutobuyerOriginals:${roots[0].current}:${oldSave.records.gameCreatedTime}:snapshots`;
         const previousLedger = JSON.parse(localStorage.getItem(key));
         for (const snapshot of [previousLedger.confirmed, ...previousLedger.pending]) delete snapshot.commitId;
         localStorage.setItem(key, JSON.stringify(previousLedger));
         delete oldSave.records.orekiAutobuyerRollbackId;
+        delete oldSave.records.orekiAutobuyerRollback;
       }
       GameStorage.loadRoot(roots[secondCommitted ? 1 : 0]);
       GameIntervals.stop();

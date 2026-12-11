@@ -171,10 +171,14 @@ async function checkManagedRollbackAfterRestart(page, previousPid) {
     takeOverAndSave();
     executor.setEnabled(false);
     const pending = activeSave(uncommitted);
+    const rollbackKey = `oreki.managedAutobuyerOriginals:${GameStorage.currentSlot}:${stored.records.gameCreatedTime}:snapshots`;
+    // 模拟强停后 WebView 恢复索引不可用，只允许从实际设备提交读出原值。
+    localStorage.removeItem(rollbackKey);
     return {
       slot: GameStorage.currentSlot,
       id: stored.records.gameCreatedTime,
       committedId: stored.records.orekiAutobuyerRollbackId,
+      embeddedId: stored.records.orekiAutobuyerRollback?.commitId,
       pendingId: pending.records.orekiAutobuyerRollbackId,
       sameGameState: stored.lastUpdate === pending.lastUpdate &&
         JSON.stringify(stored.auto) === JSON.stringify(pending.auto),
@@ -187,21 +191,27 @@ async function checkManagedRollbackAfterRestart(page, previousPid) {
   assert.equal(staged.pendingDiffersFromDevice, true, "浏览器缓存与设备记录应处于不同提交");
   assert.match(staged.committedId, /^[a-f0-9]{32}$/);
   assert.match(staged.pendingId, /^[a-f0-9]{32}$/);
+  assert.equal(staged.embeddedId, staged.committedId, "设备提交应包含自身的恢复记录");
   assert.notEqual(staged.pendingId, staged.committedId);
 
   adb("am", "force-stop", app);
   start();
   const restartedPid = readAndroidApplicationPid(device, app);
   assert.notEqual(restartedPid, previousPid, "需要在新进程检查设备真实落盘结果");
-  const restored = await (await gamePage(restartedPid)).evaluate(() => ({
-    slot: GameStorage.currentSlot,
-    id: player.records.gameCreatedTime,
-    commitId: player.records.orekiAutobuyerRollbackId,
-    settings: [1, 2].map(tier => {
-      const autobuyer = Autobuyer.antimatterDimension(tier);
-      return [autobuyer.isActive, autobuyer.mode];
-    }),
-  }));
+  const restored = await (await gamePage(restartedPid)).evaluate(() => {
+    GameIntervals.stop();
+    // 验证真实设备存档能释放托管原值，即使强停前最后一次开关未持久化。
+    OrekiSmartExecutor.setEnabled(false);
+    return {
+      slot: GameStorage.currentSlot,
+      id: player.records.gameCreatedTime,
+      commitId: player.records.orekiAutobuyerRollbackId,
+      settings: [1, 2].map(tier => {
+        const autobuyer = Autobuyer.antimatterDimension(tier);
+        return [autobuyer.isActive, autobuyer.mode];
+      }),
+    };
+  });
   assert.deepEqual(restored, {
     slot: staged.slot, id: staged.id, commitId: staged.committedId, settings: [[false, 1], [true, 10]],
   });

@@ -662,17 +662,20 @@ function snapshotFingerprint(save) {
   return sha512_256(JSON.stringify([save.records.gameCreatedTime, save.lastUpdate, save.auto]));
 }
 
+function isRollbackSnapshot(entry) {
+  return Number.isSafeInteger(entry?.revision) && entry.revision > 0 &&
+    typeof entry.fingerprint === "string" && entry.fields && typeof entry.fields === "object" &&
+    !Array.isArray(entry.fields);
+}
+
 function readRollbackSnapshots(key) {
   try {
     const saved = JSON.parse(globalThis.localStorage?.getItem(key) ?? "null");
     if (Array.isArray(saved?.pending)) {
-      const isSnapshot = entry => Number.isSafeInteger(entry?.revision) && entry.revision > 0 &&
-        typeof entry.fingerprint === "string" && entry.fields && typeof entry.fields === "object" &&
-        !Array.isArray(entry.fields);
       return {
-        confirmed: isSnapshot(saved.confirmed) ? saved.confirmed : null,
-        mirror: isSnapshot(saved.mirror) ? saved.mirror : null,
-        pending: saved.pending.filter(isSnapshot),
+        confirmed: isRollbackSnapshot(saved.confirmed) ? saved.confirmed : null,
+        mirror: isRollbackSnapshot(saved.mirror) ? saved.mirror : null,
+        pending: saved.pending.filter(isRollbackSnapshot),
       };
     }
   } catch (e) { /* 旧格式或损坏快照交由原有恢复路径处理 */ }
@@ -699,8 +702,10 @@ export function readSavedAutobuyerRollback(save, slot) {
   if (commitId === undefined && !ledger.confirmed && !ledger.mirror && ledger.pending.length === 0) return null;
   const fingerprint = snapshotFingerprint(save);
   const matchesSave = item => item?.fingerprint === fingerprint && item.commitId === commitId;
-  // 新版使用主存档里的提交标识；旧档缺少标识且内容相同，优先使用已确认记录。
-  const matched = [ledger.confirmed, ledger.mirror].find(matchesSave) ?? ledger.pending.findLast(matchesSave);
+  // 主存档与原值由同一设备事务写入。旧版仅存于浏览器记录，仍按提交标识或旧指纹匹配。
+  const embedded = save.records.orekiAutobuyerRollback;
+  const matched = isRollbackSnapshot(embedded) && matchesSave(embedded)
+    ? embedded : [ledger.confirmed, ledger.mirror].find(matchesSave) ?? ledger.pending.findLast(matchesSave);
   if (matched) return { saveKey, fields: matched.fields };
   // 带标识的新存档无法匹配时，不能再套用同一槽位的其他恢复记录。
   return commitId === undefined ? null : { saveKey, fields: {} };
@@ -725,6 +730,7 @@ export function captureManagedAutobuyersSave(save) {
   if (!clearRelease && !record && !ledger.confirmed && !ledger.mirror && ledger.pending.length === 0) return null;
 
   const previousCommitId = save.records.orekiAutobuyerRollbackId;
+  const previousSnapshot = save.records.orekiAutobuyerRollback;
   const snapshot = {
     commitId: Array.from(crypto.getRandomValues(new Uint8Array(16)),
       byte => byte.toString(16).padStart(2, "0")).join(""),
@@ -736,11 +742,14 @@ export function captureManagedAutobuyersSave(save) {
   ledger.pending.push(snapshot);
   if (!writeRollbackSnapshots(key, ledger)) throw new Error("无法保存自动购买器恢复记录");
   save.records.orekiAutobuyerRollbackId = snapshot.commitId;
+  save.records.orekiAutobuyerRollback = snapshot;
 
   return (success, mirrorRetained = false) => {
     if (!success && !mirrorRetained && save.records.orekiAutobuyerRollbackId === snapshot.commitId) {
       if (previousCommitId === undefined) delete save.records.orekiAutobuyerRollbackId;
       else save.records.orekiAutobuyerRollbackId = previousCommitId;
+      if (previousSnapshot === undefined) delete save.records.orekiAutobuyerRollback;
+      else save.records.orekiAutobuyerRollback = previousSnapshot;
     }
     const current = readRollbackSnapshots(key);
     current.pending = current.pending.filter(item => item.commitId !== snapshot.commitId);
