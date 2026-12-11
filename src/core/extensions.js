@@ -277,10 +277,10 @@ Set.prototype.toBitmask = function() {
 Array.fromBitmask = function(mask) {
   const bitIndices = [];
   let currentIndex = 0;
-  while (mask !== 0) {
-    if (mask & 1) bitIndices.push(currentIndex);
-    // eslint-disable-next-line no-param-reassign
-    mask >>= 1;
+  let remainingBits = mask >>> 0;
+  while (remainingBits !== 0) {
+    if (remainingBits & 1) bitIndices.push(currentIndex);
+    remainingBits >>>= 1;
     ++currentIndex;
   }
   return bitIndices;

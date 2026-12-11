@@ -250,6 +250,17 @@ test("读取旧档最高位掩码时只统计 32 位并及时结束", () => {
   assert.deepEqual(JSON.parse(counts), [0, 31, 1, 2, 32]);
 });
 
+test("撤回符文时解码旧档有符号掩码的全部位", () => {
+  const source = readFileSync(new URL("../../src/core/extensions.js", import.meta.url), "utf8");
+  const start = source.indexOf("Array.fromBitmask =");
+  const end = source.indexOf("String.isWhiteSpace", start);
+  assert.ok(start >= 0 && end > start);
+  const decoded = vm.runInNewContext(`${source.slice(start, end)}\n` +
+    "JSON.stringify([0, 5, 0x80000000, -2147483647, -1].map(Array.fromBitmask));",
+  {}, { timeout: 250 });
+  assert.deepEqual(JSON.parse(decoded), [[], [0, 2], [31], [0, 31], Array.from({ length: 32 }, (_, index) => index)]);
+});
+
 test("退役商店标签后，初次进入佩勒仍恢复标签、显示台词并存档", () => {
   const source = readFileSync(new URL("../../src/core/celestials/pelle/pelle.js", import.meta.url), "utf8");
   const start = source.indexOf("  initializeRun() {");
