@@ -40,6 +40,7 @@
 // 否则 `realities` 永远攒不到 V 的 200 次门槛 —— 这是 R33 的教训（压现实压死进度）。
 
 import { PlayerProgress } from "./player-progress.js";
+import { Perk } from "./perks.js";
 import { OrekiEternityAutomation } from "./oreki-eternity-automation.js";
 import { OREKI_V_UNLOCK_REALITIES, OREKI_V_UNLOCK_DILATED_TIME } from "./secret-formula/celestials/v.js";
 import { VUnlocks } from "./celestials/V.js";
@@ -129,10 +130,11 @@ export const OrekiDilationAutomation = {
   /** 最近一次驱动落在哪一步（只读观测用） */
   _step: "",
 
-  /** EC11 / EC12 还没打满 → 需要深度挑战阶段 */
+  /** 原版膨胀复兴生效时，调度器可直接尝试购买膨胀研究。 */
   get ecDepthNeeded() {
     try {
-      return !EternityChallenge(11).isFullyCompleted || !EternityChallenge(12).isFullyCompleted;
+      return !Perk.bypassECDilation.canBeApplied &&
+        (!EternityChallenge(11).isFullyCompleted || !EternityChallenge(12).isFullyCompleted);
     } catch (e) {
       return false;
     }
@@ -533,7 +535,7 @@ export const OrekiDilationAutomation = {
   },
 
   /**
-   * EC11/EC12 都满之后的收尾：先补一个 231~234，再买 DS1。
+   * 深层挑战满足原版前置后，或膨胀复兴生效时，先补一个 231~234，再买 DS1。
    * 两个都是原版 `purchase()`，TT 不够就返回 false（不跳过、不伪造）。
    */
   _buyDs1(now) {
@@ -586,7 +588,7 @@ export const OrekiDilationAutomation = {
       // `ds1.canBeBought=true` 而 `isBought=false` 连续 300+ 秒就是因为这一条。
       // DS1 是 `PlayerProgress.dilationUnlocked()` 的唯一来源，也是 `game.js:921`
       // 累积 `dilatedTime` 的唯一开关，所以这里把「买 DS1」从 hold 门禁里拆出来：
-      // 只要 EC11/EC12 已满（`ecDepthNeeded` 为假）就照常尝试，纯原版 `purchase()`。
+      // 已完成所需挑战或对应原版复兴生效时尝试购买，资格和扣费由原版 purchase() 负责。
       // 买不上就返回，不影响任何其它链路。
       if (!this.ecDepthNeeded && !PlayerProgress.dilationUnlocked()) {
         const bought = this._buyDs1(now);

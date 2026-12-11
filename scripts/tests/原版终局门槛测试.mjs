@@ -623,6 +623,7 @@ test("现实等待遵守绝对时限并识别全部深层挑战的进展", () =>
       const completed = completions.get(id) ?? 5;
       return { completions: completed, isFullyCompleted: completed === 5 };
     },
+    Perk: { bypassECDilation: { canBeApplied: false } },
     PlayerProgress: { dilationUnlocked: () => dilation },
   });
   assert.equal(automation.hold, true);
@@ -1733,4 +1734,67 @@ test("Steam 批量同步等待全部请求结束后才允许重试", async () =>
   resolveSecond();
   await assert.rejects(result, /Steam unavailable/);
   assert.equal(finished, true);
+});
+
+test("原版膨胀复兴只免除其法定挑战前置，保留研究和花费", () => {
+  const automationSource = readFileSync(new URL("../../src/core/oreki-dilation-automation.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiDilationAutomation/m, "const OrekiDilationAutomation");
+  const studySource = readFileSync(
+    new URL("../../src/core/secret-formula/eternity/time-studies/dilation-time-studies.js", import.meta.url), "utf8"
+  ).replace(/^export const dilationTimeStudies/m, "const dilationTimeStudies");
+  const sandbox = {
+    stage: { perk: false, prerequisites: false, budget: 4999, paid: 0, bought: false },
+    Date: { now: () => 10000 },
+    Decimal,
+    OREKI_V_UNLOCK_REALITIES: 60,
+    player: { auto: { autobuyersOn: true } },
+    Pelle: { isDoomed: false },
+    ImaginaryUpgrade: () => ({ isBought: false }),
+    VUnlocks: { vAchievementUnlock: { isUnlocked: false } },
+    Laitela: { isUnlocked: false },
+    Ra: { unlocks: { autoUnlockDilation: { canBeApplied: false } } },
+    EternityChallenge: () => ({ isFullyCompleted: false }),
+    OrekiEternityAutomation: { buyTimeStudies() {} },
+  };
+  const automation = vm.runInNewContext(`${studySource}\n${automationSource}\n` + `
+    const Perk = { bypassECDilation: { get canBeApplied() { return stage.perk; } } };
+    const Currency = { realities: { value: 10 }, timeTheorems: { max: new Decimal(12900) } };
+    const PlayerProgress = { dilationUnlocked: () => stage.bought };
+    const TimeStudy = () => ({ isBought: stage.prerequisites, purchase: () => false });
+    TimeStudy.dilation = { totalTimeTheoremRequirement: 12900 };
+    const data = dilationTimeStudies[0];
+    const study = {
+      get isBought() { return stage.bought; },
+      get canBeBought() { return data.requirement() && stage.budget >= data.cost; },
+      purchase() {
+        if (!this.canBeBought) return false;
+        stage.paid += data.cost;
+        stage.budget -= data.cost;
+        stage.bought = true;
+        return true;
+      },
+    };
+    const DilationTimeStudyState = { studies: [null, study] };
+    OrekiDilationAutomation;
+  `, sandbox);
+
+  const run = () => {
+    automation._lastDriveMs = 0;
+    return automation.tick();
+  };
+  sandbox.stage.prerequisites = true;
+  sandbox.stage.budget = 5000;
+  assert.equal(run(), null);
+  assert.equal(sandbox.stage.paid, 0);
+  sandbox.stage.perk = true;
+  assert.equal(automation.ecDepthNeeded, false);
+  sandbox.stage.prerequisites = false;
+  assert.equal(run(), null);
+  sandbox.stage.prerequisites = true;
+  sandbox.stage.budget = 4999;
+  assert.equal(run(), null);
+  assert.equal(sandbox.stage.paid, 0);
+  sandbox.stage.budget = 5000;
+  assert.equal(run()?.ds1, true);
+  assert.deepEqual(sandbox.stage, { perk: true, prerequisites: true, budget: 0, paid: 5000, bought: true });
 });
