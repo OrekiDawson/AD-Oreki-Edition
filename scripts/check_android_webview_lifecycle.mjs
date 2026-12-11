@@ -81,7 +81,7 @@ async function backgroundCheckpoint(page) {
   return { checkpoint, before };
 }
 
-async function checkPortableSaveImport(page, previousPid) {
+async function stagePortableSaveImport(page) {
   const fixtureBytes = readFileSync(new URL("../savestates/regression/legal-eternity.txt", import.meta.url));
   const fixture = fixtureBytes.toString("utf8").trim();
   const importResult = await page.evaluate(async save => {
@@ -100,33 +100,20 @@ async function checkPortableSaveImport(page, previousPid) {
     if (!GameStorage.import(save)) throw new Error(GameStorage.lastImportError || "原版存档导入失败");
     const loaded = progress(player);
     await GameStorage.clientSaveCommit;
-    const saved = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
+    const saved = GameSaveSerializer.deserialize(await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey));
     return { expected, loaded, persisted: progress(saved.saves[slot]), slot, previousId };
   }, fixture);
   assert.notEqual(importResult.loaded.id, importResult.previousId, "必须加载实际不同的测试档");
   assert.deepEqual(importResult.loaded, importResult.expected, "导入后应保留原版阶段与身份");
   assert.deepEqual(importResult.persisted, importResult.expected, "导入的存档必须实际落盘");
-  adb("am", "force-stop", app);
-  start();
-  const pid = readAndroidApplicationPid(device, app);
-  assert.notEqual(pid, previousPid, "导入后必须由新进程读取持久化结果");
-  const importedPage = await gamePage(pid);
-  const restored = await importedPage.evaluate(() => ({
-    slot: GameStorage.currentSlot,
-    id: player.records.gameCreatedTime,
-    infinities: String(player.infinities),
-    eternities: String(player.eternities),
-    realities: player.realities,
-  }));
-  assert.deepEqual(restored, {
-    slot: importResult.slot, ...importResult.expected,
-  });
-  receipt.portableSaveImport = "PASS";
-  receipt.portableSaveSha256 = createHash("sha256").update(fixtureBytes).digest("hex");
-  return { page: importedPage, pid };
+  return {
+    slot: importResult.slot,
+    progress: importResult.expected,
+    sha256: createHash("sha256").update(fixtureBytes).digest("hex"),
+  };
 }
 
-async function checkManagedRollbackAfterRestart(page, previousPid) {
+async function checkSaveRestarts(page, previousPid, portableImport) {
   const staged = await page.evaluate(async () => {
     const emptySlot = [0, 1, 2].find(slot => !GameStorage.saves[slot]);
     if (emptySlot === undefined) throw new Error("托管恢复测试需要独立空槽");
@@ -198,11 +185,11 @@ async function checkManagedRollbackAfterRestart(page, previousPid) {
   start();
   const restartedPid = readAndroidApplicationPid(device, app);
   assert.notEqual(restartedPid, previousPid, "需要在新进程检查设备真实落盘结果");
-  const restored = await (await gamePage(restartedPid)).evaluate(() => {
+  const restored = await (await gamePage(restartedPid)).evaluate(async portableSlot => {
     GameIntervals.stop();
     // 验证真实设备存档能释放托管原值，即使强停前最后一次开关未持久化。
     OrekiSmartExecutor.setEnabled(false);
-    return {
+    const managed = {
       slot: GameStorage.currentSlot,
       id: player.records.gameCreatedTime,
       commitId: player.records.orekiAutobuyerRollbackId,
@@ -211,8 +198,34 @@ async function checkManagedRollbackAfterRestart(page, previousPid) {
         return [autobuyer.isActive, autobuyer.mode];
       }),
     };
+
+    // 两个独立槽位共用一次物理重启。回读持久存档后再通过生产入口打开导入槽。
+    const deviceSave = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
+    const importedSlot = GameSaveSerializer.deserialize(deviceSave).saves[portableSlot];
+    const progressOf = save => ({
+      id: save.records.gameCreatedTime,
+      infinities: String(save.infinities),
+      eternities: String(save.eternities),
+      realities: save.realities,
+    });
+    GameStorage.offlineEnabled = false;
+    GameStorage.loadSlot(portableSlot);
+    return {
+      managed,
+      portable: {
+        persisted: progressOf(importedSlot),
+        loaded: progressOf(player),
+        slot: GameStorage.currentSlot,
+      },
+    };
+  }, portableImport.slot);
+  receipt.portableSaveImport = "FAIL";
+  assert.deepEqual(restored.portable, {
+    persisted: portableImport.progress, loaded: portableImport.progress, slot: portableImport.slot,
   });
-  assert.deepEqual(restored, {
+  receipt.portableSaveImport = "PASS";
+  receipt.portableSaveSha256 = portableImport.sha256;
+  assert.deepEqual(restored.managed, {
     slot: staged.slot, id: staged.id, commitId: staged.committedId, settings: [[false, 1], [true, 10]],
   });
   receipt.managedAutobuyerRollback = "PASS";
@@ -267,9 +280,9 @@ try {
   receipt.checkpoint = { slot: latest.slot, savedUpdate: latest.savedUpdate, loadedUpdate: restored.loadedUpdate };
   receipt.processRestart = "PASS";
   receipt.portableSaveImport = "FAIL";
-  const imported = await checkPortableSaveImport(restartedPage, restartedPid);
+  const portableImport = await stagePortableSaveImport(restartedPage);
   receipt.managedAutobuyerRollback = "FAIL";
-  await checkManagedRollbackAfterRestart(imported.page, imported.pid);
+  await checkSaveRestarts(restartedPage, restartedPid, portableImport);
 } catch (error) {
   receipt.failure = String(error.message);
   throw error;
