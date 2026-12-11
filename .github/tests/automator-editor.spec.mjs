@@ -935,10 +935,16 @@ test("模式切换按钮拒绝部分可转换的损坏脚本并保留撤销记�
   }), id);
   expect(await state()).toEqual({ textMode: true, source, undo: [valid], redo: ['notify "重做"'] });
 
+  await page.evaluate(() => { player.options.confirmations.switchAutomatorMode = true; });
+  await button.click();
+  expect(await page.evaluate(() => Modal.switchAutomatorEditorMode.isOpen)).toBe(false);
+  expect(await state()).toEqual({ textMode: true, source, undo: [valid], redo: ['notify "重做"'] });
+
   await page.evaluate(async ({ id, valid }) => {
     const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
     AutomatorTextUI.editor.setValue(valid);
     AutomatorBackend.saveScript(id, valid);
+    AutomatorData.recalculateErrors();
   }, { id, valid });
   await button.click();
   expect(await state()).toEqual({ textMode: false, source: valid, undo: [], redo: [] });

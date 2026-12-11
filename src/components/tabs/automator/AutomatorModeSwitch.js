@@ -64,18 +64,18 @@ export default {
       this.$nextTick(() => BlockAutomator.updateEditor(this.currentScript));
     },
     toggleAutomatorMode() {
-      const currScript = player.reality.automator.scripts[this.currentScriptID].content;
-      const hasTextErrors = this.automatorType === AUTOMATOR_TYPE.TEXT &&
-        (BlockAutomator.hasUnparsableCommands(currScript) || AutomatorData.currentErrors().length !== 0);
+      const confirm = player.options.confirmations.switchAutomatorMode;
+      const blockified = confirm && this.isTextAutomator
+        ? blockifyTextAutomator(AutomatorTextUI.editor.getDoc().getValue())
+        : null;
+      if (blockified?.hasSyntaxErrors) {
+        GameUI.notify.error("先修复脚本中的语法错误，再切换为积木模式。");
+        return;
+      }
 
-      if (player.options.confirmations.switchAutomatorMode && (hasTextErrors || AutomatorBackend.isRunning)) {
-        const blockified = blockifyTextAutomator(currScript);
-
-        // We explicitly pass in 0 for lostBlocks if converting from block to text since nothing is ever lost in that
-        // conversion direction
-        const lostBlocks = this.automatorType === AUTOMATOR_TYPE.TEXT
-          ? blockified.validatedBlocks - blockified.visitedBlocks
-          : 0;
+      const lostBlocks = blockified ? blockified.validatedBlocks - blockified.visitedBlocks : 0;
+      const hasTextErrors = blockified && (lostBlocks !== 0 || AutomatorData.currentErrors().length !== 0);
+      if (confirm && (hasTextErrors || AutomatorBackend.isRunning)) {
         Modal.switchAutomatorEditorMode.show({
           callBack: () => this.$recompute("currentScriptContent"),
           lostBlocks,
