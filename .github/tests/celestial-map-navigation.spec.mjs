@@ -118,3 +118,50 @@ test("地图外层经过 CSS 缩放时仍跟随指针的屏幕位移", async ({ 
   expect(end.x - start.pan.x).toBeCloseTo(40);
   expect(end.y - start.pan.y).toBeCloseTo(20);
 });
+
+test("天神地图忽略缺失和不可逆的矩阵，恢复后继续响应", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const observed = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const svg = document.querySelector("#map");
+    const map = createMap(svg, { fit: false, center: false, dblClickZoomEnabled: false });
+    const nativeScreenMatrix = svg.getScreenCTM.bind(svg);
+    const state = () => ({ pan: map.getPan(), zoom: map.getZoom() });
+    const original = state();
+    function mouse(type, x, y) {
+      svg.dispatchEvent(new MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    }
+    function drag() {
+      mouse("mousedown", 50, 50);
+      mouse("mousemove", 80, 70);
+      mouse("mouseup", 80, 70);
+    }
+
+    svg.getScreenCTM = () => null;
+    drag();
+    const hidden = state();
+
+    svg.getScreenCTM = nativeScreenMatrix;
+    mouse("mousedown", 50, 50);
+    svg.style.transform = "scale(0)";
+    mouse("mousemove", 80, 70);
+    const collapsedWhileDragging = state();
+    mouse("mouseup", 80, 70);
+    drag();
+    const wheel = new WheelEvent("wheel", { deltaY: -1, clientX: 80, clientY: 70, bubbles: true, cancelable: true });
+    svg.dispatchEvent(wheel);
+    const collapsed = state();
+    svg.style.transform = "";
+    drag();
+    return { original, hidden, collapsed, collapsedWhileDragging, recovered: state(), wheelPrevented: wheel.defaultPrevented };
+  });
+  expect(errors).toEqual([]);
+  expect(observed.hidden).toEqual(observed.original);
+  expect(observed.collapsedWhileDragging).toEqual(observed.original);
+  expect(observed.collapsed).toEqual(observed.original);
+  expect(observed.wheelPrevented).toBe(false);
+  expect(observed.recovered.pan.x - observed.original.pan.x).toBeCloseTo(30);
+  expect(observed.recovered.pan.y - observed.original.pan.y).toBeCloseTo(20);
+  expect(observed.recovered.zoom).toBe(observed.original.zoom);
+});

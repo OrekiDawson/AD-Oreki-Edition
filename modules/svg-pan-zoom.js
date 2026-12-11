@@ -807,6 +807,8 @@ SvgPanZoom.prototype.handleMouseWheel = function(evt) {
   // A horizontal-only wheel gesture must remain available to the surrounding page.
   var delta = Number.isFinite(evt.deltaY) ? evt.deltaY : 1;
   if (delta === 0) return;
+  var relativeMousePoint = SvgUtils.getEventPoint(evt, this.svg);
+  if (!relativeMousePoint) return;
 
   if (this.options.preventMouseEventsDefault) {
     if (evt.preventDefault) {
@@ -832,8 +834,7 @@ SvgPanZoom.prototype.handleMouseWheel = function(evt) {
       ? delta
       : ((delta > 0 ? 1 : -1) * Math.log(Math.abs(delta) + 10)) / divider;
 
-  var relativeMousePoint = SvgUtils.getEventPoint(evt, this.svg),
-    zoom = Math.pow(1 + this.options.zoomScaleSensitivity, -1 * delta); // multiplying by neg. 1 so as to make zoom in/out behavior match Google maps behavior
+  var zoom = Math.pow(1 + this.options.zoomScaleSensitivity, -1 * delta); // multiplying by neg. 1 so as to make zoom in/out behavior match Google maps behavior
 
   this.zoomAtPoint(zoom, relativeMousePoint);
 };
@@ -1023,7 +1024,7 @@ SvgPanZoom.prototype.handleDblClick = function(evt) {
   }
 
   var point = SvgUtils.getEventPoint(evt, this.svg);
-  this.zoomAtPoint(zoomFactor, point);
+  if (point) this.zoomAtPoint(zoomFactor, point);
 };
 
 /**
@@ -1047,11 +1048,11 @@ SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt) {
     this.handleDblClick(evt);
   } else {
     // Pan mode
+    var point = SvgUtils.getEventPoint(evt, this.svg);
+    if (!point) return;
     this.state = "pan";
     this.firstEventCTM = this.viewport.getCTM();
-    this.stateOrigin = SvgUtils.getEventPoint(evt, this.svg).matrixTransform(
-      this.firstEventCTM.inverse()
-    );
+    this.stateOrigin = point.matrixTransform(this.firstEventCTM.inverse());
   }
 };
 
@@ -1071,13 +1072,13 @@ SvgPanZoom.prototype.handleMouseMove = function(evt) {
 
   if (this.state === "pan" && this.options.panEnabled) {
     // Pan mode
-    var point = SvgUtils.getEventPoint(evt, this.svg).matrixTransform(
-        this.firstEventCTM.inverse()
-      ),
-      viewportCTM = this.firstEventCTM.translate(
-        point.x - this.stateOrigin.x,
-        point.y - this.stateOrigin.y
-      );
+    var svgPoint = SvgUtils.getEventPoint(evt, this.svg);
+    if (!svgPoint) return;
+    var point = svgPoint.matrixTransform(this.firstEventCTM.inverse());
+    var viewportCTM = this.firstEventCTM.translate(
+      point.x - this.stateOrigin.x,
+      point.y - this.stateOrigin.y
+    );
 
     this.viewport.setCTM(viewportCTM);
   }
@@ -1721,17 +1722,24 @@ module.exports = {
    *
    * @param {Event} evt
    * @param  {SVGSVGElement} svg
-   * @return {SVGPoint}     point
+   * @return {SVGPoint|null} point
    */
   getEventPoint: function(evt, svg) {
+    var screenMatrix = svg.getScreenCTM();
+    if (!screenMatrix) return null;
+    var determinant = screenMatrix.a * screenMatrix.d - screenMatrix.b * screenMatrix.c;
+    if (!Number.isFinite(determinant) || determinant === 0) return null;
+
     var point = svg.createSVGPoint();
-
     Utils.mouseAndTouchNormalize(evt, svg);
-
     point.x = evt.clientX;
     point.y = evt.clientY;
-
-    return point.matrixTransform(svg.getScreenCTM().inverse());
+    try {
+      var localPoint = point.matrixTransform(screenMatrix.inverse());
+      return Number.isFinite(localPoint.x) && Number.isFinite(localPoint.y) ? localPoint : null;
+    } catch (error) {
+      return null;
+    }
   },
 
   /**
