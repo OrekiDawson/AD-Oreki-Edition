@@ -597,3 +597,49 @@ test("自动机解析负数时保留时间研究范围分隔符", async ({ page 
     execution: true,
   });
 });
+
+test("自动机模板拒绝不存在的预设，并在直接输入时清除旧预设", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    player.timestudy.presets[0] = { name: "旧树", studies: "11,21" };
+    const { default: Template } = await import("/src/components/modals/AutomatorScriptTemplate.js");
+    const TemplateWidget = Vue.extend(Template);
+    const widget = new TemplateWidget({
+      propsData: GameDatabase.reality.automator.templates.scripts[1],
+    }).$mount();
+    document.body.append(widget.$el);
+    window.automatorTemplateProbe = widget;
+  });
+  const panel = page.locator(".c-automator-template-container");
+  const input = panel.locator(".c-automator-template-textbox").first();
+  const readTreeChoice = () => page.evaluate(() => {
+    const widget = window.automatorTemplateProbe;
+    return { current: widget.currentPreset, choice: widget.templateProps.treePreset, tree: widget.templateProps.treeStudies };
+  });
+  await panel.getByRole("button", { name: "旧树", exact: true }).click();
+  expect(await readTreeChoice()).toEqual({ current: "旧树", choice: "旧树", tree: "NAME 旧树" });
+  await input.fill("NAME 不存在");
+  expect(await readTreeChoice()).toEqual({ current: "", choice: null, tree: "NAME 不存在" });
+  await expect(input).toHaveClass(/--invalid/u);
+  await input.fill("ID 0");
+  expect(await readTreeChoice()).toEqual({ current: "", choice: null, tree: "ID 0" });
+  await expect(input).toHaveClass(/--invalid/u);
+  await input.fill("ID 1");
+  expect(await readTreeChoice()).toEqual({ current: "1", choice: "1", tree: "ID 1" });
+  await expect(input).toHaveClass(/--preset/u);
+
+  await panel.getByRole("button", { name: "旧树", exact: true }).click();
+  await input.fill("11,22");
+  expect(await readTreeChoice()).toEqual({ current: "", choice: null, tree: "11,22" });
+  await expect(input).not.toHaveClass(/--preset/u);
+  await panel.locator(".c-automator-template-textbox").nth(1).fill("2");
+  await panel.locator(".c-automator-template-textbox").nth(2).fill("500");
+  const script = await page.evaluate(() => window.automatorTemplateProbe.templateScript.script);
+  expect(script).toContain("purchase 11,22");
+  expect(script).not.toContain("load name 旧树");
+  expect(errors).toEqual([]);
+});
