@@ -10,6 +10,7 @@ export default {
     return {
       info: {},
       backupInfo: null,
+      restoringBackup: false,
       importText: "",
       importAcknowledged: false,
       resetArmed: false,
@@ -56,20 +57,22 @@ export default {
       }
       this.refresh();
     },
-    doRestore() {
+    async doRestore() {
+      if (this.restoringBackup) return;
       if (!this.backupInfo) {
         this.setStatus("还没有备份，无法恢复", "bad");
         return;
       }
-      const r = OrekiSaveTool.restoreBackup();
-      if (r.ok) {
-        this.setStatus(r.message, "ok");
-        GameUI.notify.success(r.message);
-      } else {
-        this.setStatus(r.message, "bad");
-        GameUI.notify.error(r.message);
+      this.restoringBackup = true;
+      try {
+        const r = await OrekiSaveTool.restoreBackup();
+        this.setStatus(r.message, r.ok ? "ok" : "bad");
+        if (r.ok) GameUI.notify.success(r.message);
+        else GameUI.notify.error(r.message);
+        this.refresh();
+      } finally {
+        this.restoringBackup = false;
       }
-      this.refresh();
     },
     doExportClipboard() {
       copyToClipboard(OrekiSaveTool.exportText());
@@ -163,7 +166,7 @@ export default {
         <button class="o-primary-btn c-oreki-tool__btn" @click="doBackup">
           立即备份
         </button>
-        <button class="o-primary-btn c-oreki-tool__btn" @click="doRestore">
+        <button class="o-primary-btn c-oreki-tool__btn" :disabled="restoringBackup" @click="doRestore">
           恢复快照
         </button>
         <button class="o-primary-btn c-oreki-tool__btn" @click="doExportClipboard">

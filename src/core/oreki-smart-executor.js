@@ -1013,10 +1013,10 @@ function markExecuted(taskId, now) {
  *     但真正失败的那条由本文件既有的 `noopUntil` 冷却兜住（阶段模块自己的 noop 也是幂等返回）。
  *
  * @param {Array<[string, number, Function]>} tasks [taskId, priority, fn]
- * @param {{ untilMs: number } | null} manualHold 当前目标的手动操作保护
+ * @param {{ ok: boolean, manualHold?: { untilMs: number } | null }} decision 当前游戏循环的阶段决策
  * @returns {Record<string, any>} 本帧真正被执行到的任务结果（供 `tick(observed)` 使用）
  */
-function runCycle(tasks, manualHold = null) {
+function runCycle(tasks, decision = { ok: true }) {
   const out = Object.create(null);
   if (!Array.isArray(tasks) || tasks.length === 0) return out;
   // 4) 关闭：立即停，且不留待执行队列
@@ -1024,7 +1024,7 @@ function runCycle(tasks, manualHold = null) {
   // [R78] 开帧：清掉「本帧已有一个真动作」的名额。
   // 必须放在 enabled 检查之后 —— 关闭时不该留下任何待执行状态。
   STATE.frameActed = false;
-  if (manualHold?.untilMs > Date.now()) return out;
+  if (decision?.ok !== true || decision.manualHold?.untilMs > Date.now()) return out;
   // 所有阶段任务都消耗同一个有效节拍；空操作不会占用它。
   const hint = typeof STATE.priorityHint === "string" ? STATE.priorityHint : "";
   // ID1 首次合法解锁时给 early 一次先尝试机会；资格消失后重置，避免长期独占。
@@ -1121,6 +1121,7 @@ function runCycle(tasks, manualHold = null) {
 /**
  * 主入口。在 `game.js` 的所有阶段模块之后调用一次。
  * @param {Record<string, any>} observed source → 该模块本帧 tick() 的返回值
+ * @param {object|null} frameDecision 当前帧与阶段队列共用的策略结果
  * @returns {object|null} 本帧决策（只读快照）
  *
  * [Oreki R45] 本函数是**主循环里唯一没有上层 try/catch 的调用点**
@@ -1128,16 +1129,16 @@ function runCycle(tasks, manualHold = null) {
  * 任何意外异常都只记进 `lastError`（面板「⑥ 阻塞」/降级提示会显示），
  * 返回 null，绝不让异常穿到 gameLoop 触发全局崩溃弹窗。
  */
-function tick(observed) {
+function tick(observed, frameDecision) {
   try {
-    return tickUnsafe(observed);
+    return tickUnsafe(observed, frameDecision);
   } catch (e) {
     STATE.lastError = `tick: ${(e && e.message) || e}`;
     return null;
   }
 }
 
-function tickUnsafe(observed) {
+function tickUnsafe(observed, frameDecision) {
   try {
     if (observed && typeof observed === "object") {
       for (const [source, result] of Object.entries(observed)) observe(source, result);
@@ -1151,7 +1152,7 @@ function tickUnsafe(observed) {
 
   installManualWatch();
 
-  const decision = OrekiSmartStrategy.evaluate();
+  const decision = frameDecision === undefined ? OrekiSmartStrategy.evaluate() : frameDecision;
   STATE.lastDecision = decision;
   if (!decision || decision.ok !== true) {
     // [Oreki R67] 只统计「真的因为降级而停手」的帧：启动瞬间还没决策时不算。

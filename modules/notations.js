@@ -171,7 +171,7 @@ export const ADNotations = (function (exports, Decimal, tslib) { 'use strict';
       }
 
       if (typeof value === "number" && !Number.isFinite(value)) {
-        return this.infinite;
+        return value === -Infinity ? this.negativeInfinite : this.infinite;
       }
 
       var decimal = Decimal__default["default"].fromValue_noAlloc(value);
@@ -1653,7 +1653,7 @@ export const ADNotations = (function (exports, Decimal, tslib) { 'use strict';
     };
 
     AllNotation.prototype.formatNegativeDecimal = function (value, places) {
-      return this.formatDecimal(new Decimal__default["default"](-value), places);
+      return this.formatDecimal(value.negate(), places);
     };
 
     AllNotation.prototype.formatDecimal = function (value, places) {

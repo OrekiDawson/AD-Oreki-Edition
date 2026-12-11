@@ -1138,7 +1138,7 @@ export function gameLoop(passDiff, options = {}) {
     ? OrekiEternityAutomation.tickEternity()
     : false);
   // 托管配置已在当前有效 tick 对齐。只让阶段购买和重置在手动保护期间让路。
-  const manualHold = OrekiSmartStrategy.evaluate()?.manualHold;
+  const decision = OrekiSmartStrategy.evaluate();
   const orekiCycle = OrekiSmartExecutor.runCycle([
     ["routine", 10, () => tryOrekiEarlyRoutine()],
     ["early", 20, () => OrekiEarlyAutomation.tick()],
@@ -1150,7 +1150,7 @@ export function gameLoop(passDiff, options = {}) {
     ["celestial", 50, () => OrekiCelestialAutomation.tick()],
     ["perk", 60, () => OrekiPerkAutomation.tick()],
     ["endgame", 70, () => OrekiEndgameAutomation.tick()],
-  ], manualHold);
+  ], decision);
 
   // [Oreki R40-S2] 智能执行层：购买权边界选 B —— **只在上面各阶段模块本帧无动作时才动手**。
   // 把六个模块本帧的动作摘要喂进去，连续 3 帧都无事可做的那一个 source 才允许补一手，
@@ -1160,7 +1160,7 @@ export function gameLoop(passDiff, options = {}) {
   // 把这一拍真正跑到的任务结果喂给执行层：`observe()` 用它们累计 `idle`（连续无动作帧数），
   // 没被跑到的任务**不喂**（不喂 = 不累加 idle），否则节流会被误读成「模块没事干」，
   // 执行层就会在同一拍里替它动手，等于绕过间隔。
-  OrekiSmartExecutor.tick(orekiCycle);
+  OrekiSmartExecutor.tick(orekiCycle, decision);
 
   // IP generation is broken into a couple of places in gameLoop; changing that might change the
   // behavior of eternity farming.

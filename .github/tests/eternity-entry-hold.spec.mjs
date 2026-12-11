@@ -144,3 +144,129 @@ test("challenge entry waiting preserves autobuyer settings and cannot carry them
     sourceWasUnchanged: true,
   });
 });
+
+test("首次购买膨胀研究在真实扣费和解锁后才自动切页", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.eternities = new Decimal(1);
+    player.timestudy.studies = [231];
+    GameCache.timeStudies.invalidate();
+    player.eternityChalls.eterc11 = 5;
+    player.eternityChalls.eterc12 = 5;
+    Currency.timeTheorems.value = new Decimal(13000);
+    const study = TimeStudy.dilation;
+    const price = study.cost;
+    const states = [];
+    for (const [automatic, quiet] of [[true, false], [false, false], [true, true]]) {
+      player.dilation.studies = [];
+      player.options.automaticTabSwitching = automatic;
+      Tab.eternity.studies.show(true);
+      const before = Currency.timeTheorems.value;
+      const purchased = study.purchase(quiet);
+      states.push({
+        purchased, unlocked: study.isBought, subtab: ui.view.subtab,
+        paid: before.minus(Currency.timeTheorems.value).eq(price),
+      });
+    }
+    return states;
+  });
+  expect(results).toEqual([
+    { purchased: true, unlocked: true, subtab: "dilation", paid: true },
+    { purchased: true, unlocked: true, subtab: "studies", paid: true },
+    { purchased: true, unlocked: true, subtab: "studies", paid: true },
+  ]);
+});
+
+test("薇未完成时批量购买末行研究只补一条合法前置", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const check = (targetId, upperStudy, ownedLowerStudy) => {
+      player.timestudy.preferredPaths = [[TIME_STUDY_PATH.ANTIMATTER_DIM], TIME_STUDY_PATH.ACTIVE];
+      player.timestudy.studies = [upperStudy, ...ownedLowerStudy];
+      GameCache.timeStudies.invalidate();
+      GameCache.currentStudyTree.invalidate();
+      Currency.timeTheorems.value = new Decimal(1e6);
+      const target = TimeStudy(targetId);
+      target.purchaseUntil();
+      return {
+        fullyCompleted: V.isFullyCompleted,
+        target: target.isBought,
+        prerequisites: target.config.requirement.filter(id => TimeStudy(id).isBought),
+        spentSpace: player.celestials.v.STSpent,
+      };
+    };
+    return [check(231, 211, []), check(232, 212, [224]), check(233, 213, []), check(234, 214, [])];
+  });
+  expect(results).toEqual([
+    { fullyCompleted: false, target: true, prerequisites: [221], spentSpace: 0 },
+    { fullyCompleted: false, target: true, prerequisites: [224], spentSpace: 0 },
+    { fullyCompleted: false, target: true, prerequisites: [225], spentSpace: 0 },
+    { fullyCompleted: false, target: true, prerequisites: [227], spentSpace: 0 },
+  ]);
+});
+
+test("永恒点倍率的单次与批量购买都遵守现实升级保护", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    Currency.eternityPoints.value = new Decimal(1500);
+    const multiplier = EternityUpgrade.epMult;
+    const requirement = RealityUpgrade(15);
+    requirement.setMechanicLock(true);
+    const read = purchased => ({
+      purchased, upgrades: multiplier.boughtAmount, ep: Currency.eternityPoints.value.toNumber(),
+      warning: Modal.upgradeLock.isOpen,
+    });
+    const autoSingle = read(multiplier.purchase(true));
+    Modal.hideAll();
+    const autoBulk = read(multiplier.buyMax(true));
+    Modal.hideAll();
+    const manual = read(multiplier.purchase());
+    Modal.hideAll();
+    requirement.setMechanicLock(false);
+    return { autoSingle, autoBulk, manual, unprotected: read(multiplier.purchase()) };
+  });
+  const blocked = { purchased: false, upgrades: 0, ep: 1500, warning: false };
+  expect(result).toEqual({
+    autoSingle: blocked, autoBulk: blocked, manual: { ...blocked, warning: true },
+    unprotected: { purchased: true, upgrades: 1, ep: 1000, warning: false },
+  });
+});
+
+test("批量购买末行研究为前置和目标保留足额时间之理", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.timestudy.preferredPaths = [[TIME_STUDY_PATH.ANTIMATTER_DIM], TIME_STUDY_PATH.ACTIVE];
+    for (const id of [1, 2, 3, 10]) player.eternityChalls["eterc" + id] = 1;
+    Currency.timeTheorems.value = new Decimal(1e6);
+    for (const id of [214, 211, 212, 213]) TimeStudy(id).purchaseUntil();
+    const initialStudies = [...player.timestudy.studies];
+    if (!TimeStudy(211).isBought) throw new Error("缺少实际购买的前置研究 211");
+    const totalCost = TimeStudy(221).cost + TimeStudy(231).cost;
+    return [[1000, false], [totalCost - 1, false], [totalCost, false], [totalCost, true]]
+      .map(([budget, spendBeforePair]) => {
+        player.timestudy.studies = spendBeforePair ? initialStudies.filter(id => id !== 212) : [...initialStudies];
+        GameCache.timeStudies.invalidate();
+        GameCache.currentStudyTree.invalidate();
+        Currency.timeTheorems.value = new Decimal(budget);
+        TimeStudy(231).purchaseUntil();
+        return {
+          budget, spendBeforePair, remaining: Currency.timeTheorems.value.toNumber(),
+          prerequisite: Boolean(TimeStudy(221).isBought), target: Boolean(TimeStudy(231).isBought),
+        };
+      });
+  });
+  expect(result).toEqual([
+    { budget: 1000, spendBeforePair: false, remaining: 1000, prerequisite: false, target: false },
+    { budget: 1399, spendBeforePair: false, remaining: 1399, prerequisite: false, target: false },
+    { budget: 1400, spendBeforePair: false, remaining: 0, prerequisite: true, target: true },
+    { budget: 1400, spendBeforePair: true, remaining: 1250, prerequisite: false, target: false },
+  ]);
+});

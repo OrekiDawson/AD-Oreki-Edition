@@ -34,6 +34,7 @@ function giveEternityRewards(auto) {
       AutomatorData.lastECCompletionCount = completionCount;
       if (Enslaved.isRunning && completionCount > 5) EnslavedProgress.ec1.giveProgress();
     }
+    EventHub.dispatch(GAME_EVENT.ETERNITY_CHALLENGE_COMPLETED);
     player.challenge.eternity.requirementBits &= ~(1 << challenge.id);
     respecTimeStudies(auto);
   }
@@ -318,19 +319,23 @@ class EPMultiplierState extends GameMechanicState {
     return this.cachedEffectValue.value;
   }
 
-  purchase() {
+  canPurchase(auto) {
     if (!this.isAffordable) return false;
+    const requirement = RealityUpgrade(15);
+    if (!requirement.isLockingMechanics) return true;
+    if (!auto) requirement.tryShowWarningModal();
+    return false;
+  }
+
+  purchase(auto = false) {
+    if (!this.canPurchase(auto)) return false;
     Currency.eternityPoints.subtract(this.cost);
     ++this.boughtAmount;
     return true;
   }
 
   buyMax(auto) {
-    if (!this.isAffordable) return false;
-    if (RealityUpgrade(15).isLockingMechanics) {
-      if (!auto) RealityUpgrade(15).tryShowWarningModal();
-      return false;
-    }
+    if (!this.canPurchase(auto)) return false;
     const bulk = bulkBuyBinarySearch(Currency.eternityPoints.value, {
       costFunction: this.costAfterCount,
       cumulative: true,

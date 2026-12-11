@@ -10,6 +10,7 @@
  */
 
 const SAVE_BACKUP_KEY = "oreki-save-backup";
+let restoreInProgress = false;
 
 export const OrekiAchievementTool = {
   get normalAll() {
@@ -133,6 +134,7 @@ export const OrekiSaveTool = {
 
   /** 写一份工具快照（覆盖上一份）。返回是否成功 */
   makeBackup(reason = "manual") {
+    if (restoreInProgress) return { ok: false, message: "恢复快照正在写入，请等待确认" };
     try {
       const data = GameSaveSerializer.serialize(player);
       window.localStorage.setItem(SAVE_BACKUP_KEY, JSON.stringify({ date: Date.now(), data, reason }));
@@ -143,22 +145,45 @@ export const OrekiSaveTool = {
   },
 
   /** 用工具快照还原（走官方导入通道，含版号检查与迁移） */
-  restoreBackup() {
-    const raw = window.localStorage.getItem(SAVE_BACKUP_KEY);
-    if (!raw) return { ok: false, message: "还没有任何备份" };
-    let data;
+  async restoreBackup() {
+    if (restoreInProgress) return { ok: false, message: "恢复快照正在写入，请等待确认" };
+    restoreInProgress = true;
+    let committed = false;
     try {
-      data = JSON.parse(raw).data;
-    } catch (e) {
-      return { ok: false, message: "备份内容已损坏，无法读取" };
+      const storage = window.localStorage;
+      const raw = storage.getItem(SAVE_BACKUP_KEY);
+      if (!raw) return { ok: false, message: "还没有任何备份" };
+      let source;
+      try {
+        source = JSON.parse(raw);
+      } catch {
+        return { ok: false, message: "备份内容已损坏，无法读取" };
+      }
+      if (typeof source?.data !== "string" || !source.data) return { ok: false, message: "备份内容为空" };
+      if (!GameStorage.recoverCarryoverBeforeLoad()) return { ok: false, message: "原存档恢复失败，未还原备份" };
+
+      // 同一项存储原子地保存目标和撤销副本，失败重试时沿用最初的撤销副本。
+      const undo = source.beforeRestore ?? {
+        date: Date.now(), data: GameSaveSerializer.serialize(player), reason: "before-restore",
+      };
+      const prepared = JSON.stringify({ ...source, beforeRestore: undo });
+      storage.setItem(SAVE_BACKUP_KEY, prepared);
+      if (!GameStorage.import(source.data)) {
+        return { ok: false, message: GameStorage.lastImportError || "备份导入失败" };
+      }
+
+      if (GameStorage.clientSaveJournal) await GameStorage.clientSaveCommit;
+      committed = true;
+      if (storage.getItem(SAVE_BACKUP_KEY) === prepared) {
+        storage.setItem(SAVE_BACKUP_KEY, JSON.stringify(undo));
+      }
+      return { ok: true, message: "已从备份还原" };
+    } catch (error) {
+      const message = committed ? "存档已还原，未能轮换本地快照" : "未能确认备份还原";
+      return { ok: false, message: `${message}：${error.message}` };
+    } finally {
+      restoreInProgress = false;
     }
-    if (!data) return { ok: false, message: "备份内容为空" };
-    if (!GameStorage.recoverCarryoverBeforeLoad()) return { ok: false, message: "原存档恢复失败，未还原备份" };
-    // 还原前先备份当前状态，避免"还原错了就回不去"
-    const backup = this.makeBackup("before-restore");
-    if (!backup.ok) return backup;
-    if (!GameStorage.import(data)) return { ok: false, message: GameStorage.lastImportError || "备份导入失败" };
-    return { ok: true, message: "已从备份还原" };
   },
 
   exportText() {

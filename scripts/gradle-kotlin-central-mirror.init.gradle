@@ -39,9 +39,13 @@ gradle.beforeProject { project ->
                     }
                 }
                 filter {
-                    includeVersion("org.jetbrains.kotlin", "kotlin-stdlib", "2.4.21")
-                    includeVersion("org.jetbrains.kotlin", "kotlin-reflect", "2.4.21")
+                    // 编译器构件与 Kotlin DSL 锁定同版，只在 buildSrc 的 429 重试中启用。
+                    includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]21")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-reflect", "1.6.10")
+                    includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.8.0")
+                    includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-bom", "1.8.0")
                     includeVersion("org.jetbrains", "annotations", "13.0")
+                    includeVersion("org.jetbrains", "annotations", "23.0.0")
                     // AGP 构建辅助代码的 JavaWriter 及其父 POM。
                     includeVersion("com.squareup", "javawriter", "2.5.0")
                     includeVersion("org.sonatype.oss", "oss-parent", "7")

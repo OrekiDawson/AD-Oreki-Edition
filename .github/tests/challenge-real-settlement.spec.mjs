@@ -361,3 +361,69 @@ test("永恒挑战入场不可绕过被拒绝的永恒结算", async ({ page }) 
     allowed: { entered: true, active: true, resets: 1 },
   });
 });
+
+test("隐藏成就 26 只统计同一永恒挑战的连续失败", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const achievement = SecretAchievement(26);
+    const fail = (id, count) => {
+      for (let attempt = 0; attempt < count; attempt++) {
+        player.challenge.eternity.current = id;
+        Currency.infinities.value = new Decimal(20);
+        player.records.thisEternity.inGameTime = 5000;
+        if (!EternityChallenge(id).tryFail()) throw new Error("测试挑战未实际失败");
+      }
+    };
+    fail(4, 5);
+    fail(12, 5);
+    const differentChallenges = achievement.isUnlocked;
+    player.challenge.eternity.current = 12;
+    player.records.thisEternity.inGameTime = 100;
+    Currency.infinityPoints.value = new Decimal("1e200000");
+    player.records.thisEternity.maxIP = Currency.infinityPoints.value;
+    const settled = eternity(false, true);
+    fail(12, 9);
+    const afterNine = achievement.isUnlocked;
+    fail(12, 1);
+    return { differentChallenges, settled, afterNine, afterTen: achievement.isUnlocked };
+  });
+  expect(result).toEqual({ differentChallenges: false, settled: true, afterNine: false, afterTen: true });
+});
+
+test("虚幻升级 17 只计算实际自动凝聚", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    Currency.realityMachines.value = MachineHandler.hardcapRM;
+    Currency.singularities.value = 50;
+    player.celestials.laitela.singularityCapIncreases = 1;
+    const buyer = Autobuyer.singularity;
+    const threshold = () => Singularity.cap * SingularityMilestone.autoCondense.effectValue;
+    const gain = Singularity.singularitiesGained;
+    const upgrade = ImaginaryUpgrade(17);
+    Currency.darkEnergy.value = threshold();
+    Singularity.perform();
+    const manual = { available: upgrade.isAvailableForPurchase, total: Currency.singularities.value };
+    Currency.darkEnergy.value = threshold() - 1;
+    buyer.tick();
+    const below = { available: upgrade.isAvailableForPurchase, total: Currency.singularities.value };
+    Currency.darkEnergy.value = threshold();
+    buyer.tick();
+    return {
+      gain, manual, below, automatic: {
+        available: upgrade.isAvailableForPurchase,
+        total: Currency.singularities.value,
+        remainingEnergy: Currency.darkEnergy.value,
+      },
+    };
+  });
+  expect(result.gain).toBeGreaterThanOrEqual(20);
+  expect(result.manual).toEqual({ available: false, total: 50 + result.gain });
+  expect(result.below).toEqual(result.manual);
+  expect(result.automatic).toEqual({
+    available: true, total: 50 + 2 * result.gain, remainingEnergy: 0,
+  });
+});

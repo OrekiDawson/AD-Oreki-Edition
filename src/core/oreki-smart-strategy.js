@@ -248,6 +248,7 @@ let lastKnownGood = null;
 let lastEvalAt = 0;
 /** 上次求值用的入参指纹，用于「状态没变就复用」。 */
 let lastSignature = "";
+let lastFailure = null;
 /** 降级计数与最后一条错误（只读观测）。 */
 let degradedCount = 0;
 let lastError = "";
@@ -859,9 +860,15 @@ function planRoute(stage, strategy, now) {
  */
 export function evaluate(force = false) {
   const now = Date.now();
+  let 阶段指纹;
   try {
-    const sig = stateSignature();
-    if (!force && sig === lastSignature && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
+    阶段指纹 = stateSignature();
+    if (!force && lastFailure && lastFailure.signature === 阶段指纹 &&
+        now >= lastFailure.at && now - lastFailure.at < EVAL_MIN_INTERVAL_MS) {
+      return lastFailure.decision;
+    }
+    if (!force && !lastFailure && 阶段指纹 === lastSignature &&
+        now >= lastEvalAt && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
       // 节流时仍重算手动保护窗口，避免把已到期的保护沿用到下一次求值。
       return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
     }
@@ -935,17 +942,17 @@ export function evaluate(force = false) {
     };
     lastKnownGood = decision;
     lastEvalAt = now;
-    lastSignature = sig;
+    lastSignature = 阶段指纹;
+    lastFailure = null;
     return decision;
-  } catch (e) {
-    // spec.conventions.failSafe：整体停机 + 回落到 lastKnownGoodStrategy，禁止抛到主循环
-    lastError = String((e && e.message) || e);
+  } catch (error) {
+    // 阶段探测失败时停止自动动作，保留上次阶段供界面解释。
+    lastError = String(error?.message ?? error);
     degradedCount++;
-    lastSignature = "";
-    if (lastKnownGood) {
-      return { ...lastKnownGood, degraded: true, error: lastError, at: now };
-    }
-    return { ok: false, degraded: true, error: lastError, at: now, reason: "no-last-known-good" };
+    const description = lastKnownGood ?? { reason: "no-last-known-good" };
+    const decision = { ...description, ok: false, degraded: true, error: lastError, at: now };
+    lastFailure = { signature: 阶段指纹, at: now, decision };
+    return decision;
   }
 }
 

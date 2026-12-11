@@ -1411,7 +1411,7 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   GameStorage.carryoverResetSnapshot = GameSaveSerializer.serialize(pending);
   GameStorage.carryoverResetBlocked = true;
   GameUI.update = () => { throw new Error("同步恢复失败"); };
-  assert.equal(OrekiSaveTool.restoreBackup().ok, false);
+  assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
   assert.equal(OrekiSaveTool.resetWithBackup().ok, false);
   assert.equal(window.localStorage.getItem(OrekiSaveTool.backupKey), backupText);
@@ -1419,7 +1419,7 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
 
   GameUI.update = () => {};
-  assert.equal(OrekiSaveTool.restoreBackup().ok, true);
+  assert.equal((await OrekiSaveTool.restoreBackup()).ok, true);
   assert.equal(GameStorage.carryoverResetBlocked, false);
   assert.equal(GameSaveSerializer.deserialize(disk).saves[0].id, "导入");
   const savedBeforeRestore = JSON.parse(window.localStorage.getItem(OrekiSaveTool.backupKey));
@@ -1598,14 +1598,65 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
 
   globalThis.tryImportSecret = () => true;
   assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
-  assert.equal(OrekiSaveTool.restoreBackup().ok, false);
+  assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
   globalThis.tryImportSecret = () => false;
   const lastBackup = window.localStorage.getItem(OrekiSaveTool.backupKey);
   window.localStorage.setItem = () => { throw new Error("备份空间不足"); };
-  assert.equal(OrekiSaveTool.restoreBackup().ok, false);
+  assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
   assert.equal(window.localStorage.getItem(OrekiSaveTool.backupKey), lastBackup);
 });
 
+
+test("恢复快照在设备确认前保留还原源与原玩家快照", async t => {
+  const globals = { window: globalThis.window, player: globalThis.player, GameStorage: globalThis.GameStorage,
+    GameSaveSerializer: globalThis.GameSaveSerializer };
+  t.after(() => Object.assign(globalThis, globals));
+  const data = new Map();
+  const storage = {
+    getItem(key) { return data.get(key) ?? null; },
+    setItem(key, value) { data.set(key, value); },
+  };
+  globalThis.window = { localStorage: storage };
+  globalThis.player = { id: "还原前玩家" };
+  globalThis.GameSaveSerializer = { serialize: JSON.stringify };
+  const { OrekiSaveTool } = await import("../../src/core/oreki-tools.js");
+  const key = OrekiSaveTool.backupKey;
+  const source = JSON.stringify({ id: "备份中的玩家" });
+  storage.setItem(key, JSON.stringify({ date: 1, data: source, reason: "manual" }));
+  let resolveWrite, rejectWrite;
+  const storageApi = {
+    currentSlot: 0,
+    lastImportError: "存档导入被拒绝",
+    recoverCarryoverBeforeLoad: () => true,
+    import: () => false,
+  };
+  globalThis.GameStorage = storageApi;
+  assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
+  assert.equal(JSON.parse(storage.getItem(key)).data, source);
+
+  storageApi.clientSaveJournal = {};
+  storageApi.import = encoded => {
+    globalThis.player = JSON.parse(encoded);
+    storageApi.clientSaveCommit = new Promise((resolve, reject) => {
+      resolveWrite = resolve;
+      rejectWrite = reject;
+    });
+    return true;
+  };
+  const failed = OrekiSaveTool.restoreBackup();
+  assert.equal(JSON.parse(storage.getItem(key)).data, source);
+  assert.equal((await OrekiSaveTool.restoreBackup()).ok, false, "同一事务仍在写盘时不能再次还原");
+  rejectWrite(new Error("设备拒绝写入"));
+  assert.equal((await failed).ok, false);
+  assert.equal(JSON.parse(storage.getItem(key)).data, source);
+  const retry = OrekiSaveTool.restoreBackup();
+  assert.equal(JSON.parse(storage.getItem(key)).data, source);
+  resolveWrite();
+  assert.equal((await retry).ok, true);
+  const undo = JSON.parse(storage.getItem(key));
+  assert.deepEqual(JSON.parse(undo.data), { id: "还原前玩家" });
+  assert.equal(undo.reason, "before-restore");
+});
 
 test("重置界面仅在事务成功时报告成功", async t => {
   const { OrekiSaveTool } = await import("../../src/core/oreki-tools.js");
@@ -1632,13 +1683,13 @@ test("重置界面仅在事务成功时报告成功", async t => {
   Modal.methods.armReset.call(state);
   assert.equal(status.kind, "ok"); assert.equal(infos, 1);
 
-  // 导入和恢复也会在失败前替换快照，界面须展示实际内容。
+  // 导入或恢复后，界面须回读实际快照，而非假定结果。
   t.mock.method(OrekiSaveTool, "restoreBackup", () => {
-    actualBackup = "还原前新快照";
+    actualBackup = "原备份仍在";
     return { ok: false, message: "还原未落盘" };
   });
-  Modal.methods.doRestore.call(state);
-  assert.equal(state.backupInfo, "还原前新快照");
+  await Modal.methods.doRestore.call(state);
+  assert.equal(state.backupInfo, "原备份仍在");
   assert.deepEqual(status, { message: "还原未落盘", kind: "bad" });
   state.canImport = true;
   state.importText = "待导入存档";

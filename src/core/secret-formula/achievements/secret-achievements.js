@@ -80,10 +80,17 @@ export const secretAchievements = [
       return `在一个永恒挑战中连续失败 ${formatInt(10)} 次，这是何等悲催的人生啊……`;
     },
     checkRequirement: (function() {
-      let count = 0;
-      return () => ++count >= 10;
+      let failedChallenge;
+      let consecutiveFailures = 0;
+      return ([challengeId] = []) => {
+        if (challengeId !== failedChallenge || challengeId === undefined) {
+          failedChallenge = challengeId;
+          consecutiveFailures = 0;
+        }
+        return challengeId !== undefined && ++consecutiveFailures >= 10;
+      };
     }()),
-    checkEvent: GAME_EVENT.CHALLENGE_FAILED
+    checkEvent: [GAME_EVENT.CHALLENGE_FAILED, GAME_EVENT.ETERNITY_CHALLENGE_COMPLETED, GAME_EVENT.GAME_LOAD]
   },
   {
     id: 27,

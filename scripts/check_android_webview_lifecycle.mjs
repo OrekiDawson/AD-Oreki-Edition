@@ -81,7 +81,7 @@ async function backgroundCheckpoint(page) {
   return { checkpoint, before };
 }
 
-async function checkPortableSaveImport(page, previousPid) {
+async function stagePortableSaveImport(page) {
   const fixtureBytes = readFileSync(new URL("../savestates/regression/legal-eternity.txt", import.meta.url));
   const fixture = fixtureBytes.toString("utf8").trim();
   const importResult = await page.evaluate(async save => {
@@ -100,33 +100,20 @@ async function checkPortableSaveImport(page, previousPid) {
     if (!GameStorage.import(save)) throw new Error(GameStorage.lastImportError || "原版存档导入失败");
     const loaded = progress(player);
     await GameStorage.clientSaveCommit;
-    const saved = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
+    const saved = GameSaveSerializer.deserialize(await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey));
     return { expected, loaded, persisted: progress(saved.saves[slot]), slot, previousId };
   }, fixture);
   assert.notEqual(importResult.loaded.id, importResult.previousId, "必须加载实际不同的测试档");
   assert.deepEqual(importResult.loaded, importResult.expected, "导入后应保留原版阶段与身份");
   assert.deepEqual(importResult.persisted, importResult.expected, "导入的存档必须实际落盘");
-  adb("am", "force-stop", app);
-  start();
-  const pid = readAndroidApplicationPid(device, app);
-  assert.notEqual(pid, previousPid, "导入后必须由新进程读取持久化结果");
-  const importedPage = await gamePage(pid);
-  const restored = await importedPage.evaluate(() => ({
-    slot: GameStorage.currentSlot,
-    id: player.records.gameCreatedTime,
-    infinities: String(player.infinities),
-    eternities: String(player.eternities),
-    realities: player.realities,
-  }));
-  assert.deepEqual(restored, {
-    slot: importResult.slot, ...importResult.expected,
-  });
-  receipt.portableSaveImport = "PASS";
-  receipt.portableSaveSha256 = createHash("sha256").update(fixtureBytes).digest("hex");
-  return { page: importedPage, pid };
+  return {
+    slot: importResult.slot,
+    progress: importResult.expected,
+    sha256: createHash("sha256").update(fixtureBytes).digest("hex"),
+  };
 }
 
-async function checkManagedRollbackAfterRestart(page, previousPid) {
+async function checkSaveRestarts(page, previousPid, portableImport) {
   const staged = await page.evaluate(async () => {
     const emptySlot = [0, 1, 2].find(slot => !GameStorage.saves[slot]);
     if (emptySlot === undefined) throw new Error("托管恢复测试需要独立空槽");
@@ -171,10 +158,14 @@ async function checkManagedRollbackAfterRestart(page, previousPid) {
     takeOverAndSave();
     executor.setEnabled(false);
     const pending = activeSave(uncommitted);
+    const rollbackKey = `oreki.managedAutobuyerOriginals:${GameStorage.currentSlot}:${stored.records.gameCreatedTime}:snapshots`;
+    // 模拟强停后 WebView 恢复索引不可用，只允许从实际设备提交读出原值。
+    localStorage.removeItem(rollbackKey);
     return {
       slot: GameStorage.currentSlot,
       id: stored.records.gameCreatedTime,
       committedId: stored.records.orekiAutobuyerRollbackId,
+      embeddedId: stored.records.orekiAutobuyerRollback?.commitId,
       pendingId: pending.records.orekiAutobuyerRollbackId,
       sameGameState: stored.lastUpdate === pending.lastUpdate &&
         JSON.stringify(stored.auto) === JSON.stringify(pending.auto),
@@ -187,25 +178,71 @@ async function checkManagedRollbackAfterRestart(page, previousPid) {
   assert.equal(staged.pendingDiffersFromDevice, true, "浏览器缓存与设备记录应处于不同提交");
   assert.match(staged.committedId, /^[a-f0-9]{32}$/);
   assert.match(staged.pendingId, /^[a-f0-9]{32}$/);
+  assert.equal(staged.embeddedId, staged.committedId, "设备提交应包含自身的恢复记录");
   assert.notEqual(staged.pendingId, staged.committedId);
 
   adb("am", "force-stop", app);
   start();
   const restartedPid = readAndroidApplicationPid(device, app);
   assert.notEqual(restartedPid, previousPid, "需要在新进程检查设备真实落盘结果");
-  const restored = await (await gamePage(restartedPid)).evaluate(() => ({
-    slot: GameStorage.currentSlot,
-    id: player.records.gameCreatedTime,
-    commitId: player.records.orekiAutobuyerRollbackId,
-    settings: [1, 2].map(tier => {
-      const autobuyer = Autobuyer.antimatterDimension(tier);
-      return [autobuyer.isActive, autobuyer.mode];
-    }),
-  }));
-  assert.deepEqual(restored, {
-    slot: staged.slot, id: staged.id, commitId: staged.committedId, settings: [[false, 1], [true, 10]],
-  });
-  receipt.managedAutobuyerRollback = "PASS";
+  const restartedPage = await gamePage(restartedPid);
+  const failures = [];
+  receipt.managedAutobuyerRollback = "FAIL";
+  try {
+    const managed = await restartedPage.evaluate(() => {
+      GameIntervals.stop();
+      // 从刚启动的托管存档读取原值，然后才切换到另一槽位。
+      OrekiSmartExecutor.setEnabled(false);
+      return {
+        slot: GameStorage.currentSlot,
+        id: player.records.gameCreatedTime,
+        commitId: player.records.orekiAutobuyerRollbackId,
+        settings: [1, 2].map(tier => {
+          const autobuyer = Autobuyer.antimatterDimension(tier);
+          return [autobuyer.isActive, autobuyer.mode];
+        }),
+      };
+    });
+    assert.deepEqual(managed, {
+      slot: staged.slot, id: staged.id, commitId: staged.committedId, settings: [[false, 1], [true, 10]],
+    });
+    receipt.managedAutobuyerRollback = "PASS";
+  } catch (error) {
+    failures.push(new Error(`托管恢复：${error.message}`, { cause: error }));
+  }
+
+  receipt.portableSaveImport = "FAIL";
+  try {
+    const portable = await restartedPage.evaluate(async portableSlot => {
+      GameIntervals.stop();
+      // 两个独立槽位共用一次物理重启。先读设备存档，再走生产入口切槽。
+      const deviceSave = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
+      const importedSlot = GameSaveSerializer.deserialize(deviceSave).saves[portableSlot];
+      const progressOf = save => ({
+        id: save.records.gameCreatedTime,
+        infinities: String(save.infinities),
+        eternities: String(save.eternities),
+        realities: save.realities,
+      });
+      GameStorage.offlineEnabled = false;
+      GameStorage.loadSlot(portableSlot);
+      return {
+        persisted: progressOf(importedSlot), loaded: progressOf(player), slot: GameStorage.currentSlot,
+      };
+    }, portableImport.slot);
+    assert.deepEqual(portable, {
+      persisted: portableImport.progress, loaded: portableImport.progress, slot: portableImport.slot,
+    });
+    receipt.portableSaveImport = "PASS";
+    receipt.portableSaveSha256 = portableImport.sha256;
+  } catch (error) {
+    failures.push(new Error(`导入槽恢复：${error.message}`, { cause: error }));
+  }
+
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(failures, failures.map(error => error.message).join("\n"));
+  }
 }
 
 try {
@@ -257,9 +294,10 @@ try {
   receipt.checkpoint = { slot: latest.slot, savedUpdate: latest.savedUpdate, loadedUpdate: restored.loadedUpdate };
   receipt.processRestart = "PASS";
   receipt.portableSaveImport = "FAIL";
-  const imported = await checkPortableSaveImport(restartedPage, restartedPid);
+  const portableImport = await stagePortableSaveImport(restartedPage);
+  receipt.portableSaveImport = "NOT RUN";
   receipt.managedAutobuyerRollback = "FAIL";
-  await checkManagedRollbackAfterRestart(imported.page, imported.pid);
+  await checkSaveRestarts(restartedPage, restartedPid, portableImport);
 } catch (error) {
   receipt.failure = String(error.message);
   throw error;

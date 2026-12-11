@@ -139,3 +139,130 @@ test("导入存档后旧符文批次停止，保留新存档的进度和计时�
     progressKept: true, glyphsKept: true, timerRunning: true, runnerAvailable: true,
   });
 });
+
+test("符文筛选导入拒绝不完整的词条预览并保留玩家设置", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const fixture = await page.evaluate(() => {
+    GameIntervals.stop();
+    const current = player.reality.glyphs.filter;
+    const altered = JSON.parse(JSON.stringify(current));
+    const firstType = ALCHEMY_BASIC_GLYPH_TYPES[0];
+    altered.types[firstType].effectScores[0] = -25;
+    const groups = ALCHEMY_BASIC_GLYPH_TYPES.map(type => {
+      const info = altered.types[type];
+      return [info.rarity, info.score, info.effectCount, info.specifiedMask, info.effectScores.join("/")].join(",");
+    });
+    const encode = values => GameSaveSerializer.encodeText(
+      [altered.select, altered.simple, altered.trash, ...values].join("|"), "glyph filter");
+    const incomplete = groups.slice();
+    incomplete[0] = incomplete[0].split(",").slice(0, 4).join(",");
+    Modal.importFilter.show();
+    return { noType: encode(groups.slice(0, -1)), noScore: encode(incomplete), valid: encode(groups), firstType };
+  });
+  const input = page.locator(".c-modal-import__input");
+  for (const invalid of [fixture.noType, fixture.noScore]) {
+    await input.fill(invalid);
+    await expect(page.getByText("导入的符文筛选无效")).toBeVisible();
+    await expect(page.getByRole("button", { name: "导入", exact: true })).toHaveCount(0);
+    await input.press("Enter");
+    expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
+  }
+  await input.fill(fixture.valid);
+  await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await input.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
+  expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
+  await input.press("Enter");
+  expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(-25);
+  expect(errors).toEqual([]);
+});
+
+test("符文筛选从界面导出后可重新导入小数词条阈值", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => {
+    player.realities = 1;
+    EffarigUnlock.glyphFilter.unlock();
+    AutoGlyphProcessor.scoreMode = AUTO_GLYPH_SCORE.EFFECT_COUNT;
+    Tab.reality.glyphs.show(true);
+    document.addEventListener("copy", event => {
+      document.body.dataset.exportedGlyphFilter = document.activeElement.value;
+      event.preventDefault();
+    }, { once: true });
+  });
+  await page.getByRole("button", { name: "符文筛选", exact: true }).click();
+  const effectCount = page.getByRole("spinbutton").and(page.locator(".c-auto-sac-effect-tab__input"));
+  await effectCount.fill("2.5");
+  await effectCount.blur();
+  await page.locator(".c-filter-extra-btns .fa-file-export").click();
+  const exported = await page.locator("body").getAttribute("data-exported-glyph-filter");
+  expect(exported).toBeTruthy();
+  await effectCount.fill("1");
+  await effectCount.blur();
+  await expect(effectCount).toHaveValue("1");
+
+  await page.locator(".c-filter-extra-btns .fa-file-import").click();
+  await page.locator(".c-modal-import__input").fill(exported);
+  const importButton = page.getByRole("button", { name: "导入", exact: true });
+  await expect(importButton).toBeVisible();
+  await expect(page.locator(".c-modal-import__save-info")).toContainText("1 ➜ 2.5");
+  await importButton.click();
+  await expect(effectCount).toHaveValue("2.5");
+});
+
+test("符文预设腾挪共有匹配并只报告实际装备成功", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const { default: panel } = await import("/src/components/tabs/glyphs/sidebar/GlyphSetSavePanel.js");
+    GameIntervals.stop();
+    player.reality.upgradeBits |= 1 << RealityUpgrade(9).id;
+    Glyphs.refreshActive();
+    const glyph = (effects, level) => ({
+      ...GlyphGenerator.startingGlyph({ actualLevel: level, rawLevel: level }),
+      effects: makeGlyphEffectBitmask(effects),
+    });
+    const first = "powerpow";
+    const second = "powermult";
+    const third = "powerdimboost";
+    const onlyFirst = glyph([first], 30);
+    const shared = glyph([first, second, third], 30);
+    const onlyLastTwo = glyph([second, third], 30);
+    [onlyFirst, shared, onlyLastTwo].forEach(item => Glyphs.addToInventory(item));
+    const reports = [];
+    const notify = GameUI.notify;
+    const originalSuccess = notify.success;
+    const originalError = notify.error;
+    notify.success = message => reports.push({ success: true, message });
+    notify.error = message => reports.push({ success: false, message });
+    const state = { ...panel.methods, effects: true, level: true, rarity: true, setName: () => "回归配置" };
+    try {
+      state.loadGlyphSet([glyph([first], 30), glyph([second], 29), glyph([third], 28)], 0);
+      const equipped = [onlyFirst, onlyLastTwo, shared].map(item => Glyphs.active.includes(item));
+      const firstSuccess = reports.at(-1)?.success;
+      Glyphs.unequipAll();
+      const restricted = { ...glyph(["effarigrm"], 30), type: "effarig" };
+      Glyphs.addToInventory(restricted);
+      player.celestials.pelle.doomed = true;
+      PelleRifts.vacuum.totalFill = new Decimal("1e10");
+      Glyphs.refreshActive();
+      if (Glyphs.activeSlotCount !== 1) throw new Error("预设验收需要毁灭态已开放的基础符文槽");
+      state.loadGlyphSet([{ ...restricted }], 0);
+      return {
+        equipped,
+        firstSuccess,
+        blockedAppearsMissing: reports.at(-1)?.success === false && reports.at(-1).message.includes("1 个"),
+        blockedStaysInInventory: Glyphs.inventoryList.includes(restricted),
+      };
+    } finally {
+      notify.success = originalSuccess;
+      notify.error = originalError;
+    }
+  });
+  expect(result).toEqual({
+    equipped: [true, true, true], firstSuccess: true,
+    blockedAppearsMissing: true, blockedStaysInInventory: true,
+  });
+});

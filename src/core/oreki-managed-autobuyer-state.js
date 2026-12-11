@@ -662,44 +662,41 @@ function snapshotFingerprint(save) {
   return sha512_256(JSON.stringify([save.records.gameCreatedTime, save.lastUpdate, save.auto]));
 }
 
+function isRollbackSnapshot(entry) {
+  return Number.isSafeInteger(entry?.revision) && entry.revision > 0 &&
+    typeof entry.fingerprint === "string" && entry.fields && typeof entry.fields === "object" &&
+    !Array.isArray(entry.fields);
+}
+
 function readRollbackSnapshots(key) {
   try {
     const saved = JSON.parse(globalThis.localStorage?.getItem(key) ?? "null");
     if (Array.isArray(saved?.pending)) {
-      const isSnapshot = entry => Number.isSafeInteger(entry?.revision) && entry.revision > 0 &&
-        typeof entry.fingerprint === "string" && entry.fields && typeof entry.fields === "object" &&
-        !Array.isArray(entry.fields);
       return {
-        confirmed: isSnapshot(saved.confirmed) ? saved.confirmed : null,
-        mirror: isSnapshot(saved.mirror) ? saved.mirror : null,
-        pending: saved.pending.filter(isSnapshot),
+        confirmed: isRollbackSnapshot(saved.confirmed) ? saved.confirmed : null,
+        mirror: isRollbackSnapshot(saved.mirror) ? saved.mirror : null,
+        pending: saved.pending.filter(isRollbackSnapshot),
       };
     }
   } catch (e) { /* 旧格式或损坏快照交由原有恢复路径处理 */ }
   return { confirmed: null, mirror: null, pending: [] };
 }
 
-function writeRollbackSnapshots(key, state) {
-  try {
-    const storage = globalThis.localStorage;
-    if (!storage) return false;
-    if (!state.confirmed && !state.mirror && state.pending.length === 0) storage.removeItem(key);
-    else storage.setItem(key, JSON.stringify(state));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function readSavedAutobuyerRollback(save, slot) {
   if (!save?.auto || !Number.isFinite(save.records?.gameCreatedTime) || !Number.isInteger(slot)) return null;
   const saveKey = slot + ":" + save.records.gameCreatedTime;
-  const ledger = readRollbackSnapshots(rollbackSnapshotStorageKey(saveKey));
   const commitId = save.records.orekiAutobuyerRollbackId;
+  const embedded = save.records.orekiAutobuyerRollback;
+  // 新存档的回滚记录与存档载荷同事务，老版本的旁路索引仅用于读取。
+  if (isRollbackSnapshot(embedded) && embedded.commitId === commitId &&
+      embedded.fingerprint === snapshotFingerprint(save)) {
+    return { saveKey, fields: embedded.fields };
+  }
+
+  const ledger = readRollbackSnapshots(rollbackSnapshotStorageKey(saveKey));
   if (commitId === undefined && !ledger.confirmed && !ledger.mirror && ledger.pending.length === 0) return null;
   const fingerprint = snapshotFingerprint(save);
   const matchesSave = item => item?.fingerprint === fingerprint && item.commitId === commitId;
-  // 新版使用主存档里的提交标识；旧档缺少标识且内容相同，优先使用已确认记录。
   const matched = [ledger.confirmed, ledger.mirror].find(matchesSave) ?? ledger.pending.findLast(matchesSave);
   if (matched) return { saveKey, fields: matched.fields };
   // 带标识的新存档无法匹配时，不能再套用同一槽位的其他恢复记录。
@@ -720,39 +717,26 @@ export function captureManagedAutobuyersSave(save) {
   if (saveKey === null || save !== globalThis.player || !save?.auto) return null;
   const clearRelease = releasedRecords.capture(save.auto);
   const record = STATE.originalRecords.get(saveKey);
-  const key = rollbackSnapshotStorageKey(saveKey);
-  const ledger = readRollbackSnapshots(key);
-  if (!clearRelease && !record && !ledger.confirmed && !ledger.mirror && ledger.pending.length === 0) return null;
-
   const previousCommitId = save.records.orekiAutobuyerRollbackId;
+  const previousSnapshot = save.records.orekiAutobuyerRollback;
+  if (!clearRelease && !record && previousCommitId === undefined && previousSnapshot === undefined) return null;
   const snapshot = {
     commitId: Array.from(crypto.getRandomValues(new Uint8Array(16)),
       byte => byte.toString(16).padStart(2, "0")).join(""),
-    revision: ledger.pending.reduce((highest, item) => Math.max(highest, item.revision),
-      Math.max(ledger.confirmed?.revision ?? 0, ledger.mirror?.revision ?? 0)) + 1,
+    revision: 1,
     fingerprint: snapshotFingerprint(save),
     fields: JSON.parse(JSON.stringify(record?.fields ?? {})),
   };
-  ledger.pending.push(snapshot);
-  if (!writeRollbackSnapshots(key, ledger)) throw new Error("无法保存自动购买器恢复记录");
   save.records.orekiAutobuyerRollbackId = snapshot.commitId;
+  save.records.orekiAutobuyerRollback = snapshot;
 
   return (success, mirrorRetained = false) => {
     if (!success && !mirrorRetained && save.records.orekiAutobuyerRollbackId === snapshot.commitId) {
       if (previousCommitId === undefined) delete save.records.orekiAutobuyerRollbackId;
       else save.records.orekiAutobuyerRollbackId = previousCommitId;
+      if (previousSnapshot === undefined) delete save.records.orekiAutobuyerRollback;
+      else save.records.orekiAutobuyerRollback = previousSnapshot;
     }
-    const current = readRollbackSnapshots(key);
-    current.pending = current.pending.filter(item => item.commitId !== snapshot.commitId);
-    if (success && (!current.confirmed || snapshot.revision > current.confirmed.revision)) {
-      current.confirmed = snapshot;
-      current.pending = current.pending.filter(item => item.revision > snapshot.revision);
-      if ((current.mirror?.revision ?? 0) <= snapshot.revision) current.mirror = null;
-    } else if (!success && mirrorRetained) {
-      // 设备提交失败时，仍能从浏览器镜像启动；只保留镜像当前指向的恢复记录。
-      current.mirror = snapshot;
-    }
-    writeRollbackSnapshots(key, current);
     if (success) clearRelease?.();
   };
 }
