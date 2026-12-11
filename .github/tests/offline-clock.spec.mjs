@@ -73,3 +73,29 @@ test("离线黑洞估算、微步切分与实际相位推进采用同一时间�
   expect(result.splits).toBe(50);
   expect(result.advancedPhaseMs).toBeCloseTo(40000, 4);
 });
+
+test("离线黑洞活跃段保留非黑洞的基础速度倍率", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.celestials.pelle.rebuyables.timeSpeedMult = 2;
+    player.records.realTimePlayed = 60000;
+    player.blackHolePause = false;
+    player.blackHole[0].unlocked = true;
+    player.blackHole[0].phase = BlackHole(1).interval - 2;
+    const base = getGameSpeedupFactor();
+    const withBlackHole = getGameSpeedupFactor(undefined, 1);
+    const speedups = BlackHoles.calculateSpeedups();
+    const gameTime = BlackHoles.calculateGameTimeFromRealTime(4, speedups);
+    const [tickSeconds, tickSpeedup] = BlackHoles.calculateOfflineTick(4, 1, 0.0001);
+    return { base, withBlackHole, speedups, gameTime, tickSeconds, tickSpeedup };
+  });
+  expect(result.base).toBeGreaterThan(1);
+  expect(result.withBlackHole).toBeGreaterThan(result.base);
+  expect(result.speedups[0]).toBeCloseTo(result.base, 8);
+  expect(result.speedups[1]).toBeCloseTo(result.withBlackHole, 8);
+  expect(result.gameTime).toBeCloseTo(2 * (result.base + result.withBlackHole), 8);
+  expect(result.tickSeconds).toBe(4);
+  expect(result.tickSpeedup).toBeCloseTo(result.gameTime / 4, 8);
+});
