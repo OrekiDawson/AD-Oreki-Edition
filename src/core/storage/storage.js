@@ -383,19 +383,31 @@ export const GameStorage = {
     };
     const save = root.saves[root.current];
     let settleAutobuyers;
+    let mirroredSave;
     const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(save?.auto?.bigCrunch);
     const confirmRelease = () => {
       settleAutobuyers?.(true);
       confirmCrunch?.();
     };
+    const rejectRelease = () => {
+      if (!settleAutobuyers) return;
+      let mirrorRetained = mirroredSave !== undefined;
+      if (mirrorRetained) {
+        try {
+          mirrorRetained = localStorage.getItem(this.localStorageKey) === mirroredSave;
+        } catch { /* 无法读取时保留可能仍可启动的镜像恢复记录。 */ }
+      }
+      settleAutobuyers(false, mirrorRetained);
+    };
     try {
       settleAutobuyers = ManagedAutobuyers.captureManagedAutobuyersSave(save);
       const encoded = GameSaveSerializer.serialize(root);
       localStorage.setItem(this.localStorageKey, encoded);
+      mirroredSave = encoded;
       if (this.clientSaveJournal) {
         this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);
         this.clientSaveCommit.then(confirmRelease, error => {
-          settleAutobuyers?.(false);
+          rejectRelease();
           console.error("Android 存档持久化失败", error);
           GameUI.notify.error("存档未写入设备，请重试保存");
         });
@@ -403,7 +415,7 @@ export const GameStorage = {
         confirmRelease();
       }
     } catch (error) {
-      settleAutobuyers?.(false);
+      rejectRelease();
       throw error;
     }
     const pending = this.pendingImportSteamSync;

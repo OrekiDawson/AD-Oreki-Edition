@@ -198,3 +198,43 @@ test("暂存恢复记录失败时保留已提交存档，恢复写入后可重�
   });
   expect(result).toEqual({ rejected: true, previousSaveKept: true, retryCommitted: true });
 });
+
+test("首次 Android 写盘失败后，浏览器镜像仍能恢复托管前设置", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const staged = await page.evaluate(async () => {
+    GameIntervals.stop();
+    OrekiSmartExecutor.setEnabled(true);
+    player.auto.autobuyersOn = true;
+    const dimension = Autobuyer.antimatterDimension(1);
+    dimension.isActive = false;
+    dimension.mode = AUTOBUYER_MODE.BUY_SINGLE;
+    const state = OrekiManagedAutobuyerState;
+    state.applyAll({ tick: state.debugState().lastTick + 1 });
+    GameStorage.clientSaveJournal = {
+      write() { return Promise.reject(new Error("首次设备写入失败")); },
+    };
+    const failed = [];
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!GameStorage.save(true)) throw new Error("浏览器镜像未写入");
+      failed.push(await GameStorage.clientSaveCommit.then(() => false, () => true));
+    }
+    OrekiSmartExecutor.setEnabled(false);
+    const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
+    const mirror = root.saves[root.current];
+    const key = `oreki.managedAutobuyerOriginals:${root.current}:${mirror.records.gameCreatedTime}:snapshots`;
+    const ledger = JSON.parse(localStorage.getItem(key));
+    return {
+      failed,
+      matching: mirror.records.orekiAutobuyerRollbackId === ledger?.mirror?.commitId,
+      pending: ledger?.pending.length,
+    };
+  });
+  expect(staged).toEqual({ failed: [true, true, true], matching: true, pending: 0 });
+  await page.reload();
+  await expect(page.locator("#loading")).toBeHidden();
+  expect(await page.evaluate(() => ({
+    active: Autobuyer.antimatterDimension(1).isActive,
+    mode: Autobuyer.antimatterDimension(1).mode,
+  }))).toEqual({ active: false, mode: 1 });
+});
