@@ -192,6 +192,10 @@ test("符文筛选导入拒绝不完整的词条预览并保留玩家设置", as
   }
   await input.fill(fixture.valid);
   await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await input.blur();
+  await page.keyboard.press("Enter");
+  await expect(input).toBeVisible();
+  expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
   await input.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
   expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
   await input.press("Enter");
