@@ -1,5 +1,38 @@
 import { test, expect } from "@playwright/test";
 
+test("复兴调度用实际余额购买批量挑战路线的相邻节点", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const 结果 = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.realities = 1;
+    player.auto.autobuyersOn = true;
+    Currency.perkPoints.value = 2;
+    Perk.firstPerk.purchase();
+    const 托管 = OrekiPerkAutomation;
+    const 批量节点 = Perk.studyECBulk;
+    const 直接购买被阻止 = !批量节点.canBeBought;
+    const 选择 = 托管._pickNext();
+    const 已购相邻节点 = 托管.buyPerks();
+    return {
+      直接购买被阻止,
+      目标是批量节点: 选择.targetId === 批量节点.id,
+      已购相邻节点,
+      相邻节点正确: Perk.bypassEC5Lock.isBought,
+      批量节点仍未购买: !批量节点.isBought,
+      余额: Currency.perkPoints.value,
+    };
+  });
+  expect(结果).toEqual({
+    直接购买被阻止: true,
+    目标是批量节点: true,
+    已购相邻节点: true,
+    相邻节点正确: true,
+    批量节点仍未购买: true,
+    余额: 0,
+  });
+});
+
 test("running challenge is not completed without reaching its goal", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
