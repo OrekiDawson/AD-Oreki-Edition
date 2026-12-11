@@ -62,6 +62,56 @@ class DependabotReviewTests(TestCase):
                     read.return_value = [{"check_runs": checks}]
                     self.assertEqual(kody_skipped_for_license(REPO, SOURCE), expected)
 
+    def test_real_pr_gates_follow_dependency_impact(self):
+        import json
+
+        base = "b" * 40
+        pr = {
+            "state": "open", "draft": False, "user": BOT, "head": {"sha": SOURCE, "repo": {"id": REPO_ID}},
+            "base": {"ref": "main", "repo": {"id": REPO_ID}},
+        }
+
+        def read_blob(endpoint, *_args):
+            if "/package-lock.json?" not in endpoint:
+                return b"{}" if "/package.json?" in endpoint else b"[package]"
+            version = "1.0.1" if endpoint.endswith(SOURCE) else "1.0.0"
+            lock = {"lockfileVersion": 3, "packages": {
+                "": {"devDependencies": {"test-runner": version}},
+                "node_modules/test-runner": {"dev": True, "version": version},
+                "node_modules/number-engine": {"version": version if production_change else "1.0.0"},
+            }}
+            return json.dumps(lock).encode()
+
+        cases = [
+            ({"npm"}, False, set(), False),
+            ({"npm"}, True, set(), True),
+            ({"core"}, False, {"Windows 安装并验证客户端窗口"}, True),
+            ({"tauri"}, False, {"Windows 安装并验证客户端窗口", "Android 双 ABI Debug APK"}, False),
+        ]
+        with (mock.patch("check_dependabot_review.github") as github,
+              mock.patch("check_dependabot_review.request_github", side_effect=read_blob),
+              mock.patch("check_dependabot_review.trusted_scope") as select_scope,
+              mock.patch("check_dependabot_review.matching_run", return_value=12) as checks,
+              mock.patch("check_dependabot_review.find_result") as long_run,
+              mock.patch("check_dependabot_review.kody_skipped_for_license", return_value=False)):
+            for scope, production_change, client_checks, requires_long_run in cases:
+                with self.subTest(scope=scope, production_change=production_change):
+                    github.side_effect = [pr, {"commit": {"sha": base}}, {"merge_base_commit": {"sha": base}}]
+                    select_scope.return_value = scope
+                    checks.reset_mock()
+                    long_run.reset_mock(return_value=True)
+                    long_run.return_value = None
+                    decision, _, _ = evaluate(REPO, REPO_ID, 20, SOURCE)
+                    client_jobs = set().union(*(call.args[-1] for call in checks.call_args_list
+                                                if call.args[2].endswith(("android-client-ci.yml", "windows-client-ci.yml"))))
+                    self.assertEqual(client_jobs, client_checks)
+                    if requires_long_run:
+                        self.assertEqual(decision, "waiting")
+                        long_run.assert_called_once_with(REPO, REPO_ID, SOURCE, "web", "wasm", require_pass=True)
+                    else:
+                        self.assertEqual(decision, "review")
+                        long_run.assert_not_called()
+
     def test_long_run_requires_a_legitimate_in_budget_pass(self):
         from hashlib import sha256
         from io import BytesIO

@@ -47,6 +47,17 @@ def stable_manifest(source, path, allowed):
     return {key: value for key, value in data.items() if key not in allowed}
 
 
+def production_npm_dependencies(contents):
+    lock = json.loads(contents)
+    if lock["lockfileVersion"] != 3:
+        raise ValueError("unsupported npm lockfile version")
+    packages = lock["packages"]
+    root = packages[""]
+    requirements = {key: root.get(key, {}) for key in ("dependencies", "optionalDependencies", "peerDependencies")}
+    graph = {path: entry for path, entry in packages.items() if path and entry.get("dev") is not True}
+    return requirements, graph
+
+
 def trusted_scope(repository, pr, source):
     number = pr["number"]
     path = f"repos/{repository}/pulls/{number}"
@@ -119,15 +130,14 @@ def evaluate(repository, repo_id, number, source):
     comparison = github(f"repos/{repository}/compare/{base}...{source}?per_page=1")
     if comparison["merge_base_commit"]["sha"] != base:
         return "waiting", "", waiting
+    def read_blob(path, ref):
+        return request_github(f"repos/{repository}/contents/{path}?ref={ref}",
+                              "-H", "Accept: application/vnd.github.raw")
+
     for path, (lock, allowed) in MANIFESTS.items():
         if LOCKS[lock] not in scope:
             continue
-
-        def manifest(ref):
-            return request_github(f"repos/{repository}/contents/{path}?ref={ref}",
-                                  "-H", "Accept: application/vnd.github.raw")
-
-        if stable_manifest(manifest(base), path, allowed) != stable_manifest(manifest(source), path, allowed):
+        if stable_manifest(read_blob(path, base), path, allowed) != stable_manifest(read_blob(path, source), path, allowed):
             return "ordinary", "", ""
 
     required = {REVIEW_WORKFLOW: {CHECKS[item] for item in scope}}
@@ -136,16 +146,21 @@ def evaluate(repository, repo_id, number, source):
     if "core" in scope:
         required[".github/workflows/oreki-core-ci.yml"] = {"原生与 WASM 托管节拍验证"}
         required[".github/workflows/web-static-candidate.yml"] = {"构建静态站点和共享 WASM"}
+    if "tauri" in scope:
+        required[".github/workflows/android-client-ci.yml"] = {"Android 双 ABI Debug APK"}
     if scope & {"core", "tauri"}:
-        required[".github/workflows/android-client-ci.yml"] = {"Android API 37 安装与活动恢复"}
         required[".github/workflows/windows-client-ci.yml"] = {"Windows 安装并验证客户端窗口"}
 
     runs = [matching_run(repository, repo_id, workflow, source, base, number, names)
             for workflow, names in required.items()]
     if not all(runs):
         return "waiting", "", waiting
-    for platform in ("web", "android-webview") if "core" in scope else ("android-webview",) if "tauri" in scope else ():
-        run = find_result(repository, repo_id, source, platform, "wasm", require_pass=True)
+    npm_affects_production = "npm" in scope and (
+        production_npm_dependencies(read_blob("package-lock.json", base)) !=
+        production_npm_dependencies(read_blob("package-lock.json", source))
+    )
+    if "core" in scope or npm_affects_production:
+        run = find_result(repository, repo_id, source, "web", "wasm", require_pass=True)
         if not run:
             return "waiting", "", waiting
         runs.append(run)
