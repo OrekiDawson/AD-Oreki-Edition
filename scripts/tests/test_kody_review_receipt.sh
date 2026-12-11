@@ -89,9 +89,26 @@ gh() {
         }]}] | if $state == "missing" then [ {check_runs: []} ] else . end'
       ;;
     *'/pulls/1/files?'*) printf '%s\n' '[[{"filename":"AGENTS.md","status":"modified"}]]' ;;
-    *'/annotations?'*|*'/issues/1/comments?'*) printf '%s\n' '[[]]' ;;
-    *' graphql '*) jq -nc --arg sha "$TEST_REVIEW_SHA" '
-      [{data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads: {nodes: []}}}}}]' ;;
+    *'/annotations?'*)
+      [[ "${TEST_GATE_STATE:-clear}" != annotation_api_down ]] || return 1
+      if [[ "${TEST_GATE_STATE:-clear}" == blocking_annotation ]]; then
+        printf '%s\n' '[[{"annotation_level":"failure"}]]'
+      else
+        printf '%s\n' '[[]]'
+      fi
+      ;;
+    *'/issues/1/comments?'*)
+      [[ "${TEST_GATE_STATE:-clear}" != comment_api_down ]] || return 1
+      printf '%s\n' '[[]]'
+      ;;
+    *' graphql '*)
+      [[ "${TEST_GATE_STATE:-clear}" != thread_api_down ]] || return 1
+      jq -nc --arg sha "$TEST_REVIEW_SHA" --arg gate "${TEST_GATE_STATE:-clear}" '
+        if $gate == "thread_data_missing" then [{data: {repository: null}}]
+        else [{data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads: {
+          nodes: (if $gate == "unresolved_thread" then [{isResolved: false}] else [] end)
+        }}}}}] end'
+      ;;
     *) echo "Unexpected GitHub API call: $*" >&2; return 1 ;;
   esac
 }
@@ -117,3 +134,13 @@ for state_and_code in failure:1 waiting:2 unreachable:3 license:3 missing:4 exem
   [[ "$actual" == "$expected" ]] || { echo "FAIL: $state expected $expected, got $actual"; exit 1; }
 done
 echo "PASS: official review status and verified exemption remain distinct"
+
+for state_and_code in annotation_api_down:3 blocking_annotation:1 thread_api_down:3 thread_data_missing:3 \
+  unresolved_thread:1 comment_api_down:3; do
+  state="${state_and_code%:*}"
+  expected="${state_and_code#*:}"
+  actual=0
+  TEST_GATE_STATE="$state" TEST_RECEIPT_REPO_ID=12345 bash "$root/scripts/check_kody_review.sh" "$sha" 1 || actual=$?
+  [[ "$actual" == "$expected" ]] || { echo "FAIL: $state expected $expected, got $actual"; exit 1; }
+done
+echo "PASS: additional evidence read failures remain distinct from actual merge blockers"

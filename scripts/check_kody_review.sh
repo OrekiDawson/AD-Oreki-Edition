@@ -70,9 +70,14 @@ case "$(jq -r '.conclusion' <<< "$receipt")" in
   *) echo '失败 · 官方 Kody 审查未通过'; exit 1 ;;
 esac
 
-if ! gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/check-runs/$check/annotations?per_page=100" |
-  jq -e 'all(.[][]; .annotation_level != "failure")' >/dev/null; then
-  echo 'Kody 回执含阻断注释，或注释不可读'
+if ! annotations="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/check-runs/$check/annotations?per_page=100")" ||
+  ! jq -e 'type == "array" and length > 0 and all(.[]; type == "array" and
+    all(.[]; .annotation_level | type == "string"))' <<< "$annotations" >/dev/null; then
+  echo '不可用 · 无法读取 Kody 回执注释'
+  exit 3
+fi
+if ! jq -e 'all(.[][]; .annotation_level != "failure")' <<< "$annotations" >/dev/null; then
+  echo '失败 · Kody 回执含阻断注释'
   exit 1
 fi
 
@@ -87,22 +92,28 @@ query='query($owner:String!, $repo:String!, $number:Int!, $endCursor:String) {
     }
   } }
 }'
-if ! gh api graphql --paginate --slurp -f query="$query" -f owner="${GITHUB_REPOSITORY%/*}" \
-  -f repo="${GITHUB_REPOSITORY#*/}" -F number="$number" |
-  jq -e --arg sha "$head_sha" '
-    length > 0 and all(.[].data.repository.pullRequest;
-      .headRefOid == $sha and .reviewDecision != "CHANGES_REQUESTED" and
-      (.reviewThreads.nodes | type == "array") and all(.reviewThreads.nodes[]; .isResolved == true))
-  ' >/dev/null; then
-  echo 'PR HEAD 已变化、存在未解决线程或变更请求，或无法读取审查状态'
+if ! review_pages="$(gh api graphql --paginate --slurp -f query="$query" -f owner="${GITHUB_REPOSITORY%/*}" \
+  -f repo="${GITHUB_REPOSITORY#*/}" -F number="$number")" ||
+  ! jq -e 'type == "array" and length > 0 and all(.[];
+    ((.errors // []) | length == 0) and
+    (.data.repository.pullRequest | (.headRefOid | type == "string") and
+      (.reviewThreads.nodes | type == "array" and all(.[]; .isResolved | type == "boolean"))))
+  ' <<< "$review_pages" >/dev/null; then
+  echo '不可用 · 无法完整读取 PR 审查线程'
+  exit 3
+fi
+if ! jq -e --arg sha "$head_sha" 'all(.[].data.repository.pullRequest;
+    .headRefOid == $sha and .reviewDecision != "CHANGES_REQUESTED" and all(.reviewThreads.nodes[]; .isResolved == true))
+  ' <<< "$review_pages" >/dev/null; then
+  echo '失败 · PR HEAD 已变化或仍有未解决线程、变更请求'
   exit 1
 fi
 
 # A top-level Kody finding has no review thread to resolve. Require the owner
 # to record the disposition against both its comment ID and the reviewed SHA.
 if ! comments="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$number/comments?per_page=100")"; then
-  echo '无法读取 PR 主评论，请检查 GitHub API 错误及 Issues 读取权限'
-  exit 1
+  echo '不可用 · 无法读取 PR 主评论'
+  exit 3
 fi
 if ! jq -e --arg sha "$head_sha" '
     [.[][]] as $comments |

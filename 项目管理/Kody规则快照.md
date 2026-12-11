@@ -26,6 +26,6 @@
 
 ## CI 与 Ruleset
 
-- [主工程 Ruleset 29127616](https://github.com/OrekiDawson/AD-Oreki-Edition/rules/29127616) 要求官方 App 413034 的 `Kody Code Review` 和线程解决。独立回执候选区分官方状态和明确批准的例外，待主干上线、实测可达后再迁移必需检查。
+- [主工程 Ruleset 29127616](https://github.com/OrekiDawson/AD-Oreki-Edition/rules/29127616) 要求官方 App 413034 的 `Kody Code Review` 和线程解决。独立回执候选区分官方状态和明确批准的例外。注释、审查线程或主评论接口读取失败显示不可用，有证据的阻断注释、未解决线程或变更请求则保持失败。候选待主干上线并实测可达，再迁移必需检查。
 - [Wiki Ruleset 27850425](https://github.com/OrekiDawson/AD-Oreki-Wiki/rules/27850425) 强制最新 main、线程和 `Wiki PR CI`、`Kody Review Gate`。[#187](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/187) 已合并部署。Dependabot 关闭 #184，由 [#188](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/188) 承接。#188 在 `05888345023b7fec4461c4d53c1370fd486dee33` 的官方审查因 User Not Licensed 跳过，`Wiki PR CI`、浏览器与两项 Socket 检查通过。测试合并提交曾得到 neutral，PR HEAD 的必需检查 [149316363557](https://github.com/OrekiDawson/AD-Oreki-Wiki/runs/149316363557) 仍为 failure，修复候选须部署后验证当前 HEAD。[#183](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/183) 等机器人更新至最新 main。
 - [Web 发布历史 Ruleset](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/rules/27178564) 仍在归档仓。旧手工触发工作流 424220694 回读为 `disabled_manually`。真实发布和 Kody 自动触发需要在适用的可写仓核验。
