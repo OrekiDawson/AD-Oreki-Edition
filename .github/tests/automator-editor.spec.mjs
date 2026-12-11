@@ -399,6 +399,24 @@ test("触屏能够拖动自动机分栏，系统取消后可以重新拖动", as
   await page.mouse.move(bounds.x + bounds.width * 0.54, bounds.y + 50, { steps: 3 });
   await page.mouse.up();
   await expect.poll(getPercentage).toBeGreaterThan(53);
+
+  // 让第二个输入可命中分隔条，即使上游鼠标遮罩已经显示。
+  await page.addStyleTag({ content: "#split-test .vue-splitter-container-mask { pointer-events: none; }" });
+  for (const finish of ["touchEnd", "touchCancel"]) {
+    const grip = await handle.boundingBox();
+    const leftBefore = await getPercentage();
+    const gripX = grip.x + grip.width / 2;
+    await page.mouse.move(gripX, bounds.y + 50);
+    await page.mouse.down();
+    await send("touchStart", gripX);
+    await send("touchMove", bounds.x + bounds.width * (leftBefore > 50 ? 0.46 : 0.54));
+    await send(finish);
+    expect(await getPercentage()).toBe(leftBefore);
+    const mouseTarget = leftBefore > 50 ? 46 : 54;
+    await page.mouse.move(bounds.x + bounds.width * mouseTarget / 100, bounds.y + 50, { steps: 3 });
+    await expect.poll(getPercentage).toBeCloseTo(mouseTarget, 0);
+    await page.mouse.up();
+  }
 });
 
 test("积木索引重建按 DOM 顺序映射，并保留过渡与页脚语义", async ({ page }) => {
@@ -438,4 +456,190 @@ test("积木索引重建按 DOM 顺序映射，并保留过渡与页脚语义", 
   expect(observed.plain).toEqual([-1, ...mapped, 385]);
   expect(observed.transition).toEqual([...mapped, 385]);
   expect(observed.scans).toBe(0);
+});
+
+test("仅新增自动机常量时显示额外数据提示并尊重忽略选项", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const encoded = await page.evaluate(() => {
+    AutomatorBackend.modifyConstant("legacyDelay", "2");
+    const data = AutomatorBackend.serializeAutomatorData(["附带常量", "", "newDelay:4", 'notify "已运行"']);
+    Modal.importScriptData.show();
+    return GameSaveSerializer.encodeText(data, "automator data");
+  });
+  await page.locator(".c-modal-import__input").fill(encoded);
+  await expect(page.getByText("脚本名称：附带常量", { exact: false })).toBeVisible();
+  const notice = page.getByText("这将导入与该自动机脚本相关的额外数据。", { exact: true });
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "将导入常量" }).click();
+  await expect(notice).toBeHidden();
+  await page.getByRole("button", { name: "将忽略常量" }).click();
+  await expect(notice).toBeVisible();
+});
+
+test("自动机事件日志正常显示距上次事件的时间", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    AutomatorData.clearEventLog();
+    AutomatorData.logCommandEvent("上一条真实日志", 1);
+    AutomatorData.logCommandEvent("下一条真实日志", 2);
+    const { default: EventLog } = await import("/src/components/tabs/automator/AutomatorEventLog.js");
+    const Log = Vue.extend(EventLog);
+    const widget = new Log().$mount();
+    document.body.append(widget.$el);
+    widget.update();
+  });
+  const log = page.locator(".c-automator-docs-page");
+  await expect(log.getByText("下一条真实日志", { exact: true })).toBeVisible({ timeout: 4000 });
+  await log.locator("button.fa-arrow-left").click();
+  await expect(log.getByText("第一个已记录的事件", { exact: false })).toBeVisible();
+  await expect(log.getByText(/上一事件 .* 后/u)).toBeVisible();
+  await log.locator("button.fa-angle-up").click();
+  await expect(log.locator(".c-automator-docs-page__indented").first()).toHaveText("下一条真实日志");
+  expect(await page.evaluate(() => AutomatorData.eventLog.map(event => event.message)))
+    .toEqual(["上一条真实日志", "下一条真实日志"]);
+});
+
+test("载入同编号脚本的存档后以目标存档文本继续编辑", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: TextEditor, AutomatorTextUI } =
+      await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    const id = AutomatorBackend.newScript().id;
+    player.reality.automator.state.editorScript = id;
+    ui.view.tabs.reality.automator.editorScriptID = id;
+    AutomatorBackend.saveScript(id, 'notify "前一存档"');
+    const target = GameSaveSerializer.deserialize(GameSaveSerializer.serialize(player));
+    target.reality.automator.scripts[id].content = 'notify "目标存档"';
+
+    const Editor = Vue.extend(TextEditor);
+    const widget = new Editor({ propsData: { currentScriptId: id } }).$mount();
+    document.body.append(widget.$el);
+    await Vue.nextTick();
+    const firstDocument = AutomatorTextUI.editor.getDoc();
+    const before = firstDocument.getValue();
+    GameStorage.loadPlayerObject(target, { skipOffline: true });
+    GameIntervals.stop();
+    await GameUI.flushPromise;
+    await Vue.nextTick();
+
+    const doc = AutomatorTextUI.editor.getDoc();
+    const loaded = doc.getValue();
+    const distinctDocument = doc !== firstDocument;
+    const undoAfterLoad = AutomatorData.undoBuffer.length;
+    doc.replaceRange('\nnotify "新编辑"', { line: 0, ch: loaded.length }, undefined, "+input");
+    const saved = player.reality.automator.scripts[id].content;
+    widget.$destroy();
+    return { before, loaded, distinctDocument, undoAfterLoad, saved };
+  });
+  expect(result).toEqual({
+    before: 'notify "前一存档"',
+    loaded: 'notify "目标存档"',
+    distinctDocument: true,
+    undoAfterLoad: 0,
+    saved: 'notify "目标存档"\nnotify "新编辑"',
+  });
+});
+
+test("自动机解析负数时保留时间研究范围分隔符", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  expect(pageErrors).toEqual([]);
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { lexer } = await import("/src/core/automator/lexer.js");
+    const { compile } = await import("/src/core/automator/compiler.js");
+    const details = input => {
+      const tokens = lexer.tokenize(input);
+      return { errors: tokens.errors.length, signedOrRange: tokens.tokens
+        .filter(token => ["Dash", "NumberLiteral"].includes(token.tokenType.name))
+        .map(token => [token.tokenType.name, token.image]) };
+    };
+    const condition = 'if AM > -1E-3 {\n  notify "负数比较已执行"\n}';
+    const reports = [];
+    const notify = GameUI.notify.automator;
+    GameUI.notify.automator = message => reports.push(message);
+    try {
+      const compiled = compile(condition);
+      if (compiled.errors.length === 0) {
+        player.reality.automator.forceUnlock = true;
+        const script = AutomatorBackend.newScript();
+        AutomatorBackend.saveScript(script.id, condition);
+        if (AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) {
+          AutomatorBackend.singleStep();
+          AutomatorBackend.singleStep();
+        }
+      }
+      return {
+        condition: details(condition),
+        amount: details("auto infinity -2e5 IP"),
+        ranges: details("studies purchase 11-22, 31 - 33"),
+        execution: reports.some(message => message.includes("负数比较已执行")),
+      };
+    } finally {
+      GameUI.notify.automator = notify;
+    }
+  });
+  expect(pageErrors).toEqual([]);
+  expect(result).toEqual({
+    condition: { errors: 0, signedOrRange: [["NumberLiteral", "-1E-3"]] },
+    amount: { errors: 0, signedOrRange: [["NumberLiteral", "-2e5"]] },
+    ranges: { errors: 0, signedOrRange: [
+      ["NumberLiteral", "11"], ["Dash", "-"], ["NumberLiteral", "22"],
+      ["NumberLiteral", "31"], ["Dash", "-"], ["NumberLiteral", "33"],
+    ] },
+    execution: true,
+  });
+});
+
+test("自动机模板拒绝不存在的预设，并在直接输入时清除旧预设", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    player.timestudy.presets[0] = { name: "旧树", studies: "11,21" };
+    const { default: Template } = await import("/src/components/modals/AutomatorScriptTemplate.js");
+    const TemplateWidget = Vue.extend(Template);
+    const widget = new TemplateWidget({
+      propsData: GameDatabase.reality.automator.templates.scripts[1],
+    }).$mount();
+    document.body.append(widget.$el);
+    window.automatorTemplateProbe = widget;
+  });
+  const panel = page.locator(".c-automator-template-container");
+  const input = panel.locator(".c-automator-template-textbox").first();
+  const readTreeChoice = () => page.evaluate(() => {
+    const widget = window.automatorTemplateProbe;
+    return { current: widget.currentPreset, choice: widget.templateProps.treePreset, tree: widget.templateProps.treeStudies };
+  });
+  await panel.getByRole("button", { name: "旧树", exact: true }).click();
+  expect(await readTreeChoice()).toEqual({ current: "旧树", choice: "旧树", tree: "NAME 旧树" });
+  await input.fill("NAME 不存在");
+  expect(await readTreeChoice()).toEqual({ current: "", choice: null, tree: "NAME 不存在" });
+  await expect(input).toHaveClass(/--invalid/u);
+  await input.fill("ID 0");
+  expect(await readTreeChoice()).toEqual({ current: "", choice: null, tree: "ID 0" });
+  await expect(input).toHaveClass(/--invalid/u);
+  await input.fill("ID 1");
+  expect(await readTreeChoice()).toEqual({ current: "1", choice: "1", tree: "ID 1" });
+  await expect(input).toHaveClass(/--preset/u);
+
+  await panel.getByRole("button", { name: "旧树", exact: true }).click();
+  await input.fill("11,22");
+  expect(await readTreeChoice()).toEqual({ current: "", choice: null, tree: "11,22" });
+  await expect(input).not.toHaveClass(/--preset/u);
+  await panel.locator(".c-automator-template-textbox").nth(1).fill("2");
+  await panel.locator(".c-automator-template-textbox").nth(2).fill("500");
+  const script = await page.evaluate(() => window.automatorTemplateProbe.templateScript.script);
+  expect(script).toContain("purchase 11,22");
+  expect(script).not.toContain("load name 旧树");
+  expect(errors).toEqual([]);
 });

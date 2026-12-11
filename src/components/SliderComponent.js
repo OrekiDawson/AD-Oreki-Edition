@@ -551,6 +551,7 @@ export default {
     bindEvents() {
       document.addEventListener('touchmove', this.moving, { passive: false })
       document.addEventListener('touchend', this.moveEnd, { passive: false })
+      document.addEventListener('touchcancel', this.cancelTouchDrag)
       document.addEventListener('mousedown', this.blurSlider)
       document.addEventListener('mousemove', this.moving)
       document.addEventListener('mouseup', this.moveEnd)
@@ -566,6 +567,7 @@ export default {
     unbindEvents() {
       document.removeEventListener('touchmove', this.moving)
       document.removeEventListener('touchend', this.moveEnd)
+      document.removeEventListener('touchcancel', this.cancelTouchDrag)
       document.removeEventListener('mousedown', this.blurSlider)
       document.removeEventListener('mousemove', this.moving)
       document.removeEventListener('mouseup', this.moveEnd)
@@ -627,7 +629,7 @@ export default {
       }
     },
     blurSlider(e) {
-      const dot = this.isRange ? this.$refs[`dot${this.focusSlider}`] : this.$refs.dot
+      const dot = this.$refs[`dot${this.isRange ? this.focusSlider : 0}`]
       if (!dot || dot === e.target || dot.contains(e.target)) {
         return false
       }
@@ -668,9 +670,14 @@ export default {
       }
       this.setValueOnPos(pos)
       if (this.isRange && this.tooltipMerge) {
-        const timer = setInterval(() => this.handleOverlapTooltip(), 16.7)
-        setTimeout(() => window.clearInterval(timer), this.speed * 1000)
+        this.stopTooltipPolling()
+        this.tooltipInterval = window.setInterval(() => this.handleOverlapTooltip(), 16.7)
+        this.tooltipTimeout = window.setTimeout(this.stopTooltipPolling, this.speed * 1000)
       }
+    },
+    stopTooltipPolling() {
+      window.clearInterval(this.tooltipInterval)
+      window.clearTimeout(this.tooltipTimeout)
     },
     moveStart(e, index = 0, isProcess) {
       if (this.disabledArray[index]) {
@@ -700,6 +707,7 @@ export default {
         this.focusSlider = index
       }
       this.flag = true
+      this.touchDragging = e.type === 'touchstart'
       this.$emit('drag-start', this)
     },
     moving(e) {
@@ -722,6 +730,18 @@ export default {
         this.handleOverlapTooltip()
       }
     },
+    cancelTouchDrag(e) {
+      if (!this.touchDragging || !this.flag) return
+      if (this.stopPropagation) e.stopPropagation()
+      this.flag = false
+      this.touchDragging = false
+      this.crossFlag = false
+      this.dragFlag = false
+      this.processFlag = false
+      if (this.lazy) this.setValue(this.value, true, 0)
+      else this.setPosition()
+      this.$emit('drag-end', this)
+    },
     moveEnd(e) {
       if (this.stopPropagation) {
         e.stopPropagation()
@@ -735,6 +755,7 @@ export default {
         return false
       }
       this.flag = false
+      this.touchDragging = false
       window.setTimeout(() => {
         this.crossFlag = false
         this.dragFlag = false
@@ -1023,6 +1044,7 @@ export default {
   },
   beforeDestroy() {
     this.isComponentExists = false
+    this.stopTooltipPolling()
     this.unbindEvents()
   },
   template: `

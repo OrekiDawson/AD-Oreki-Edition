@@ -676,18 +676,21 @@ SvgPanZoom.prototype.setupHandlers = function() {
   var that = this,
     prevEvt = null; // use for touchstart event to detect double tap
 
+  function handlePointerDown(evt) {
+    var point = SvgUtils.getEventPoint(evt, that.svg);
+    if (!point) {
+      prevEvt = null;
+      return;
+    }
+    var result = that.handleMouseDown(evt, prevEvt, point);
+    prevEvt = evt;
+    return result;
+  }
+
   this.eventListeners = {
     // Mouse down group
-    mousedown: function(evt) {
-      var result = that.handleMouseDown(evt, prevEvt);
-      prevEvt = evt;
-      return result;
-    },
-    touchstart: function(evt) {
-      var result = that.handleMouseDown(evt, prevEvt);
-      prevEvt = evt;
-      return result;
-    },
+    mousedown: handlePointerDown,
+    touchstart: handlePointerDown,
 
     // Mouse up group
     mouseup: function(evt) {
@@ -807,6 +810,8 @@ SvgPanZoom.prototype.handleMouseWheel = function(evt) {
   // A horizontal-only wheel gesture must remain available to the surrounding page.
   var delta = Number.isFinite(evt.deltaY) ? evt.deltaY : 1;
   if (delta === 0) return;
+  var relativeMousePoint = SvgUtils.getEventPoint(evt, this.svg);
+  if (!relativeMousePoint) return;
 
   if (this.options.preventMouseEventsDefault) {
     if (evt.preventDefault) {
@@ -832,8 +837,7 @@ SvgPanZoom.prototype.handleMouseWheel = function(evt) {
       ? delta
       : ((delta > 0 ? 1 : -1) * Math.log(Math.abs(delta) + 10)) / divider;
 
-  var relativeMousePoint = SvgUtils.getEventPoint(evt, this.svg),
-    zoom = Math.pow(1 + this.options.zoomScaleSensitivity, -1 * delta); // multiplying by neg. 1 so as to make zoom in/out behavior match Google maps behavior
+  var zoom = Math.pow(1 + this.options.zoomScaleSensitivity, -1 * delta); // multiplying by neg. 1 so as to make zoom in/out behavior match Google maps behavior
 
   this.zoomAtPoint(zoom, relativeMousePoint);
 };
@@ -996,8 +1000,9 @@ SvgPanZoom.prototype.reset = function() {
  * See handleMouseDown() for alternate detection method
  *
  * @param {Event} evt
+ * @param {SVGPoint} point
  */
-SvgPanZoom.prototype.handleDblClick = function(evt) {
+SvgPanZoom.prototype.handleDblClick = function(evt, point) {
   if (this.options.preventMouseEventsDefault) {
     if (evt.preventDefault) {
       evt.preventDefault();
@@ -1022,7 +1027,6 @@ SvgPanZoom.prototype.handleDblClick = function(evt) {
     zoomFactor = (1 + this.options.zoomScaleSensitivity) * 2;
   }
 
-  var point = SvgUtils.getEventPoint(evt, this.svg);
   this.zoomAtPoint(zoomFactor, point);
 };
 
@@ -1030,8 +1034,10 @@ SvgPanZoom.prototype.handleDblClick = function(evt) {
  * Handle click event
  *
  * @param {Event} evt
+ * @param {Event|null} prevEvt
+ * @param {SVGPoint} point
  */
-SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt) {
+SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt, point) {
   if (this.options.preventMouseEventsDefault) {
     if (evt.preventDefault) {
       evt.preventDefault();
@@ -1040,18 +1046,14 @@ SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt) {
     }
   }
 
-  Utils.mouseAndTouchNormalize(evt, this.svg);
-
-  // Double click detection; more consistent than ondblclick
-  if (this.options.dblClickZoomEnabled && Utils.isDblClick(evt, prevEvt)) {
-    this.handleDblClick(evt);
+  // A browser click count can also include presses skipped while the map was hidden.
+  if (this.options.dblClickZoomEnabled && prevEvt && Utils.isDblClick(evt, prevEvt)) {
+    this.handleDblClick(evt, point);
   } else {
     // Pan mode
     this.state = "pan";
     this.firstEventCTM = this.viewport.getCTM();
-    this.stateOrigin = SvgUtils.getEventPoint(evt, this.svg).matrixTransform(
-      this.firstEventCTM.inverse()
-    );
+    this.stateOrigin = point.matrixTransform(this.firstEventCTM.inverse());
   }
 };
 
@@ -1071,13 +1073,13 @@ SvgPanZoom.prototype.handleMouseMove = function(evt) {
 
   if (this.state === "pan" && this.options.panEnabled) {
     // Pan mode
-    var point = SvgUtils.getEventPoint(evt, this.svg).matrixTransform(
-        this.firstEventCTM.inverse()
-      ),
-      viewportCTM = this.firstEventCTM.translate(
-        point.x - this.stateOrigin.x,
-        point.y - this.stateOrigin.y
-      );
+    var svgPoint = SvgUtils.getEventPoint(evt, this.svg);
+    if (!svgPoint) return;
+    var point = svgPoint.matrixTransform(this.firstEventCTM.inverse());
+    var viewportCTM = this.firstEventCTM.translate(
+      point.x - this.stateOrigin.x,
+      point.y - this.stateOrigin.y
+    );
 
     this.viewport.setCTM(viewportCTM);
   }
@@ -1721,17 +1723,24 @@ module.exports = {
    *
    * @param {Event} evt
    * @param  {SVGSVGElement} svg
-   * @return {SVGPoint}     point
+   * @return {SVGPoint|null} point
    */
   getEventPoint: function(evt, svg) {
+    var screenMatrix = svg.getScreenCTM();
+    if (!screenMatrix) return null;
+    var determinant = screenMatrix.a * screenMatrix.d - screenMatrix.b * screenMatrix.c;
+    if (!Number.isFinite(determinant) || determinant === 0) return null;
+
     var point = svg.createSVGPoint();
-
     Utils.mouseAndTouchNormalize(evt, svg);
-
     point.x = evt.clientX;
     point.y = evt.clientY;
-
-    return point.matrixTransform(svg.getScreenCTM().inverse());
+    try {
+      var localPoint = point.matrixTransform(screenMatrix.inverse());
+      return Number.isFinite(localPoint.x) && Number.isFinite(localPoint.y) ? localPoint : null;
+    } catch (error) {
+      return null;
+    }
   },
 
   /**

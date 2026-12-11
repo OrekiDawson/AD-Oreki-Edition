@@ -914,6 +914,7 @@ export const AutomatorBackend = {
   },
 
   initializeFromSave() {
+    AutomatorData.clearUndoData();
     const scriptIds = Object.keys(player.reality.automator.scripts).map(id => parseInt(id, 10));
     if (scriptIds.length === 0) {
       scriptIds.push(this._createDefaultScript());
