@@ -1,3 +1,5 @@
+import { openExternalLink } from "../../../utility/open-external-link.js";
+
 export default {
   entries: [{
     name: "Windows 媒体播放器",
@@ -12,14 +14,14 @@ export default {
         // "If you have not listened to first suite in E flat by Gustav Holst do it now" -Erf
         "https://www.youtube.com/watch?v=fLbP6qpI1YI",
       ];
-      window.open(links[Math.floor(Math.random() * links.length)]);
+      openExternalLink(links[Math.floor(Math.random() * links.length)]);
     },
     image: "desktop--windows-media-player.png"
   },
   {
     name: "Discord",
     action() {
-      window.open("https://discord.gg/ST9NaXa");
+      openExternalLink("https://discord.gg/ST9NaXa");
     },
     image: "desktop--discord-logo.png"
   },

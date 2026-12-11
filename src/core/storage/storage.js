@@ -80,6 +80,8 @@ export const GameStorage = {
   offlineTicks: undefined,
   lastUpdateOnLoad: 0,
   lastBackupTimes: [],
+  backupCollectionRevision: 0,
+  backupSlotRevisions: {},
   oldBackupTimer: 0,
   ignoreBackupTimer: true,
   carryoverResetBlocked: false,
@@ -386,9 +388,16 @@ export const GameStorage = {
     let settleAutobuyers;
     let mirroredSave;
     const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(save?.auto?.bigCrunch);
+    const backupRestore = this.pendingBackupRestore;
     const confirmRelease = () => {
       settleAutobuyers?.(true);
       confirmCrunch?.();
+      if (backupRestore && backupRestore === this.pendingBackupRestore &&
+          backupRestore.player === save && backupRestore.player === player &&
+          root.current === this.currentSlot && this.saves[this.currentSlot] === save) {
+        this.pendingBackupRestore = undefined;
+        GameUI.notify.info(`游戏已加载备份槽位 #${backupRestore.backupSlot}`);
+      }
     };
     const rejectRelease = () => {
       if (!settleAutobuyers) return;
@@ -451,11 +460,18 @@ export const GameStorage = {
   saveToBackup(backupSlot, backupTimer) {
     if (!this.canSave(true)) return;
     localStorage.setItem(this.backupDataKey(this.currentSlot, backupSlot), GameSaveSerializer.serialize(player));
+    this.refreshBackupSlots([backupSlot]);
     this.lastBackupTimes[backupSlot] = {
       backupTimer,
       date: Date.now(),
     };
     localStorage.setItem(this.backupTimeKey(this.currentSlot), GameSaveSerializer.serialize(this.lastBackupTimes));
+  },
+
+  refreshBackupSlots(slots) {
+    const revisions = { ...this.backupSlotRevisions };
+    for (const slot of slots) revisions[slot] = (revisions[slot] ?? 0) + 1;
+    this.backupSlotRevisions = revisions;
   },
 
   // Does not actually load, but returns an object which is meant to be passed on to loadPlayerObject()
@@ -487,6 +503,8 @@ export const GameStorage = {
 
   // Loads in all the data from previous backup times in localStorage
   loadBackupTimes() {
+    this.backupCollectionRevision++;
+    this.backupSlotRevisions = {};
     this.lastBackupTimes = GameSaveSerializer.deserialize(localStorage.getItem(this.backupTimeKey(this.currentSlot)));
     if (!this.lastBackupTimes) this.lastBackupTimes = {};
     for (const backupInfo of AutoBackupSlots) {
@@ -586,6 +604,7 @@ export const GameStorage = {
     });
     files.push([this.backupTimeKey(this.currentSlot), GameSaveSerializer.serialize(backupTimes)]);
 
+    const changedSlots = entries.map(([id]) => id);
     const previousFiles = [];
     try {
       for (const [key, data] of files) {
@@ -605,6 +624,7 @@ export const GameStorage = {
           console.error("备份恢复失败", rollbackError);
         }
       }
+      if (!restored) this.refreshBackupSlots(changedSlots);
       Modal.message.show(restored
         ? "无法写入备份，原备份已保留。请检查存储空间后重试。"
         : "无法写入备份，原备份未能全部恢复。请保留导入文件。");
@@ -612,6 +632,7 @@ export const GameStorage = {
     }
 
     this.lastBackupTimes = backupTimes;
+    this.refreshBackupSlots(changedSlots);
     this.resetBackupTimer();
     GameUI.notify.info("存档备份文件已成功从文件导入。");
     return true;
@@ -700,8 +721,9 @@ export const GameStorage = {
   loadPlayerObject(playerObject, { skipOffline = false } = {}) {
     const capacityError = this.glyphInventoryCapacityError(playerObject);
     if (capacityError) throw new Error(capacityError);
-    // 避免旧导入的延迟同步作用于另一个玩家。
+    // 载入另一份存档后不再发送旧导入或旧备份的完成通知。
     this.pendingImportSteamSync = undefined;
+    this.pendingBackupRestore = undefined;
     this.saved = 0;
 
     const savedAutobuyerRollback = ManagedAutobuyers.readSavedAutobuyerRollback(playerObject, this.currentSlot);

@@ -1,3 +1,4 @@
+import { openExternalLink } from "../../../utility/open-external-link.js";
 import S12Games from "./s12-games.js";
 
 let isSelectingGame = false;
@@ -28,7 +29,7 @@ export default {
         isSelectingGame = true;
         setTimeout(() => isSelectingGame = false, 0);
       } else {
-        window.open(S12Games.entries[idx].link);
+        openExternalLink(S12Games.entries[idx].link);
       }
     }
   },

@@ -9,6 +9,7 @@ export default {
     return {
       layers: {
         reality: {
+          saveKey: "Reality",
           name: "现实",
           plural: "现实次数",
           currency: "现实机器",
@@ -21,6 +22,7 @@ export default {
           rateString: ["", "遗迹碎片获得率"],
         },
         eternity: {
+          saveKey: "Eternity",
           name: "永恒",
           plural: "永恒次数",
           currency: "永恒点数",
@@ -32,6 +34,7 @@ export default {
           allowRate: [false],
         },
         infinity: {
+          saveKey: "Infinity",
           name: "无限",
           plural: "无限次数",
           currency: "无限点数",

@@ -70,7 +70,7 @@ test("取消惰性滑块的拖动会还原已提交值", async ({ page }) => {
 });
 
 test("第二触点的移动、取消和结束不影响惰性滑块的原拖动", async ({ page }) => {
-  await mountSlider(page, { value: 40, lazy: true });
+  await mountSlider(page, { value: 40, lazy: true, stopPropagation: true });
   const result = await page.evaluate(() => {
     const app = window.sliderProbe;
     const slider = app.$refs.slider;
@@ -83,6 +83,8 @@ test("第二触点的移动、取消和结束不影响惰性滑块的原拖动",
     const dispatch = (type, changedTouches, touches) => handle.dispatchEvent(new TouchEvent(type, {
       bubbles: true, cancelable: true, changedTouches, touches, targetTouches: touches,
     }));
+    const bubbledStarts = [];
+    app.$el.addEventListener("touchstart", event => bubbledStarts.push(event.changedTouches[0].identifier));
     const start = makeTouch(0, 0);
     const second = makeTouch(1, -30);
     const dragged = makeTouch(0, 40);
@@ -97,12 +99,13 @@ test("第二触点的移动、取消和结束不影响惰性滑块的原拖动",
     dispatch("touchend", [second], [dragged]);
     const beforeOwnerEnd = { displayed: slider.getValue(), committed: app.value };
     dispatch("touchend", [dragged], []);
-    return { draggedValue, valueAfterSecondMoved, beforeOwnerEnd, committed: app.value };
+    return { draggedValue, valueAfterSecondMoved, beforeOwnerEnd, committed: app.value, bubbledStarts };
   });
   expect(result.draggedValue).toBeGreaterThan(40);
   expect(result.valueAfterSecondMoved).toBe(result.draggedValue);
   expect(result.beforeOwnerEnd).toEqual({ displayed: result.draggedValue, committed: 40 });
   expect(result.committed).toBe(result.draggedValue);
+  expect(result.bubbledStarts).toEqual([]);
 });
 
 test("范围滑块销毁时停止合并提示的轮询", async ({ page }) => {

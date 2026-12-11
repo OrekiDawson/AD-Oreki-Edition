@@ -41,8 +41,8 @@ class LongPress {
     const touchMove = e => {
       // Suggested in stackoverflow example
       e.preventDefault();
-      const t = e.changedTouches[0];
-      if (obj !== document.elementFromPoint(t.pageX, t.pageY)) {
+      const touch = e.changedTouches[0];
+      if (touch && !obj.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
         cancel(e);
       }
     };
@@ -75,11 +75,9 @@ class LongPress {
   }
 
   static _pressBegin(owner, timeout, handlers, e) {
-    // If there's a timer already running, that means that something wasn't cancelled
-    // properly (a press shouldn't begin if it hasn't ended). Clear out any existing presses:
+    if (e.type === "mousedown" && e.button !== 0) return;
+    // Clear a previous press whose end was not received.
     LongPress._cancelCurrentPress(e);
-    // Ignore right click
-    if (e.type === "click" && e.button !== 0) return;
     ++LongPress._pressCount;
     LongPress._currentCancelHandler = handlers.cancel;
     LongPress._wasLongPress = false;

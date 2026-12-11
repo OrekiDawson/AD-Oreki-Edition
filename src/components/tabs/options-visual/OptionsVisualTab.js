@@ -52,9 +52,8 @@ export default {
       const options = player.options;
       this.theme = Theme.currentName();
       this.notation = Notations.current.chineseName;
-      this.sidebarResource = player.options.sidebarResourceID === 0
-        ? "最新资源"
-        : this.sidebarDB.find(e => e.id === player.options.sidebarResourceID).optionName;
+      this.sidebarResource = this.sidebarDB.find(entry => entry.id === options.sidebarResourceID)?.optionName ??
+        "最新资源";
       this.headerTextColored = options.headerTextColored;
     },
   },

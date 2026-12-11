@@ -72,7 +72,7 @@ export default {
       this.hasEmptyRecord = this.runs[0][0] === Number.MAX_VALUE;
       this.runs.push(this.averageRun);
       this.isRealityUnlocked = PlayerProgress.current.isRealityUnlocked;
-      this.shown = player.shownRuns[this.singular];
+      this.shown = this.readShownPreference();
       this.resourceType = player.options.statTabResources;
       this.showRate = this.resourceType === RECENT_PRESTIGE_RESOURCE.RATE;
       this.hasChallenges = this.runs.map(r => this.challengeText(r)).some(t => t);
@@ -187,8 +187,13 @@ export default {
     challengeText(run) {
       return run[4];
     },
+    readShownPreference() {
+      const legacyPreference = player.shownRuns[this.layer.name];
+      return typeof legacyPreference === "boolean" ? legacyPreference : player.shownRuns[this.layer.saveKey];
+    },
     toggleShown() {
-      player.shownRuns[this.singular] = !player.shownRuns[this.singular];
+      player.shownRuns[this.layer.saveKey] = !this.readShownPreference();
+      delete player.shownRuns[this.layer.name];
     },
     cellStyle(col, isHeader) {
       let width;
