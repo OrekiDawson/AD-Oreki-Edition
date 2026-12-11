@@ -61,15 +61,11 @@ export default {
       this.errorLine = lines.error;
     },
     parseRequest() {
+      BlockAutomator.updateIdArray();
       BlockAutomator.parseTextFromBlocks();
     },
     updateNestedLines(lines) {
-      const expanded = BlockAutomator.expandDroppedTemplate(lines);
-      this.block.nest = expanded;
-      if (expanded !== lines) {
-        BlockAutomator.updateIdArray();
-        this.parseRequest();
-      }
+      this.block.nest = BlockAutomator.expandDroppedTemplate(lines);
     },
     deleteBlockFromNest(id) {
       const idx = this.b.nest.findIndex(x => x.id === id);
@@ -158,6 +154,7 @@ export default {
       class="l-automator-nested-block"
       group="code-blocks"
       @input="updateNestedLines"
+      @change="parseRequest"
       data-v-automator-block-single-row
     >
       <AutomatorBlockSingleRow

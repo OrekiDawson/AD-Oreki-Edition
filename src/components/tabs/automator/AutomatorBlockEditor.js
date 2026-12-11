@@ -15,9 +15,7 @@ export default {
         return this.$viewModel.tabs.reality.automator.lines;
       },
       set(value) {
-        const expanded = BlockAutomator.expandDroppedTemplate(value);
-        this.$viewModel.tabs.reality.automator.lines = expanded;
-        if (expanded !== value) this.parseRequest();
+        this.$viewModel.tabs.reality.automator.lines = BlockAutomator.expandDroppedTemplate(value);
       }
     },
     numberOfLines() {
@@ -44,7 +42,6 @@ export default {
     },
     parseRequest() {
       BlockAutomator.updateIdArray();
-      AutomatorData.recalculateErrors();
       BlockAutomator.parseTextFromBlocks();
     },
     updateBlock(block, id) {
@@ -90,7 +87,7 @@ export default {
         group="code-blocks"
         class="c-automator-blocks"
         ghost-class="c-automator-block-row-ghost"
-        @end="parseRequest"
+        @change="parseRequest"
         data-v-automator-block-editor
       >
         <AutomatorBlockSingleRow

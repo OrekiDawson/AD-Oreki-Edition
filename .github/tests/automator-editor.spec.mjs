@@ -647,7 +647,7 @@ test("自动机模板拒绝不存在的预设，并在直接输入时清除旧�
 test.describe("自动机积木模板拖放", () => {
   test.use({ isMobile: false, viewport: { width: 1024, height: 720 } });
 
-  test("取消不改动脚本，落点只展开该处模板并独立分配嵌套积木", async ({ page }) => {
+  test("取消不改动脚本，模板展开和嵌套积木移动按实际落点写入", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#loading")).toBeHidden();
     const errors = [];
@@ -657,7 +657,7 @@ test.describe("自动机积木模板拖放", () => {
       const { default: Docs } = await import("/src/components/tabs/automator/AutomatorDocsTemplateList.js");
       const { default: Editor } = await import("/src/components/tabs/automator/AutomatorBlockEditor.js");
       const { blockifyTextAutomator, AUTOMATOR_TYPE } = await import("/src/core/automator/index.js");
-      const source = 'notify "开头"\nif AM > 0 {\n  notify "分支"\n}\nnotify "结尾"';
+      const source = 'notify "开头"\nif AM > 0 {\n  notify "分支"\n}\nif AM > 0 {\n  notify "目标"\n}\nnotify "结尾"';
       const script = AutomatorBackend.newScript();
       AutomatorBackend.saveScript(script.id, source);
       ui.view.tabs.reality.automator.editorScriptID = script.id;
@@ -691,8 +691,8 @@ test.describe("自动机积木模板拖放", () => {
         grid-template-columns: 46% 46%; gap: 16px; padding: 16px; background: white; touch-action: none;
       }
       #template-drop-test .c-automator-block-editor--container,
-      #template-drop-test .c-automator-block-editor { height: 450px; }
-      #template-drop-test .c-automator-blocks { min-height: 320px; }
+      #template-drop-test .c-automator-block-editor { height: 600px; }
+      #template-drop-test .c-automator-blocks { min-height: 420px; padding-bottom: 20px; }
       #template-drop-test .l-automator-nested-block { min-height: 90px; }
       #template-drop-test .template-container { min-height: 100px; }
       #template-drop-test #outside-drop { height: 60px; }
@@ -704,10 +704,10 @@ test.describe("自动机积木模板拖放", () => {
     });
     const template = page.locator("#template-drop-test .template-container .draggable-blocks");
     const touch = await page.context().newCDPSession(page);
-    const dropTemplate = async (target, acceptsTemplate = true) => {
-      const source = await template.boundingBox();
+    const dragBlock = async (block, target, arrivalSelector) => {
+      const source = await block.boundingBox();
       const destination = await target.boundingBox();
-      const from = { x: source.x + source.width / 2, y: source.y + source.height / 2 };
+      const from = { x: source.x + 30, y: source.y + 12 };
       const to = {
         x: destination.x + 40,
         y: destination.y + destination.height - 4,
@@ -717,27 +717,25 @@ test.describe("自动机积木模板拖放", () => {
         type: "touchMove", touchPoints: [{ x: from.x - 24, y: from.y }]
       });
       await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
-      if (acceptsTemplate) {
-        await expect(target.locator(":scope > .draggable-blocks")).toHaveCount(1);
-      }
+      if (arrivalSelector) await expect(target.locator(arrivalSelector)).toHaveCount(1);
       await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     };
     const events = () => page.evaluate(() => window.templateDragEvents.map(([type]) => type));
-    await dropTemplate(page.locator("#outside-drop"), false);
+    await dragBlock(template, page.locator("#outside-drop"));
     await expect.poll(events).toEqual(["start", "end"]);
     expect(await readScript()).toEqual(initial);
 
     const topLevel = page.locator("#template-drop-test .c-automator-blocks > .c-automator-block-row--container");
-    await expect(topLevel).toHaveCount(3);
+    await expect(topLevel).toHaveCount(4);
     const nested = topLevel.nth(1).locator(".l-automator-nested-block").first();
-    await dropTemplate(nested);
+    await dragBlock(template, nested, ":scope > .draggable-blocks");
     await expect.poll(events).toEqual(["start", "end", "start", "add", "end"]);
     await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(3);
-    await expect(topLevel).toHaveCount(3);
+    await expect(topLevel).toHaveCount(4);
 
     const mainList = page.locator("#template-drop-test .c-automator-blocks");
-    await dropTemplate(mainList);
-    await expect(topLevel).toHaveCount(5);
+    await dragBlock(template, mainList, ":scope > .draggable-blocks");
+    await expect(topLevel).toHaveCount(6);
     await expect(template).toHaveCount(1);
     const result = await readScript();
     expect(result.source.match(/"模板"/gu)).toHaveLength(2);
@@ -746,6 +744,16 @@ test.describe("自动机积木模板拖放", () => {
     const ids = result.ids.filter(Number.isInteger);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.filter(id => initial.ids.includes(id))).toEqual(initial.ids.filter(Number.isInteger));
+
+    const target = topLevel.nth(2).locator(".l-automator-nested-block").first();
+    await dragBlock(nested.locator(":scope > .c-automator-block-row--container").first(),
+      target, ":scope > .sortable-ghost");
+    await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
+    await expect(target.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
+    const moved = await readScript();
+    expect(moved.source).toMatch(/"目标"\n\tNOTIFY "分支"\n\}/u);
+    expect(moved.source.match(/"分支"/gu)).toHaveLength(1);
+    expect(new Set(moved.ids.filter(Number.isInteger))).toEqual(new Set(ids));
     expect(errors).toEqual([]);
   });
 });
