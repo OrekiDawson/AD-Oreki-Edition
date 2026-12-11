@@ -4,7 +4,7 @@ import { DC } from "./constants.js";
 class ImaginaryUpgradeState extends BitPurchasableMechanicState {
   constructor(config) {
     super(config);
-    this.registerEvents(config.checkEvent, () => this.tryUnlock());
+    this.registerEvents(config.checkEvent, ([settlement] = []) => this.tryUnlock(settlement));
   }
 
   get name() {
@@ -81,8 +81,8 @@ class ImaginaryUpgradeState extends BitPurchasableMechanicState {
     return Pelle.isDoomed && this.config.isDisabledInDoomed;
   }
 
-  tryUnlock() {
-    if (!MachineHandler.isIMUnlocked || this.isAvailableForPurchase || !this.config.checkRequirement()) return;
+  tryUnlock(settlement) {
+    if (!MachineHandler.isIMUnlocked || this.isAvailableForPurchase || !this.config.checkRequirement(settlement)) return;
     player.reality.imaginaryUpgReqs |= (1 << this.id);
     GameUI.notify.reality(`虚幻升级“${this.config.name}”已解锁`);
     this.hasPlayerLock = false;

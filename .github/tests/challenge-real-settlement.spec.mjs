@@ -391,3 +391,39 @@ test("隐藏成就 26 只统计同一永恒挑战的连续失败", async ({ page
   });
   expect(result).toEqual({ differentChallenges: false, settled: true, afterNine: false, afterTen: true });
 });
+
+test("虚幻升级 17 只计算实际自动凝聚", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    Currency.realityMachines.value = MachineHandler.hardcapRM;
+    Currency.singularities.value = 50;
+    player.celestials.laitela.singularityCapIncreases = 1;
+    const buyer = Autobuyer.singularity;
+    const threshold = () => Singularity.cap * SingularityMilestone.autoCondense.effectValue;
+    const gain = Singularity.singularitiesGained;
+    const upgrade = ImaginaryUpgrade(17);
+    Currency.darkEnergy.value = threshold();
+    Singularity.perform();
+    const manual = { available: upgrade.isAvailableForPurchase, total: Currency.singularities.value };
+    Currency.darkEnergy.value = threshold() - 1;
+    buyer.tick();
+    const below = { available: upgrade.isAvailableForPurchase, total: Currency.singularities.value };
+    Currency.darkEnergy.value = threshold();
+    buyer.tick();
+    return {
+      gain, manual, below, automatic: {
+        available: upgrade.isAvailableForPurchase,
+        total: Currency.singularities.value,
+        remainingEnergy: Currency.darkEnergy.value,
+      },
+    };
+  });
+  expect(result.gain).toBeGreaterThanOrEqual(20);
+  expect(result.manual).toEqual({ available: false, total: 50 + result.gain });
+  expect(result.below).toEqual(result.manual);
+  expect(result.automatic).toEqual({
+    available: true, total: 50 + 2 * result.gain, remainingEnergy: 0,
+  });
+});
