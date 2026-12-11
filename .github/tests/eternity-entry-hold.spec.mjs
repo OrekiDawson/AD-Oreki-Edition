@@ -27,6 +27,34 @@ test("normal challenges read their own unlock threshold, including the final cha
   expect(thresholds).toEqual([0, 16, 16]);
 });
 
+test("现实升级 12 和 13 按本次永恒收益核对解锁条件", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.realities = 1;
+    player.dilation.studies = [6];
+    Currency.eternityPoints.value = new Decimal("1e5000");
+    const upgrades = [RealityUpgrade(12), RealityUpgrade(13)];
+    const unlocked = () => upgrades.map(upgrade => upgrade.isAvailableForPurchase);
+    const settle = requested => {
+      Currency.infinityPoints.value = requiredIPForEP(new Decimal(requested));
+      const completed = eternity(false, true);
+      return { completed, exponent: player.records.recentEternities[0][2].exponent, unlocked: unlocked() };
+    };
+    eternity(true, false);
+    const noReward = unlocked();
+    const low = settle("2e69");
+    const first = settle("2e71");
+    const both = settle("2e4001");
+    return { noReward, low, first, both };
+  });
+  expect(result.noReward).toEqual([false, false]);
+  expect(result.low).toEqual({ completed: true, exponent: 69, unlocked: [false, false] });
+  expect(result.first).toEqual({ completed: true, exponent: 71, unlocked: [true, false] });
+  expect(result.both).toEqual({ completed: true, exponent: 4001, unlocked: [true, true] });
+});
+
 test("achievement 71 rejects any additional antimatter dimension", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
