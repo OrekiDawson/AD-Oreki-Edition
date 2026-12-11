@@ -789,6 +789,36 @@ test("自动机拒绝负金额、倍数和时长，保留零阈值和超大金�
   expect(result.largeWritten).toBe(true);
 });
 
+test("刷永恒次数模板生成可编译的有限超大阈值", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const thresholds = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { ScriptTemplate, SCRIPT_TEMPLATE_NAMES } = await import("/src/core/automator/script-templates.js");
+    const { compile } = await import("/src/core/automator/compiler.js");
+    Object.defineProperty(Autobuyer.bigCrunch, "isUnlocked", { value: true });
+    Object.defineProperty(EternityMilestone.bigCrunchModes, "isReached", { value: true });
+    let startingIP;
+    Object.defineProperty(Currency.infinityPoints, "startingValue", { get: () => startingIP });
+    return ["0", "1", "1e130"].map(value => {
+      startingIP = new Decimal(value);
+      const template = new ScriptTemplate({
+        treeStudies: "11",
+        treeNowait: true,
+        crunchesPerEternity: 1,
+        eternities: new Decimal(1000)
+      }, SCRIPT_TEMPLATE_NAMES.grindEternities);
+      const command = template.lines.find(line => line.startsWith("auto infinity"));
+      return { command, errors: compile(command).errors.map(error => error.info) };
+    });
+  });
+  expect(thresholds).toEqual([
+    { command: "auto infinity 8.99e308 x highest", errors: [] },
+    { command: "auto infinity 8.99e308 x highest", errors: [] },
+    { command: "auto infinity 8.99e178 x highest", errors: [] },
+  ]);
+});
+
 test("同一已编译自动机条件会核对运行时的货币解锁状态", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
