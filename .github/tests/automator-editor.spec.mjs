@@ -544,3 +544,56 @@ test("载入同编号脚本的存档后以目标存档文本继续编辑", async
     saved: 'notify "目标存档"\nnotify "新编辑"',
   });
 });
+
+test("自动机解析负数时保留时间研究范围分隔符", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  expect(pageErrors).toEqual([]);
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { lexer } = await import("/src/core/automator/lexer.js");
+    const { compile } = await import("/src/core/automator/compiler.js");
+    const details = input => {
+      const tokens = lexer.tokenize(input);
+      return { errors: tokens.errors.length, signedOrRange: tokens.tokens
+        .filter(token => ["Dash", "NumberLiteral"].includes(token.tokenType.name))
+        .map(token => [token.tokenType.name, token.image]) };
+    };
+    const condition = 'if AM > -1E-3 {\n  notify "负数比较已执行"\n}';
+    const reports = [];
+    const notify = GameUI.notify.automator;
+    GameUI.notify.automator = message => reports.push(message);
+    try {
+      const compiled = compile(condition);
+      if (compiled.errors.length === 0) {
+        player.reality.automator.forceUnlock = true;
+        const script = AutomatorBackend.newScript();
+        AutomatorBackend.saveScript(script.id, condition);
+        if (AutomatorBackend.start(script.id, AUTOMATOR_MODE.PAUSE)) {
+          AutomatorBackend.singleStep();
+          AutomatorBackend.singleStep();
+        }
+      }
+      return {
+        condition: details(condition),
+        amount: details("auto infinity -2e5 IP"),
+        ranges: details("studies purchase 11-22, 31 - 33"),
+        execution: reports.some(message => message.includes("负数比较已执行")),
+      };
+    } finally {
+      GameUI.notify.automator = notify;
+    }
+  });
+  expect(pageErrors).toEqual([]);
+  expect(result).toEqual({
+    condition: { errors: 0, signedOrRange: [["NumberLiteral", "-1E-3"]] },
+    amount: { errors: 0, signedOrRange: [["NumberLiteral", "-2e5"]] },
+    ranges: { errors: 0, signedOrRange: [
+      ["NumberLiteral", "11"], ["Dash", "-"], ["NumberLiteral", "22"],
+      ["NumberLiteral", "31"], ["Dash", "-"], ["NumberLiteral", "33"],
+    ] },
+    execution: true,
+  });
+});
