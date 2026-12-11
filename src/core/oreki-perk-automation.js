@@ -169,11 +169,10 @@ export const OrekiPerkAutomation = {
       .map(p => ({ perk: p, gain: p.automatorPoints, d: dist.get(p.id) }))
       .sort((a, b) => (b.gain / b.d) - (a.gain / a.d) || a.d - b.d || b.gain - a.gain);
 
-    // 批量挑战复兴减少每轮的重复结算。自动机解锁后，优先用正常复兴点取得
-    // 已有的膨胀研究特权，后续仍须购买实际研究并完成原版现实结算。
-    const priorityPerks = [Perk.studyECBulk];
-    if (Player.automatorUnlocked) priorityPerks.push(Perk.bypassECDilation);
-    const priorityPerk = priorityPerks.find(perk => !perk.isBought && dist.has(perk.id));
+    // 先取得所需复兴点较少的原版进度节点。距离相同时保留批量挑战优先顺序。
+    const [priorityPerk] = [Perk.studyECBulk, Perk.bypassECDilation]
+      .filter(perk => !perk.isBought && dist.has(perk.id))
+      .sort((first, second) => dist.get(first.id) - dist.get(second.id));
     let target = priorityPerk ? { perk: priorityPerk, d: dist.get(priorityPerk.id) } : targets[0] ?? null;
     if (!target) {
       // 自动机节点买完（或全被佩勒屏蔽）：买离最近自动机节点最近的相邻节点。

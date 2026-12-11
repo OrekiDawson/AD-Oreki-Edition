@@ -7,8 +7,9 @@ test("复兴调度用实际余额购买批量挑战路线的相邻节点", async
     GameIntervals.stop();
     player.realities = 1;
     player.auto.autobuyersOn = true;
-    Currency.perkPoints.value = 2;
+    Currency.perkPoints.value = 3;
     Perk.firstPerk.purchase();
+    Perk.bypassEC5Lock.purchase();
     const 检查点 = GameSaveSerializer.serialize(player);
     GameStorage.loadPlayerObject(GameSaveSerializer.deserialize(检查点), { skipOffline: true });
     GameIntervals.stop();
@@ -21,7 +22,7 @@ test("复兴调度用实际余额购买批量挑战路线的相邻节点", async
       直接购买被阻止,
       目标是批量节点: 选择.targetId === 批量节点.id,
       已购相邻节点,
-      相邻节点正确: Perk.bypassEC5Lock.isBought,
+      相邻节点正确: Perk.studyPassive.isBought,
       批量节点仍未购买: !批量节点.isBought,
       余额: Currency.perkPoints.value,
     };
@@ -32,6 +33,46 @@ test("复兴调度用实际余额购买批量挑战路线的相邻节点", async
     已购相邻节点: true,
     相邻节点正确: true,
     批量节点仍未购买: true,
+    余额: 0,
+  });
+});
+
+test("初始路线先买四步可达的膨胀复兴相邻节点", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const 结果 = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.realities = 1;
+    player.auto.autobuyersOn = true;
+    Currency.perkPoints.value = 2;
+    Perk.firstPerk.purchase();
+    const 检查点 = GameSaveSerializer.serialize(player);
+    GameStorage.loadPlayerObject(GameSaveSerializer.deserialize(检查点), { skipOffline: true });
+    GameIntervals.stop();
+    const 托管 = OrekiPerkAutomation;
+    const 距离 = 托管._bfsFromOwned().dist;
+    const 目标 = 托管._pickNext();
+    const 直接购买被阻止 = !Perk.bypassECDilation.canBeBought;
+    const 已购相邻节点 = 托管.buyPerks();
+    return {
+      直接购买被阻止,
+      批量距离: 距离.get(Perk.studyECBulk.id),
+      膨胀距离: 距离.get(Perk.bypassECDilation.id),
+      选择膨胀: 目标.targetId === Perk.bypassECDilation.id,
+      已购相邻节点,
+      永恒升级一复兴已购买: Perk.autounlockEU1.isBought,
+      膨胀复兴仍未购买: !Perk.bypassECDilation.isBought,
+      余额: Currency.perkPoints.value,
+    };
+  });
+  expect(结果).toEqual({
+    直接购买被阻止: true,
+    批量距离: 5,
+    膨胀距离: 4,
+    选择膨胀: true,
+    已购相邻节点: true,
+    永恒升级一复兴已购买: true,
+    膨胀复兴仍未购买: true,
     余额: 0,
   });
 });
