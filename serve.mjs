@@ -14,6 +14,7 @@ const PUBLIC_DIRECTORIES = new Set(["src", "modules", "public"]);
 const PUBLIC_ROOT_FILES = new Set(["index.html", "VERSION", "LICENSE", "MOD-LICENSE", "NOTICE.md"]);
 const PORT = Number(process.argv[2] || 8080);
 const openBrowser = !process.argv.includes("--no-open");
+const exposeTauriAssets = process.argv.includes("--with-tauri-assets");
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -53,6 +54,7 @@ function isInsideRoot(candidate) {
 function isPublicFile(candidate) {
   const relative = path.relative(ROOT, candidate);
   const parts = relative.split(path.sep);
+  if (exposeTauriAssets && parts[0] === ".tauri-assets") parts.shift();
   if (parts.length === 1) return PUBLIC_ROOT_FILES.has(parts[0]);
   return PUBLIC_DIRECTORIES.has(parts[0]) && parts.every(part => !part.startsWith(".")) &&
     Object.hasOwn(MIME, path.extname(relative).toLowerCase());

@@ -12,7 +12,7 @@ test("浏览器通过 HTTP 加载共享 WASM 并隔离时钟实例", async ({ pa
   // 使用真实同源 HTTP 请求和编译产物；不改玩家资源、存档或游戏时钟。
   const result = await page.evaluate(async () => {
     const { createWasmHostingClock } = await import("/src/core/oreki-hosting-clock-wasm.js");
-    const url = "/crates/oreki-core/target/wasm32-unknown-unknown/release/oreki_core.wasm";
+    const url = "/.tauri-assets/public/oreki-core.wasm";
     const first = await createWasmHostingClock(url);
     const second = await createWasmHostingClock(url);
     try {
@@ -228,7 +228,7 @@ async function installHostingClockObserver(page) {
     const { createWasmHostingClock: __createShadowClock } =
       await import("/src/core/oreki-hosting-clock-wasm.js");
     const __shadowClock = await __createShadowClock(
-      "/crates/oreki-core/target/wasm32-unknown-unknown/release/oreki_core.wasm");
+      "/.tauri-assets/public/oreki-core.wasm");
     const __originalHostingTick = OrekiSmartExecutor.hostingTick;
     globalThis.__hostingClockShadow = { calls: 0, mismatches: [] };
     OrekiSmartExecutor.hostingTick = function(now = performance.now()) {

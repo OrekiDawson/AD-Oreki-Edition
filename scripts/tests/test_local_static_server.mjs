@@ -13,6 +13,8 @@ test("本地预览可加载 WASM，并在遇到错误请求后继续服务", { t
   writeFileSync(path.join(root, "index.html"), "preview");
   mkdirSync(path.join(root, "public"));
   mkdirSync(path.join(root, "docs"));
+  mkdirSync(path.join(root, ".tauri-assets"));
+  writeFileSync(path.join(root, ".tauri-assets", "index.html"), "staged");
   writeFileSync(path.join(root, "public", "oreki-core.wasm"), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
   writeFileSync(path.join(root, "docs", "internal.txt"), "fixture");
   symlinkSync(path.join(root, "docs"), path.join(root, "public", "private"), "junction");
@@ -58,7 +60,7 @@ test("本地预览可加载 WASM，并在遇到错误请求后继续服务", { t
     await WebAssembly.compile(wasm.body);
     assert.equal((await get(port, "/%zz")).status, 400);
     for (const restricted of [
-      "/docs/internal.txt", "/serve.mjs", "/public/.private.txt", "/public/private.key", "/public/private/internal.txt",
+      "/docs/internal.txt", "/serve.mjs", "/.tauri-assets/", "/public/.private.txt", "/public/private.key", "/public/private/internal.txt",
     ]) {
       assert.equal((await get(port, restricted)).status, 404, restricted);
     }
