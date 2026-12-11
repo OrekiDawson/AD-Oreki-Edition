@@ -20,7 +20,8 @@ export function animateAndUndilate(callback) {
 }
 
 export function startDilatedEternityRequest() {
-  if (!PlayerProgress.dilationUnlocked() || (Pelle.isDoomed && !Pelle.canDilateInPelle)) return;
+  if (GameEnd.creditsEverClosed || !PlayerProgress.dilationUnlocked() ||
+      (Pelle.isDoomed && !Pelle.canDilateInPelle)) return;
   const playAnimation = player.options.animations.dilation && !FullScreenAnimationHandler.isDisplaying;
   if (player.dilation.active) {
     if (player.options.confirmations.dilation) {

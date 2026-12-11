@@ -75,6 +75,7 @@ export function eternityResetRequest() {
 }
 
 export function eternity(force, auto, specialConditions = {}) {
+  if (specialConditions.switchingDilation && GameEnd.creditsEverClosed) return false;
   if (specialConditions.switchingDilation && !Player.canEternity) {
     // eslint-disable-next-line no-param-reassign
     force = true;

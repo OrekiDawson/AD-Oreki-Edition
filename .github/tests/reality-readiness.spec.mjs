@@ -1,5 +1,43 @@
 import { test, expect } from "@playwright/test";
 
+test("关闭终局片尾后不能通过按钮或公共入口请求时间膨胀", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: DilationButton } = await import("/src/components/tabs/time-dilation/DilationButton.js");
+    player.dilation.studies = [1];
+    player.options.confirmations.dilation = true;
+    const Button = Vue.extend(DilationButton);
+    const component = new Button().$mount();
+    component.update();
+    document.body.append(component.$el);
+  });
+  const button = page.locator(".o-dilation-btn");
+  await expect(button).toContainText("进入时间膨胀");
+  await button.click();
+  expect(await page.evaluate(() => Modal.enterDilation.isOpen)).toBe(true);
+  await page.evaluate(() => {
+    Modal.hide();
+    GameEnd.creditsEverClosed = true;
+  });
+  await button.click();
+  const afterClick = await page.evaluate(() => Modal.enterDilation.isOpen);
+  const directRequests = await page.evaluate(() => {
+    Modal.hide();
+    startDilatedEternityRequest();
+    const entered = Modal.enterDilation.isOpen;
+    Modal.hide();
+    player.dilation.active = true;
+    startDilatedEternityRequest();
+    const exited = Modal.exitDilation.isOpen;
+    const reset = eternity(false, false, { switchingDilation: true });
+    return { entered, exited, reset, stillActive: player.dilation.active };
+  });
+  expect(afterClick).toBe(false);
+  expect(directRequests).toEqual({ entered: false, exited: false, reset: false, stillActive: true });
+});
+
 test("佩勒地图按实际虚幻升级价格和莱特拉资格显示进度", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
