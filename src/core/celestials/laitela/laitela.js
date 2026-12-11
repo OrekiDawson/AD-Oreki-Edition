@@ -138,9 +138,10 @@ export const Laitela = {
         [d.rawPowerDECost, d.powerDECostIncrease, Infinity, x => d.buyManyPowerDE(x)]])
       .flat(1);
     const buy = function(upgrade, purchases) {
-      upgrade[3](purchases);
+      if (!(purchases > 0) || !upgrade[3](purchases)) return false;
       upgrade[0] = upgrade[0].times(Decimal.pow(upgrade[1], purchases));
       upgrade[2] -= purchases;
+      return true;
     };
     // Buy everything costing less than 0.02 of initial matter.
     const darkMatter = Currency.darkMatter.value;
@@ -148,9 +149,14 @@ export const Laitela = {
       const purchases = Math.clamp(Math.floor(darkMatter.times(0.02).div(upgrade[0]).log(upgrade[1])), 0, upgrade[2]);
       buy(upgrade, purchases);
     }
-    while (upgradeInfo.some(upgrade => upgrade[0].lte(darkMatter) && upgrade[2] > 0)) {
-      const cheapestUpgrade = upgradeInfo.filter(upgrade => upgrade[2] > 0).sort((a, b) => a[0].minus(b[0]).sign())[0];
-      buy(cheapestUpgrade, 1);
+    const 拒绝购买 = new Set();
+    while (true) {
+      const 最便宜升级 = upgradeInfo
+        .filter(升级 => 升级[2] > 0 && !拒绝购买.has(升级))
+        .sort((a, b) => a[0].minus(b[0]).sign())[0];
+      // 交易按向下取整的价格扣款，且每次购买后余额都会变化。
+      if (!最便宜升级 || !Currency.darkMatter.gte(最便宜升级[0].floor())) break;
+      if (!buy(最便宜升级, 1)) 拒绝购买.add(最便宜升级);
     }
   },
   reset() {
