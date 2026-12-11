@@ -178,3 +178,58 @@ test("符文筛选导入拒绝不完整的词条预览并保留玩家设置", as
   expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(-25);
   expect(errors).toEqual([]);
 });
+
+test("符文预设腾挪共有匹配并只报告实际装备成功", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const { default: panel } = await import("/src/components/tabs/glyphs/sidebar/GlyphSetSavePanel.js");
+    GameIntervals.stop();
+    player.reality.upgradeBits |= 1 << RealityUpgrade(9).id;
+    Glyphs.refreshActive();
+    const glyph = (effects, level) => ({
+      ...GlyphGenerator.startingGlyph({ actualLevel: level, rawLevel: level }),
+      effects: makeGlyphEffectBitmask(effects),
+    });
+    const first = "powerpow";
+    const second = "powermult";
+    const third = "powerdimboost";
+    const onlyFirst = glyph([first], 30);
+    const shared = glyph([first, second, third], 30);
+    const onlyLastTwo = glyph([second, third], 30);
+    [onlyFirst, shared, onlyLastTwo].forEach(item => Glyphs.addToInventory(item));
+    const reports = [];
+    const notify = GameUI.notify;
+    const originalSuccess = notify.success;
+    const originalError = notify.error;
+    notify.success = message => reports.push({ success: true, message });
+    notify.error = message => reports.push({ success: false, message });
+    const state = { ...panel.methods, effects: true, level: true, rarity: true, setName: () => "回归配置" };
+    try {
+      state.loadGlyphSet([glyph([first], 30), glyph([second], 29), glyph([third], 28)], 0);
+      const equipped = [onlyFirst, onlyLastTwo, shared].map(item => Glyphs.active.includes(item));
+      const firstSuccess = reports.at(-1)?.success;
+      Glyphs.unequipAll();
+      const restricted = { ...glyph(["effarigrm"], 30), type: "effarig" };
+      Glyphs.addToInventory(restricted);
+      player.celestials.pelle.doomed = true;
+      PelleRifts.vacuum.totalFill = new Decimal("1e10");
+      Glyphs.refreshActive();
+      if (Glyphs.activeSlotCount !== 1) throw new Error("预设验收需要毁灭态已开放的基础符文槽");
+      state.loadGlyphSet([{ ...restricted }], 0);
+      return {
+        equipped,
+        firstSuccess,
+        blockedAppearsMissing: reports.at(-1)?.success === false && reports.at(-1).message.includes("1 个"),
+        blockedStaysInInventory: Glyphs.inventoryList.includes(restricted),
+      };
+    } finally {
+      notify.success = originalSuccess;
+      notify.error = originalError;
+    }
+  });
+  expect(result).toEqual({
+    equipped: [true, true, true], firstSuccess: true,
+    blockedAppearsMissing: true, blockedStaysInInventory: true,
+  });
+});
