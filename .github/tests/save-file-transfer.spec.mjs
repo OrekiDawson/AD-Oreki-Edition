@@ -132,3 +132,51 @@ for (const backup of [false, true]) {
     }))).toEqual({ slot: 1, name: "", backup: destinationBeforeRead });
   });
 }
+
+test("正常存档只解码一次预览并避开彩蛋哈希，短彩蛋仍可解锁", async ({ page }) => {
+  await openSaveOptions(page);
+  const save = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.options.saveFileName = "流畅导入";
+    const encoded = GameSaveSerializer.serialize(player);
+    player.options.saveFileName = "导入前";
+    const observations = { digests: 0, decodes: 0 };
+    const deserialize = GameSaveSerializer.deserialize;
+    GameSaveSerializer.deserialize = function(input) {
+      if (input === encoded) observations.decodes++;
+      return deserialize.call(this, input);
+    };
+    const secretImport = window.isSecretImport;
+    const applySecretImport = window.tryImportSecret;
+    const secretTheme = Theme.secretThemeIndex;
+    window.isSecretImport = function(input) {
+      if (input === encoded) observations.digests++;
+      return secretImport(input);
+    };
+    window.tryImportSecret = function(input) {
+      if (input === encoded) observations.digests++;
+      return applySecretImport(input);
+    };
+    Theme.secretThemeIndex = function(input) {
+      if (input === encoded) observations.digests++;
+      return secretTheme.call(this, input);
+    };
+    window.saveImportObservations = observations;
+    return encoded;
+  });
+
+  await page.evaluate(() => Modal.import.show());
+  await page.locator(".c-modal-import__input").fill(save);
+  await expect(page.getByText("存档名称：流畅导入")).toBeVisible();
+  expect(await page.evaluate(() => window.saveImportObservations)).toEqual({ digests: 0, decodes: 1 });
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("流畅导入");
+  expect(await page.evaluate(() => window.saveImportObservations)).toEqual({ digests: 0, decodes: 2 });
+
+  await page.evaluate(() => Modal.import.show());
+  await page.locator(".c-modal-import__input").fill("s a v e");
+  await expect(page.getByText("？？？", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => SecretAchievement(37).isUnlocked)).toBe(true);
+  expect(await page.evaluate(() => player.options.saveFileName)).toBe("流畅导入");
+});
