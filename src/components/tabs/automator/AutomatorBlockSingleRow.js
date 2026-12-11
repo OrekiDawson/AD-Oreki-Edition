@@ -63,6 +63,14 @@ export default {
     parseRequest() {
       BlockAutomator.parseTextFromBlocks();
     },
+    updateNestedLines(lines) {
+      const expanded = BlockAutomator.expandDroppedTemplate(lines);
+      this.block.nest = expanded;
+      if (expanded !== lines) {
+        BlockAutomator.updateIdArray();
+        this.parseRequest();
+      }
+    },
     deleteBlockFromNest(id) {
       const idx = this.b.nest.findIndex(x => x.id === id);
       this.b.nest.splice(idx, 1);
@@ -146,9 +154,10 @@ export default {
     </div>
     <draggable
       v-if="block.nested"
-      v-model="block.nest"
+      :value="block.nest"
       class="l-automator-nested-block"
       group="code-blocks"
+      @input="updateNestedLines"
       data-v-automator-block-single-row
     >
       <AutomatorBlockSingleRow

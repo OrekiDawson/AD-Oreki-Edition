@@ -15,7 +15,9 @@ export default {
         return this.$viewModel.tabs.reality.automator.lines;
       },
       set(value) {
-        this.$viewModel.tabs.reality.automator.lines = value;
+        const expanded = BlockAutomator.expandDroppedTemplate(value);
+        this.$viewModel.tabs.reality.automator.lines = expanded;
+        if (expanded !== value) this.parseRequest();
       }
     },
     numberOfLines() {
@@ -122,6 +124,20 @@ export const BlockAutomator = {
   set lines(arr) {
     ui.view.tabs.reality.automator.lines = arr;
     this.updateIdArray();
+  },
+
+  expandDroppedTemplate(lines) {
+    const index = lines.findIndex(block => Array.isArray(block.templateBlocks));
+    if (index === -1) return lines;
+
+    // Allocate IDs for each copy, including commands inside conditions and loops.
+    const copyBlock = block => {
+      const copy = { ...block, id: UIID.next() };
+      if (block.nested) copy.nest = block.nest.map(copyBlock);
+      return copy;
+    };
+    const template = lines[index].templateBlocks.map(copyBlock);
+    return [...lines.slice(0, index), ...template, ...lines.slice(index + 1)];
   },
 
   get currentBlockId() {

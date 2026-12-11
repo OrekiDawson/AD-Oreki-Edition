@@ -644,6 +644,112 @@ test("自动机模板拒绝不存在的预设，并在直接输入时清除旧�
   expect(errors).toEqual([]);
 });
 
+test.describe("自动机积木模板拖放", () => {
+  test.use({ isMobile: false, viewport: { width: 1024, height: 720 } });
+
+  test("取消不改动脚本，落点只展开该处模板并独立分配嵌套积木", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const initial = await page.evaluate(async () => {
+      GameIntervals.stop();
+      const { default: Docs } = await import("/src/components/tabs/automator/AutomatorDocsTemplateList.js");
+      const { default: Editor } = await import("/src/components/tabs/automator/AutomatorBlockEditor.js");
+      const { blockifyTextAutomator, AUTOMATOR_TYPE } = await import("/src/core/automator/index.js");
+      const source = 'notify "开头"\nif AM > 0 {\n  notify "分支"\n}\nnotify "结尾"';
+      const script = AutomatorBackend.newScript();
+      AutomatorBackend.saveScript(script.id, source);
+      ui.view.tabs.reality.automator.editorScriptID = script.id;
+      player.reality.automator.type = AUTOMATOR_TYPE.BLOCK;
+      BlockAutomator.updateEditor(source);
+      AutomatorData.blockTemplates = [{
+        name: "验证模板",
+        blocks: blockifyTextAutomator('if AM > 0 {\n  notify "模板"\n}\nnotify "追加"').blocks
+      }];
+      const fixture = new Vue({
+        render(createElement) {
+          return createElement("div", { attrs: { id: "template-drop-test" } }, [
+            createElement(Editor), createElement(Docs), createElement("div", { attrs: { id: "outside-drop" } })
+          ]);
+        }
+      }).$mount();
+      document.body.append(fixture.$el);
+      fixture.$children[1].update();
+      await Vue.nextTick();
+      window.templateDragEvents = [];
+      for (const type of ["start", "add", "end"]) {
+        fixture.$el.addEventListener(type, event => {
+          window.templateDragEvents.push([type, event.from.className, event.to.className]);
+        });
+      }
+      return { source, ids: BlockAutomator._idArray };
+    });
+    await page.addStyleTag({ content: `
+      #template-drop-test {
+        position: fixed; inset: 0; z-index: 100000; display: grid;
+        grid-template-columns: 46% 46%; gap: 16px; padding: 16px; background: white; touch-action: none;
+      }
+      #template-drop-test .c-automator-block-editor--container,
+      #template-drop-test .c-automator-block-editor { height: 450px; }
+      #template-drop-test .c-automator-blocks { min-height: 320px; }
+      #template-drop-test .l-automator-nested-block { min-height: 90px; }
+      #template-drop-test .template-container { min-height: 100px; }
+      #template-drop-test #outside-drop { height: 60px; }
+    ` });
+
+    const readScript = () => page.evaluate(() => {
+      const script = player.reality.automator.scripts[ui.view.tabs.reality.automator.editorScriptID];
+      return { source: script.content, ids: BlockAutomator._idArray };
+    });
+    const template = page.locator("#template-drop-test .template-container .draggable-blocks");
+    const touch = await page.context().newCDPSession(page);
+    const dropTemplate = async (target, acceptsTemplate = true) => {
+      const source = await template.boundingBox();
+      const destination = await target.boundingBox();
+      const from = { x: source.x + source.width / 2, y: source.y + source.height / 2 };
+      const to = {
+        x: destination.x + 40,
+        y: destination.y + destination.height - 4,
+      };
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove", touchPoints: [{ x: from.x - 24, y: from.y }]
+      });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+      if (acceptsTemplate) {
+        await expect(target.locator(":scope > .draggable-blocks")).toHaveCount(1);
+      }
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    const events = () => page.evaluate(() => window.templateDragEvents.map(([type]) => type));
+    await dropTemplate(page.locator("#outside-drop"), false);
+    await expect.poll(events).toEqual(["start", "end"]);
+    expect(await readScript()).toEqual(initial);
+
+    const topLevel = page.locator("#template-drop-test .c-automator-blocks > .c-automator-block-row--container");
+    await expect(topLevel).toHaveCount(3);
+    const nested = topLevel.nth(1).locator(".l-automator-nested-block").first();
+    await dropTemplate(nested);
+    await expect.poll(events).toEqual(["start", "end", "start", "add", "end"]);
+    await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(3);
+    await expect(topLevel).toHaveCount(3);
+
+    const mainList = page.locator("#template-drop-test .c-automator-blocks");
+    await dropTemplate(mainList);
+    await expect(topLevel).toHaveCount(5);
+    await expect(template).toHaveCount(1);
+    const result = await readScript();
+    expect(result.source.match(/"模板"/gu)).toHaveLength(2);
+    expect(result.source.match(/"追加"/gu)).toHaveLength(2);
+    expect(result.source.match(/"(?:开头|分支|结尾)"/gu)).toEqual(['"开头"', '"分支"', '"结尾"']);
+    const ids = result.ids.filter(Number.isInteger);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter(id => initial.ids.includes(id))).toEqual(initial.ids.filter(Number.isInteger));
+    expect(errors).toEqual([]);
+  });
+});
+
 test("同一已编译自动机条件会核对运行时的货币解锁状态", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
