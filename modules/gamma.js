@@ -35,7 +35,7 @@ var p_ln = [
 
 // Spouge approximation (suitable for large arguments)
 function lngamma(z) {
-
+    if (z === Infinity) return Infinity;
     if(z < 0) return Number('0/0');
     var x = p_ln[0];
     for(var i = p_ln.length - 1; i > 0; --i) x += p_ln[i] / (z + i);
