@@ -588,8 +588,6 @@ var optionsDefaults = {
   onUpdatedCTM: null
 };
 
-var passiveListenerOption = { passive: true };
-
 SvgPanZoom.prototype.init = function(svg, options) {
   var that = this;
 
@@ -677,6 +675,13 @@ SvgPanZoom.prototype.setupHandlers = function() {
     prevEvt = null; // use for touchstart event to detect double tap
 
   function handlePointerDown(evt) {
+    if (that.options.preventMouseEventsDefault) {
+      if (evt.preventDefault) {
+        evt.preventDefault();
+      } else {
+        evt.returnValue = false;
+      }
+    }
     var point = SvgUtils.getEventPoint(evt, that.svg);
     if (!point) {
       prevEvt = null;
@@ -742,12 +747,13 @@ SvgPanZoom.prototype.setupHandlers = function() {
   }
 
   // Bind eventListeners
+  var listenerOptions = { passive: !this.options.preventMouseEventsDefault };
   for (var event in this.eventListeners) {
     // Attach event to eventsListenerElement or SVG if not available
     (this.options.eventsListenerElement || this.svg).addEventListener(
       event,
       this.eventListeners[event],
-      !this.options.preventMouseEventsDefault ? passiveListenerOption : false
+      listenerOptions
     );
   }
 
@@ -1038,14 +1044,6 @@ SvgPanZoom.prototype.handleDblClick = function(evt, point) {
  * @param {SVGPoint} point
  */
 SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt, point) {
-  if (this.options.preventMouseEventsDefault) {
-    if (evt.preventDefault) {
-      evt.preventDefault();
-    } else {
-      evt.returnValue = false;
-    }
-  }
-
   // A browser click count can also include presses skipped while the map was hidden.
   if (this.options.dblClickZoomEnabled && prevEvt && Utils.isDblClick(evt, prevEvt)) {
     this.handleDblClick(evt, point);
@@ -1241,8 +1239,7 @@ SvgPanZoom.prototype.destroy = function() {
   for (var event in this.eventListeners) {
     (this.options.eventsListenerElement || this.svg).removeEventListener(
       event,
-      this.eventListeners[event],
-      !this.options.preventMouseEventsDefault ? passiveListenerOption : false
+      this.eventListeners[event]
     );
   }
 

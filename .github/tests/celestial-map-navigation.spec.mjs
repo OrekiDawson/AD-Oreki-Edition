@@ -201,3 +201,22 @@ test("无效按下不参与双击，恢复后的首次有效按下可拖动", as
   expect(result.afterDrag.pan.y).toBeCloseTo(15);
   expect(result.afterDoubleClick).toBeGreaterThan(result.initial);
 });
+
+test("天神地图没有有效坐标时仍遵循按下事件的默认行为设置", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const svg = document.querySelector("#map");
+    svg.getScreenCTM = () => null;
+    return [true, false].map(preventMouseEventsDefault => {
+      const map = createMap(svg, { eventsListenerElement: document.body, preventMouseEventsDefault });
+      const events = [
+        new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true }),
+        new TouchEvent("touchstart", { bubbles: true, cancelable: true }),
+      ];
+      for (const event of events) document.body.dispatchEvent(event);
+      map.destroy();
+      return events.map(event => event.defaultPrevented);
+    });
+  });
+  expect(result).toEqual([[true, true], [false, false]]);
+});
