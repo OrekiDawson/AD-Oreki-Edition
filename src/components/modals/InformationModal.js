@@ -21,7 +21,7 @@ export default {
         class="c-h2p-title"
         data-v-information-modal
       >
-        关于游戏
+        关于反物质维度：极速版
       </div>
     </div>
     <div
@@ -34,7 +34,7 @@ export default {
       游戏采用渐进式分层玩法，包含多重声望系统。“游戏帮助”按钮提供进度攻略指南。
       <br>
       <br>
-      本游戏的英文原版是<a href="https://ivark.githu.io/AntimatterDimensions">Antimatter Dimensions</a>。这个版本为基于原版的汉化版，大部分采用了安卓版翻译，同时也独自翻译了一部分文本。目前该版本完成了大部分内容的翻译，并且持续更新。
+      <span lang="en">Antimatter Dimensions: Hyperfast</span>（AD Hyperfast）是基于<a href="https://ivark.github.io/AntimatterDimensions/"> Antimatter Dimensions </a>的非官方 MOD。可在<a href="https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast">极速版主工程</a>查看源码与更新。中文内容沿用安卓版译文并持续补充。
       <br>
       <br>
       特别感谢安卓版翻译者对反物质维度中文社区做出的贡献。
@@ -44,7 +44,7 @@ export default {
       data-v-information-modal
     >
       <InformationModalButton
-        name="GitHub 仓库"
+        name="原版 GitHub 仓库"
         icon="fa-brands fa-github"
         link="https://github.com/IvarK/AntimatterDimensionsSourceCode"
       />

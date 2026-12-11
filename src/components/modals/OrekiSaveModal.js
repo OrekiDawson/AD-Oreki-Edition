@@ -83,7 +83,7 @@ export default {
       try {
         const text = OrekiSaveTool.exportText();
         const stamp = new Date().toISOString().replace(/[:.]/gu, "-").slice(0, 19);
-        download(`AD Oreki Edition 存档 ${stamp}.txt`, text);
+        download(`AD Hyperfast 存档 ${stamp}.txt`, text);
         this.setStatus("已下载存档文件", "ok");
       } catch (e) {
         this.setStatus(`下载失败：${e && e.message ? e.message : e}`, "bad");
