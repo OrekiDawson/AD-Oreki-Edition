@@ -865,7 +865,8 @@ test("旧 Android 原生备份得到可操作的提示且不触碰当前存档",
   const recovery = t.mock.method(GameStorage, "recoverCarryoverBeforeLoad", () => true);
   const save = t.mock.method(GameStorage, "save", () => true);
   const nativeExport = "\uFEFF AntimatterDimensionsAndroidSaveFormatAAA\n";
-  const guidance = ImportSaveModal.computed.saveCheckString.call({ input: nativeExport });
+  const legacyAndroidMessage = ImportSaveModal.computed.legacyAndroidMessage.call({ input: nativeExport });
+  const guidance = ImportSaveModal.computed.saveCheckString.call({ legacyAndroidMessage });
 
   assert.match(guidance, /导出到网页或Steam版/);
   assert.equal(GameStorage.import(nativeExport), false);
@@ -1614,10 +1615,14 @@ test("切槽回滚不启动旧槽异步离线补算", async t => {
     Object.assign(globalThis, previousGlobals);
   }
 
-  globalThis.tryImportSecret = () => true;
-  assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
-  assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
-  globalThis.tryImportSecret = () => false;
+  const importSave = GameStorage.import;
+  try {
+    GameStorage.import = () => false;
+    assert.equal(OrekiSaveTool.importText(encodedImport).ok, false);
+    assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
+  } finally {
+    GameStorage.import = importSave;
+  }
   const lastBackup = window.localStorage.getItem(OrekiSaveTool.backupKey);
   window.localStorage.setItem = () => { throw new Error("备份空间不足"); };
   assert.equal((await OrekiSaveTool.restoreBackup()).ok, false);
