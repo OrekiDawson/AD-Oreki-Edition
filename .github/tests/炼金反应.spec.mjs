@@ -19,8 +19,10 @@ test("炼金反应只在有实际产率时消耗试剂并产出", async ({ page 
       const 优先级有效 = Number.isFinite(反应.priority);
       反应.combineReagents();
       return {
-        正产率: 产率 > 0,
+        产率: 产率 === 0 ? "零" : 产率 > 0 ? "正" : "无效",
         优先级有效,
+        余额不变: Object.is(反应.product.amount, 产物量) &&
+          反应.reagents.every(({ resource }) => Object.is(resource.amount, 试剂量)),
         消耗试剂: 反应.reagents.every(({ resource }) => resource.amount < 试剂量),
         增加产物: 反应.product.amount > 产物量,
       };
@@ -28,8 +30,8 @@ test("炼金反应只在有实际产率时消耗试剂并产出", async ({ page 
     return [运行(0, 0), 运行(10, 10), 运行(100, 1)];
   });
   expect(结果).toEqual([
-    { 正产率: false, 优先级有效: true, 消耗试剂: false, 增加产物: false },
-    { 正产率: false, 优先级有效: true, 消耗试剂: false, 增加产物: false },
-    { 正产率: true, 优先级有效: true, 消耗试剂: true, 增加产物: true },
+    { 产率: "零", 优先级有效: true, 余额不变: true, 消耗试剂: false, 增加产物: false },
+    { 产率: "零", 优先级有效: true, 余额不变: true, 消耗试剂: false, 增加产物: false },
+    { 产率: "正", 优先级有效: true, 余额不变: false, 消耗试剂: true, 增加产物: true },
   ]);
 });
