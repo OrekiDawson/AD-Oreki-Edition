@@ -59,6 +59,28 @@ test("虚幻机器余额清零后仍显示已取得的上限记录", async ({ pa
   await expect(row).toContainText(expected);
 });
 
+test("虚幻机器余额等于上限并已足够时等待时间为零", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.reality.iMCap = 1000;
+    const cap = MachineHandler.currentIMCap;
+    Currency.imaginaryMachines.value = cap;
+    const readyAtCap = MachineHandler.estimateIMTimer(cap);
+    Currency.imaginaryMachines.value = cap / 2;
+    return {
+      readyAtCap,
+      unreachableAtCap: MachineHandler.estimateIMTimer(cap) === Infinity,
+      nextHalfLife: MachineHandler.estimateIMTimer(cap * 0.75),
+      halfLife: MachineHandler.scaleTimeForIM,
+    };
+  });
+  expect(result.readyAtCap).toBe(0);
+  expect(result.unreachableAtCap).toBe(true);
+  expect(result.nextHalfLife).toBeCloseTo(result.halfLife);
+});
+
 test("下一轮现实重新开始膨胀准备窗口", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
