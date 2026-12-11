@@ -374,6 +374,7 @@ export function beginProcessReality(realityProps) {
   // that we don't try to reality again while async is running, but we need to retain RNG and level or else
   // glyphs will be generated with values based on post-reset values
   const glyphsToProcess = realityProps.simulatedRealities + (realityProps.alreadyGotGlyph ? 0 : 1);
+  const realityOwner = player;
   const rng = GlyphGenerator.getRNG(false);
   const glyphLevel = gainedGlyphLevel();
   finishProcessReality(realityProps);
@@ -383,18 +384,17 @@ export function beginProcessReality(realityProps) {
   // which is large enough that quick realities can cause it to softlock the game due to lag on slower devices
   // Note: This is mostly a copy-paste of a code block in processManualReality() with slight modifications
   if (glyphsToProcess < 100) {
-    for (let glyphNum = 0; glyphNum < glyphsToProcess; glyphNum++) {
-      GlyphSelection.generate(GlyphSelection.choiceCount, glyphLevel);
-      if (EffarigUnlock.glyphFilter.isUnlocked) {
-        const glyphChoices = GlyphSelection.glyphList(GlyphSelection.choiceCount,
-          realityProps.gainedGlyphLevel, { rng });
-        const newGlyph = AutoGlyphProcessor.pick(glyphChoices);
-        if (!AutoGlyphProcessor.wouldKeep(newGlyph) || GameCache.glyphInventorySpace.value === 0) {
-          AutoGlyphProcessor.getRidOfGlyph(newGlyph);
-        } else {
-          Glyphs.addToInventory(newGlyph);
+    if (EffarigUnlock.glyphFilter.isUnlocked && glyphsToProcess > 0) {
+      try {
+        for (let glyphNum = 0; glyphNum < glyphsToProcess; glyphNum++) {
+          processAutoGlyph(realityProps.gainedGlyphLevel, rng);
         }
-      } else {
+      } finally {
+        if (player === realityOwner) rng.finalize();
+      }
+    } else {
+      for (let glyphNum = 0; glyphNum < glyphsToProcess; glyphNum++) {
+        GlyphSelection.generate(GlyphSelection.choiceCount, glyphLevel);
         GlyphSelection.select(Math.floor(Math.random() * GlyphSelection.choiceCount), false);
       }
     }
@@ -404,6 +404,14 @@ export function beginProcessReality(realityProps) {
 
   // We need these variables in this scope in order to modify the behavior of the Async loop while it's running
   const progress = {};
+  let glyphProgressBar;
+  const ownsProgressBar = () => glyphProgressBar !== undefined &&
+    ui.$viewModel.modal.progressBar === glyphProgressBar;
+  const clearProgressBar = () => {
+    if (!ownsProgressBar()) return false;
+    ui.$viewModel.modal.progressBar = undefined;
+    return true;
+  };
   let fastToggle = false;
   // There's a potential rabbit hole of making the sample ever more accurate to the situation of actually generating
   // all the glyphs, but here we make some compromises which are probably mostly accurate in most cases by considering
@@ -450,6 +458,7 @@ export function beginProcessReality(realityProps) {
   // analyzes them in order to extrapolate how much sacrifice value to give instead of actually generating
   // and giving any glyphs because the player asked for faster performance (fastToggle === true)
   const glyphFunction = () => {
+    if (player !== realityOwner) return;
     if (fastToggle) {
       // Generate glyph choices and subject the choices to the filter in order to choose a glyph for the sampling
       // process - we can't skip the filter even for the sampling because in most cases the filter will affect
@@ -478,6 +487,7 @@ export function beginProcessReality(realityProps) {
       batchSize: 100,
       maxTime: 33,
       sleepTime: 1,
+      shouldCancel: () => player !== realityOwner,
       asyncEntry: doneSoFar => {
         GameIntervals.stop();
         ui.$viewModel.modal.progressBar = {
@@ -508,20 +518,30 @@ export function beginProcessReality(realityProps) {
             condition: () => true,
             click: () => {
               // Shortcut to the end since we're ignoring all glyph-related resources
+              glyphSample.toGenerate = 0;
               progress.maxIter -= progress.remaining;
               progress.remaining = 0;
             }
           }]
         };
+        glyphProgressBar = ui.$viewModel.modal.progressBar;
+        EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
+          // 旧批次的进度层不能阻止新存档首次落盘。
+          if (player !== realityOwner) clearProgressBar();
+        }, progress);
       },
       asyncProgress: doneSoFar => {
-        ui.$viewModel.modal.progressBar.current = doneSoFar;
+        if (ownsProgressBar()) glyphProgressBar.current = doneSoFar;
       },
       asyncExit: () => {
-        ui.$viewModel.modal.progressBar = undefined;
-        GameIntervals.start();
+        EventHub.logic.offAll(progress);
+        const clearedProgress = clearProgressBar();
+        if (player !== realityOwner) return;
+        if (clearedProgress) GameIntervals.start();
+        rng.finalize();
       },
       then: () => {
+        if (player !== realityOwner) return;
         // This is where we update sacrifice values if we ended up doing quick mode
         if (glyphSample.toGenerate > 0) {
 
@@ -573,10 +593,10 @@ export function beginProcessReality(realityProps) {
             }
           }
         }
+        Glyphs.processSortingAfterReality();
       },
       progress
     });
-  Glyphs.processSortingAfterReality();
 }
 
 // eslint-disable-next-line complexity

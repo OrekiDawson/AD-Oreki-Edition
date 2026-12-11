@@ -5,12 +5,68 @@ import vm from "node:vm";
 import { installClientCheckpoint } from "../../src/core/storage/oreki-client-checkpoint.js";
 import { OFFLINE_SIMULATION_MODE, offlineSimulationMode } from "../../src/core/storage/oreki-offline-simulation-policy.js";
 
+test("同步离线补算使用与分批执行一致的剩余步数", async () => {
+  const browser = { window: {}, setTimeout };
+  vm.runInNewContext(readFileSync(new URL("../../src/core/async-utils.js", import.meta.url), "utf8"), browser);
+  const asyncRunner = browser.window.Async;
+
+  for (const enabled of [true, false]) {
+    asyncRunner.enabled = enabled;
+    const loopSteps = [];
+    let remainingSeconds = 12;
+    const result = asyncRunner.run(remaining => {
+      const step = remainingSeconds / remaining;
+      remainingSeconds -= step;
+      loopSteps.push(step);
+    }, 4, { maxTime: 0 });
+    await result;
+    assert.deepEqual(loopSteps, [3, 3, 3, 3]);
+    assert.equal(remainingSeconds, 0);
+  }
+});
+
+test("批次失去存档归属时跳过剩余迭代和结算，只清理一次", async () => {
+  const browser = { window: {}, setTimeout };
+  vm.runInNewContext(readFileSync(new URL("../../src/core/async-utils.js", import.meta.url), "utf8"), browser);
+  const runner = browser.window.Async;
+
+  for (const asyncEnabled of [true, false]) {
+    runner.enabled = asyncEnabled;
+    let ownsSave = true;
+    let cleanups = 0;
+    let completions = 0;
+    let progressReports = 0;
+    const calls = [];
+    runner.sleepPromise = async () => { ownsSave = false; };
+    await runner.run(remaining => {
+      calls.push(remaining);
+      if (!asyncEnabled) ownsSave = false;
+    }, 4, {
+      maxTime: 0,
+      shouldCancel: () => !ownsSave,
+      asyncProgress: () => { progressReports++; },
+      asyncExit: () => {
+        cleanups++;
+        ownsSave = true; // 清理复位共享标志，当前执行的取消决定仍然有效。
+      },
+      then: () => { completions++; },
+    });
+    assert.deepEqual(calls, [4]);
+    assert.equal(cleanups, 1);
+    assert.equal(completions, 0);
+    assert.equal(progressReports, 0);
+    assert.equal(runner.enabled, asyncEnabled);
+  }
+});
+
 function makeLifecycle(initialVisibility = "visible") {
   const documentTarget = new EventTarget();
   documentTarget.visibilityState = initialVisibility;
   const pageTarget = new EventTarget();
   const state = { running: true, canSave: true, blocked: false, attempts: 0, writes: 0, error: null, errors: [],
     lifecycle: [] };
+  const savedEvents = [];
+  pageTarget.addEventListener("oreki-client-checkpoint-saved", () => savedEvents.push(state.writes));
   const storage = {
     canSave: () => state.canSave,
     save() {
@@ -38,7 +94,7 @@ function makeLifecycle(initialVisibility = "visible") {
   };
   const hide = () => pageTarget.dispatchEvent(new Event("pagehide"));
   const show = () => pageTarget.dispatchEvent(new Event("pageshow"));
-  return { state, remove, visibility, hide, show, documentTarget, pageTarget };
+  return { state, remove, visibility, hide, show, documentTarget, pageTarget, savedEvents };
 }
 
 test("后台与退出事件不重复保存，回到前台后允许下一次检查点", () => {
@@ -81,6 +137,53 @@ test("写盘异常不会标成已保存，后续退出仍可尝试", () => {
   assert.equal(state.writes, 1);
 });
 
+test("只对本次后台实际保存发出落盘事件", () => {
+  const { state, hide, visibility, savedEvents } = makeLifecycle();
+  state.blocked = true;
+  visibility("hidden");
+  assert.deepEqual(savedEvents, []);
+  state.blocked = false;
+  hide();
+  visibility("hidden");
+  assert.deepEqual(savedEvents, [1]);
+  visibility("visible");
+  visibility("hidden");
+  assert.deepEqual(savedEvents, [1, 2]);
+});
+
+test("Android 检查点仅在持久事务完成后发出回执", async () => {
+  const documentTarget = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  const pageTarget = new EventTarget();
+  const savedEvents = [];
+  pageTarget.addEventListener("oreki-client-checkpoint-saved", () => savedEvents.push("saved"));
+  const hide = () => pageTarget.dispatchEvent(new Event("pagehide"));
+  const error = new Error("持久化事务失败");
+  let rejectWrite;
+  let finishWrite;
+  let commit = new Promise((resolve, reject) => { rejectWrite = reject; });
+  const observed = [];
+  const remove = installClientCheckpoint({
+    documentTarget,
+    pageTarget,
+    getIntervals: () => ({ gameLoop: { isRequested: true }, suspendForBackground() {} }),
+    getStorage: () => ({ canSave: () => true, save: () => true, clientSaveCommit: commit }),
+    onSaveError: failure => observed.push(failure),
+  });
+  hide();
+  assert.deepEqual(savedEvents, []);
+  rejectWrite(error);
+  await Promise.resolve();
+  assert.deepEqual(observed, [error]);
+
+  commit = new Promise(resolve => { finishWrite = resolve; });
+  hide();
+  assert.deepEqual(savedEvents, []);
+  finishWrite();
+  await Promise.resolve();
+  assert.deepEqual(savedEvents, ["saved"]);
+  remove();
+});
+
 test("保存入口明确返回失败时仍允许后续补做检查点", () => {
   const { state, visibility, hide } = makeLifecycle();
   state.blocked = true;
@@ -106,6 +209,17 @@ test("页面从缓存回到可见时可再次保存，解除监听后无写入",
   hide();
   assert.equal(state.writes, 2);
   assert.deepEqual(state.lifecycle, ["suspend", "offline", "resume", "suspend"]);
+});
+
+test("只在实际恢复时发出事件，且早于离线补算", () => {
+  const { state, visibility, pageTarget } = makeLifecycle();
+  pageTarget.addEventListener("oreki-client-resuming", () => state.lifecycle.push("resuming"));
+  pageTarget.dispatchEvent(new Event("oreki-client-pause"));
+  visibility("hidden");
+  pageTarget.dispatchEvent(new Event("oreki-client-resume"));
+  assert.deepEqual(state.lifecycle, ["suspend"]);
+  visibility("visible");
+  assert.deepEqual(state.lifecycle, ["suspend", "resuming", "offline", "resume"]);
 });
 
 test("Activity 暂停可保存可见的 WebView，原生和页面恢复各到达一次后才继续", () => {
@@ -150,10 +264,16 @@ function makeGame() {
     Speedrun: { isPausedAtStart: () => false },
     GameEnd: { creditsEverClosed: false },
     setInterval: (handler, delay) => {
-      activeTimers.set(++nextTimerId, { handler, delay });
+      activeTimers.set(++nextTimerId, { handler, delay, type: "repeat" });
       return nextTimerId;
     },
     clearInterval: id => activeTimers.delete(id),
+    setTimeout: (handler, delay) => {
+      const id = ++nextTimerId;
+      activeTimers.set(id, { handler: () => { activeTimers.delete(id); handler(); }, delay, type: "once" });
+      return id;
+    },
+    clearTimeout: id => activeTimers.delete(id),
     simulateTime: (...args) => simulation.push(args),
     Date: { now: () => env.now },
     OFFLINE_SIMULATION_MODE,
@@ -192,6 +312,31 @@ test("生产计时器在后台不重启，保留离线模拟显式停止的状�
   assert.equal(intervals.gameLoop.isStarted, false);
 });
 
+test("后台恢复已到自动保存期限时只立即尝试一次，后续沿用设置周期", () => {
+  const { env, activeTimers } = makeGame();
+  const { GameIntervals: intervals, GameStorage: storage } = env;
+  storage.lastSaveTime = env.now - 70_000;
+  let attempts = 0;
+  storage.save = () => { attempts++; return false; };
+  intervals.save.start();
+  intervals.suspendForBackground();
+  assert.equal(activeTimers.size, 0);
+  intervals.resumeFromBackground();
+  const first = [...activeTimers.values()][0];
+  assert.equal(first.type, "once");
+  assert.equal(first.delay, 0);
+  first.handler();
+  assert.equal(attempts, 1);
+  const repeat = [...activeTimers.values()][0];
+  assert.equal(repeat.type, "repeat");
+  assert.equal(repeat.delay, 30_000);
+  assert.equal(activeTimers.size, 1);
+  repeat.handler();
+  assert.equal(attempts, 2);
+  intervals.save.stop();
+  assert.equal(activeTimers.size, 0);
+});
+
 test("实际恢复入口结算长间隔一次，且先扣除已存储的真实时间", () => {
   const { env, simulation } = makeGame();
   env.player.lastUpdate = 170_000;
@@ -219,4 +364,87 @@ test("实际恢复保留暂停与离线开关，并避让原有离线模拟", ()
     assert.equal(env.player.speedrun.offlineTimeUsed, 0, blocked);
     assert.equal(env.player.lastUpdate, blocked === "simulating" ? 470_000 : env.now, blocked);
   }
+});
+
+function 创建存档重启夹具(故障注入 = {}) {
+  const source = readFileSync(new URL("../check_android_webview_lifecycle.mjs", import.meta.url), "utf8");
+  const start = source.indexOf("async function checkSaveRestarts(");
+  const end = source.indexOf("\ntry {", start);
+  assert.ok(start >= 0 && end > start, "需要执行 Android 验收脚本的真实复验函数");
+  const staged = {
+    slot: 2, id: 11, committedId: "a".repeat(32), embeddedId: "a".repeat(32), pendingId: "b".repeat(32),
+    sameGameState: true, firstStillOnDevice: true, pendingDiffersFromDevice: true,
+  };
+  const progress = { id: 21, infinities: "40", eternities: "2", realities: 0 };
+  const portableImport = { progress, slot: 1, sha256: "e".repeat(64) };
+  const managed = {
+    slot: staged.slot, id: 故障注入.managedMismatch ? 12 : staged.id, commitId: staged.committedId,
+    settings: [[false, 1], [true, 10]],
+  };
+  const portable = {
+    persisted: progress, loaded: 故障注入.portableMismatch ? { ...progress, id: 22 } : progress,
+    slot: portableImport.slot,
+  };
+  const receipt = { portableSaveImport: "FAIL", managedAutobuyerRollback: "FAIL" };
+  const 设备调用 = [];
+  const check = vm.runInNewContext(`${source.slice(start, end)}\ncheckSaveRestarts;`, {
+    receipt,
+    device: {},
+    app: "test",
+    adb(...参数) {
+      assert.deepEqual(设备调用, []);
+      assert.deepEqual(参数, ["am", "force-stop", "test"]);
+      设备调用.push("强停");
+    },
+    start() {
+      assert.deepEqual(设备调用, ["强停"]);
+      设备调用.push("启动");
+    },
+    readAndroidApplicationPid() {
+      assert.deepEqual(设备调用, ["强停", "启动"]);
+      设备调用.push("查询新进程");
+      return "200";
+    },
+    async gamePage(pid) {
+      assert.equal(pid, "200");
+      assert.deepEqual(设备调用, ["强停", "启动", "查询新进程"]);
+      设备调用.push("连接新页面");
+      return {
+        evaluate(_run, slot) {
+          const checkPortableSlot = slot === portableImport.slot;
+          if (checkPortableSlot && 故障注入.portableReadError) throw new Error("无法读取导入槽位");
+          return checkPortableSlot ? portable : managed;
+        },
+      };
+    },
+    assert: { ...assert, deepEqual: (actual, expected) =>
+      assert.deepEqual(structuredClone(actual), structuredClone(expected)) },
+  });
+  const run = () => check({ evaluate: () => staged }, "100", portableImport);
+  return { receipt, run, 设备调用 };
+}
+
+test("导入档断言或设备读取失败时仍如实记录托管恢复", async () => {
+  for (const 故障注入 of [{ portableMismatch: true }, { portableReadError: true }]) {
+    const result = 创建存档重启夹具(故障注入);
+    await assert.rejects(result.run());
+    assert.equal(result.receipt.portableSaveImport, "FAIL");
+    assert.equal(result.receipt.managedAutobuyerRollback, "PASS");
+    assert.deepEqual(result.设备调用, ["强停", "启动", "查询新进程", "连接新页面"]);
+  }
+});
+
+test("托管恢复失败时仍核对导入档，两个失败分别留因", async () => {
+  const result = 创建存档重启夹具({ managedMismatch: true });
+  await assert.rejects(result.run());
+  assert.equal(result.receipt.portableSaveImport, "PASS");
+  assert.equal(result.receipt.managedAutobuyerRollback, "FAIL");
+  assert.deepEqual(result.设备调用, ["强停", "启动", "查询新进程", "连接新页面"]);
+
+  const both = 创建存档重启夹具({ managedMismatch: true, portableReadError: true });
+  await assert.rejects(both.run(), error => error.errors?.length === 2 &&
+    error.message.includes("托管") && error.message.includes("导入"));
+  assert.equal(both.receipt.portableSaveImport, "FAIL");
+  assert.equal(both.receipt.managedAutobuyerRollback, "FAIL");
+  assert.deepEqual(both.设备调用, ["强停", "启动", "查询新进程", "连接新页面"]);
 });

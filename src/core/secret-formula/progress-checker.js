@@ -35,8 +35,12 @@ export const progressStages = [
     hasReached: save => new Decimal(save.infinities).gt(0),
     suggestedResource: "无限点数",
     // Half from infinity count, half from crunch autobuyer state
-    subProgressValue: save => Math.clampMax(new Decimal(save.infinities).toNumber(), 500) / 1000 +
-      Math.log10(150000 / player.auto.bigCrunch.interval) / 6.35,
+    subProgressValue: save => {
+      const savedInterval = Number(save.auto?.bigCrunch?.interval);
+      const interval = Number.isFinite(savedInterval) && savedInterval > 0 ? savedInterval : 150000;
+      return Math.clampMax(new Decimal(save.infinities).toNumber(), 500) / 1000 +
+        Math.log10(150000 / interval) / 6.35;
+    },
   },
   {
     id: PROGRESS_STAGE.BREAK_INFINITY,
@@ -95,7 +99,7 @@ export const progressStages = [
       const prefix = "长期的现实机器和本次现实中的";
       if (player.eternities.eq(0)) return `${prefix}无限点数`;
       if (player.dilation.dilatedTime.eq(0)) return `${prefix}永恒点数`;
-      return `${suffix}膨胀时间和永恒点数`;
+      return `${prefix}膨胀时间和永恒点数`;
     },
     subProgressValue: save => Math.clampMax(save.realities / 100, 1),
   },

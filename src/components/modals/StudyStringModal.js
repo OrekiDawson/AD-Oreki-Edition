@@ -168,9 +168,14 @@ export default {
       if (this.deleting) {
         this.deletePreset();
       } else if (this.isImporting) {
-        if (this.respecAndLoad && Player.canEternity) {
+        if (!this.inputIsSecret && this.respecAndLoad && Player.canEternity) {
+          if (!this.inputIsValidTree) return;
+          const tree = new TimeStudyTree();
+          const studies = tree.parseStudyImport(this.truncatedInput);
+          if (tree.invalidStudies.length > 0) return;
+          tree.attemptBuyArray(studies, true);
+          if (tree.purchasedStudies.length === 0) return;
           player.respec = true;
-          const tree = new TimeStudyTree(this.truncatedInput);
           animateAndEternity(() => TimeStudyTree.commitToGameState(tree.purchasedStudies, false, tree.startEC));
           return;
         }
@@ -184,8 +189,12 @@ export default {
     },
     importTree() {
       if (!this.inputIsValid) return;
-      if (this.inputIsSecret) SecretAchievement(37).unlock();
       savedImportString = "";
+      if (this.inputIsSecret) {
+        SecretAchievement(37).unlock();
+        this.emitClose();
+        return;
+      }
       this.emitClose();
       // We need to use a combined tree for committing to the game state, or else it won't buy studies in the imported
       // tree are only reachable if the current tree is already bought

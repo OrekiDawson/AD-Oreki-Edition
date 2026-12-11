@@ -11,7 +11,7 @@ const OREKI_REALITY_UPGRADE_COST_DIVISOR = 1000;
 class RealityUpgradeState extends BitPurchasableMechanicState {
   constructor(config) {
     super(config);
-    this.registerEvents(config.checkEvent, () => this.tryUnlock());
+    this.registerEvents(config.checkEvent, ([settlement] = []) => this.tryUnlock(settlement));
   }
 
   /**
@@ -116,7 +116,7 @@ class RealityUpgradeState extends BitPurchasableMechanicState {
     return this.config.hasFailed ? !this.config.hasFailed() : true;
   }
 
-  tryUnlock() {
+  tryUnlock(settlement) {
     const realityReached = PlayerProgress.realityUnlocked() || TimeStudy.reality.isBought;
     if (!realityReached || this.isAvailableForPurchase) return;
     // [Oreki R28] 一次性现实升级（id ≥ 6）放宽「不可达前置」。
@@ -162,7 +162,7 @@ class RealityUpgradeState extends BitPurchasableMechanicState {
     };
     const isOneTime = this.id >= 6;
     const oreKiRelaxed = isOneTime && !!OREKI_RELAXED_REALITY_UPGRADES[this.id];
-    if (!oreKiRelaxed && !this.config.checkRequirement()) return;
+    if (!oreKiRelaxed && !this.config.checkRequirement(settlement)) return;
     player.reality.upgReqs |= (1 << this.id);
     GameUI.notify.reality(`现实升级“${this.config.name}”已解锁`);
     this.hasPlayerLock = false;

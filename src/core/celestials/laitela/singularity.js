@@ -258,13 +258,14 @@ export const Singularity = {
     player.celestials.laitela.singularityCapIncreases--;
   },
 
-  perform() {
+  perform(automatic = false) {
     if (!this.capIsReached || Pelle.isDoomed) return;
 
-    EventHub.dispatch(GAME_EVENT.SINGULARITY_RESET_BEFORE);
+    const gained = this.singularitiesGained;
+    EventHub.dispatch(GAME_EVENT.SINGULARITY_RESET_BEFORE, { automatic, gained });
 
     Currency.darkEnergy.reset();
-    Currency.singularities.add(this.singularitiesGained);
+    Currency.singularities.add(gained);
 
     for (const quote of Laitela.quotes.all) {
       if (quote.requirement) {

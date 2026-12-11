@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------------------
 
 import { OrekiCrunchPolicy, eternityWaitMs } from "./oreki-crunch-policy.js";
+import { createDeferredReleaseCleanup, isUniqueLegacySave, managedSaveKey } from "./storage/oreki-managed-save-identity.js";
 
 /** 与 Android 常量同名同值（PRE_BREAK / POST_BREAK / ETERNITY_GROW / PAUSE）。 */
 export const CRUNCH_PRE_BREAK_SECONDS = 60;
@@ -39,8 +40,8 @@ const STATE = {
   releaseSeconds: null,
   /** release 起始时的「上一无限运行」标记；真实大坍缩重置后据此解除保留。 */
   releaseStartMarker: null,
-  /** 存档身份；换档时清 release 状态。 */
-  saveId: null,
+  /** 槽位与存档身份；换槽时清 release 状态。 */
+  saveKey: null,
   /**
    * [R117-01-03b] 托管写入前的玩家原值。
    *
@@ -53,7 +54,8 @@ const STATE = {
   /** 最近一次托管写入后的真实运行标记；用于区分玩家改 mode 与原版 reset。 */
   lastCrunchMarker: null,
   /** 原值所属存档身份；换档即失效。 */
-  originalSaveId: null,
+  originalSaveKey: null,
+  originalConfig: null,
   /**
    * [R117-01-03b] 已释放标记：MOD 关闭期间 gameLoop 每帧都会走到 applyFromPolicy，
    * 若每次都读/清 localStorage 会造成每帧 I/O。释放一次后置真，直到下一次真正
@@ -61,7 +63,8 @@ const STATE = {
    */
   released: false,
   /** 已释放所属存档；换档后必须允许对新存档重试。 */
-  releasedSaveId: null,
+  releasedSaveKey: null,
+  releasedConfig: null,
 };
 
 function monotonicNow() {
@@ -162,25 +165,17 @@ function markerReadable(marker) {
   return Boolean(marker && marker.realTime !== null);
 }
 
-function readSaveId() {
-  try {
-    const value = player && player.records && player.records.gameCreatedTime;
-    return typeof value === "number" && Number.isFinite(value) ? value : null;
-  } catch (e) {
-    return null;
-  }
-}
-
 /**
  * [R117-01-03b] 托管原值的持久化记录（localStorage，不进存档结构）。
  *
  * 只靠内存快照时，页面刷新后第一次写入会把“上一会话托管写入的 3600”误当
- * 玩家原值，关闭总开关仍恢复不了。这里按存档身份记录：
- *   { saveId, originalTime, writtenTime }
- * 读取时只有 saveId 相同、且当前值仍等于 writtenTime（说明是托管写出的值）
+ * 玩家原值，关闭总开关仍恢复不了。这里按槽位和创建时间记录：
+ *   { saveKey, originalTime, writtenTime }
+ * 读取时只有 saveKey 相同、且当前值仍等于 writtenTime（说明是托管写出的值）
  * 才采用 originalTime。
  */
 const MANAGED_TIME_STORAGE_PREFIX = "oreki.crunchInterval.managed";
+let releasedRecords = createDeferredReleaseCleanup();
 /** 仅用于区分“本会话写入”与“上一次会话遗留”，刷新后必须变化。 */
 function createSessionId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -189,16 +184,25 @@ let MANAGED_TIME_SESSION_ID = createSessionId();
 /** 上一拍写出值的匹配窗口：覆盖自动存档 1~3 秒的落盘延迟。 */
 const PREVIOUS_WRITE_MATCH_WINDOW_MS = 15000;
 
-function managedTimeStorageKey(saveId) {
-  return `${MANAGED_TIME_STORAGE_PREFIX}:${saveId}`;
+function managedTimeStorageKey(saveKey) {
+  return `${MANAGED_TIME_STORAGE_PREFIX}:${saveKey}`;
 }
 
-/** 按存档分键读取；saveId 无效返回 null（不跨档读写）。 */
-function readPersistedManagedTime(saveId) {
+function legacyManagedTimeStorageKey(saveKey) {
+  return isUniqueLegacySave(saveKey) ? managedTimeStorageKey(saveKey.split(":")[1]) : null;
+}
+
+/** 只读取可确认归属的旧记录；槽位键由下一次托管写入，释放成功后统一清理。 */
+function readPersistedManagedTime(saveKey) {
   try {
-    if (!Number.isFinite(saveId)) return null;
+    if (saveKey === null) return null;
     if (typeof localStorage === "undefined" || !localStorage) return null;
-    const raw = localStorage.getItem(managedTimeStorageKey(saveId));
+    const key = managedTimeStorageKey(saveKey);
+    let raw = localStorage.getItem(key);
+    if (raw === null) {
+      const legacyKey = legacyManagedTimeStorageKey(saveKey);
+      if (legacyKey !== null) raw = localStorage.getItem(legacyKey);
+    }
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
@@ -210,11 +214,11 @@ function readPersistedManagedTime(saveId) {
     const writtenMode = parsed.writtenMode === null || parsed.writtenMode === undefined
       ? null
       : Number(parsed.writtenMode);
-    const previousWrittenTime = Number(parsed.previousWrittenTime);
+    const previousWrittenTime = parsed.previousWrittenTime;
     const updatedAt = Number(parsed.updatedAt);
     if (!Number.isFinite(originalTime) || !Number.isFinite(writtenTime)) return null;
     return {
-      saveId,
+      saveKey,
       originalTime,
       writtenTime,
       originalMode: Number.isInteger(originalMode) ? originalMode : null,
@@ -230,18 +234,22 @@ function readPersistedManagedTime(saveId) {
 
 function writePersistedManagedTime(record) {
   try {
-    if (!record || !Number.isFinite(record.saveId)) return;
+    if (!record || record.saveKey === null) return;
     if (typeof localStorage === "undefined" || !localStorage) return;
-    localStorage.setItem(managedTimeStorageKey(record.saveId), JSON.stringify(record));
+    localStorage.setItem(managedTimeStorageKey(record.saveKey), JSON.stringify(record));
   } catch (e) { /* 存储不可用不阻断托管 */ }
 }
 
-function clearPersistedManagedTime(saveId) {
+function retainReleasedRecord(saveKey, config) {
+  if (saveKey === null || !config) return;
   try {
-    if (!Number.isFinite(saveId)) return;
-    if (typeof localStorage === "undefined" || !localStorage) return;
-    localStorage.removeItem(managedTimeStorageKey(saveId));
-  } catch (e) { /* 存储不可用不阻断托管 */ }
+    const scoped = managedTimeStorageKey(saveKey);
+    const legacy = legacyManagedTimeStorageKey(saveKey);
+    releasedRecords.remember(config, saveKey, [
+      { key: scoped, raw: localStorage.getItem(scoped), legacy: false },
+      { key: legacy, raw: legacy === null ? null : localStorage.getItem(legacy), legacy: true },
+    ]);
+  } catch (e) { /* 无法读取时保留持久化记录 */ }
 }
 
 /** 一次性 release 窗口/决策残留：释放时必须清空，避免重开继承关闭期间的窗口。 */
@@ -354,7 +362,7 @@ export class OrekiManagedCrunchInterval {
     const actualMode = readActualMode();
     if (actualMode === null) return false;
     const desiredMode = targetCrunchMode();
-    const saveId = readSaveId();
+    const saveKey = managedSaveKey();
     STATE.lastTick = resolvedTick;
     // 调度策略是受管 mode/time 的唯一权威来源；两项都相等时保持幂等。
     if (sameInterval(actual, desiredSeconds) && actualMode === desiredMode) {
@@ -363,17 +371,19 @@ export class OrekiManagedCrunchInterval {
     }
     // 首次写入前记录玩家原值；换档或玩家在两次写入之间手改过时同步刷新。
     // 合并为一个条件，避免两处重复赋值后续漏改。
-    const originalFresh = STATE.originalTime === null || STATE.originalSaveId !== saveId;
+    const config = player.auto.bigCrunch;
+    const originalFresh = STATE.originalTime === null ||
+      STATE.originalConfig !== config || STATE.originalSaveKey !== saveKey;
     const timeEdited = STATE.lastValue !== null && !sameInterval(actual, STATE.lastValue);
     const modeEdited = STATE.lastMode !== null && actualMode !== STATE.lastMode;
     if (originalFresh) {
       // 页面刷新/重开后内存态丢失：只有持久化记录来自上一次会话、当前值仍是
       // 最近/紧邻上一次托管写出值，且原值与写出值不同，才复用它。
-      const persistedBefore = originalFresh ? readPersistedManagedTime(saveId) : null;
-      const persistedBaseUsable = saveId !== null &&
-        persistedBefore !== null &&
+      const persistedBefore = readPersistedManagedTime(saveKey);
+      const persistedBaseUsable = saveKey !== null &&
+        persistedBefore !== null && !releasedRecords.has(config, saveKey) &&
         (persistedBefore.sessionId !== MANAGED_TIME_SESSION_ID ||
-          STATE.originalSaveId !== saveId);
+          STATE.originalSaveKey !== saveKey);
       const timeRecordUsable = persistedBaseUsable &&
         !sameInterval(persistedBefore.originalTime, persistedBefore.writtenTime) &&
         persistedContainsManagedTime(persistedBefore, actual);
@@ -384,7 +394,8 @@ export class OrekiManagedCrunchInterval {
       STATE.originalMode = modeRecordUsable
         ? persistedBefore.originalMode
         : actualMode;
-      STATE.originalSaveId = saveId;
+      STATE.originalSaveKey = saveKey;
+      STATE.originalConfig = config;
     } else {
       // mode 与 time 分别记录原值。原版 Eternal reset 可能只重置 mode，
       // 不能因此把仍受管的 time 误当作玩家新原值。
@@ -397,14 +408,17 @@ export class OrekiManagedCrunchInterval {
     }
     if (actualMode !== desiredMode) writeActualMode(desiredMode);
     if (!sameInterval(actual, desiredSeconds)) writeActualInterval(desiredSeconds);
+    // 重新接管后，旧快照的迟到落盘回执不能删除本轮恢复记录。
+    releasedRecords.forget(config);
     STATE.released = false;
-    STATE.releasedSaveId = null;
-    if (saveId !== null) {
+    STATE.releasedSaveKey = null;
+    STATE.releasedConfig = null;
+    if (saveKey !== null) {
       // 按存档分键；只保留最近一次与紧邻上一次写出值，上一拍仅用于覆盖自动
       // 存档落盘窗口，避免把 60/5 等玩家常用值长期当作托管值。
-      const previous = readPersistedManagedTime(saveId);
+      const previous = readPersistedManagedTime(saveKey);
       writePersistedManagedTime({
-        saveId,
+        saveKey,
         originalTime: STATE.originalTime,
         writtenTime: desiredSeconds,
         originalMode: STATE.originalMode,
@@ -426,6 +440,10 @@ export class OrekiManagedCrunchInterval {
     return true;
   }
 
+  static captureReleasedSave(config) {
+    return releasedRecords.capture(config);
+  }
+
   /**
    * [R117-01-03b] 把受管的 `time` 写回玩家原值（MOD 总开关关闭时调用）。
    *
@@ -435,10 +453,11 @@ export class OrekiManagedCrunchInterval {
    * @returns {boolean} true = 本次真的写回了一次
    */
   static releaseToPlayer() {
-    const saveId = readSaveId();
+    const saveKey = managedSaveKey();
+    const config = globalThis.player?.auto?.bigCrunch;
     // 已释放且仍是同一存档：关闭期间每帧调用直接返回，避免重复 localStorage I/O。
-    // 换档后 releasedSaveId 不匹配，允许对新存档重试一次。
-    if (STATE.released && STATE.releasedSaveId === saveId) return false;
+    // 换档后 releasedSaveKey 不匹配，允许对新存档重试一次。
+    if (STATE.released && STATE.releasedSaveKey === saveKey && STATE.releasedConfig === config) return false;
     // 所有释放出口共用：先清掉一次性 release 窗口/决策残留，避免重开后继承。
     clearReleaseWindow();
     const actual = readActualInterval();
@@ -446,22 +465,21 @@ export class OrekiManagedCrunchInterval {
     if (actual === null) {
       STATE.lastTick = 0;
       STATE.released = false;
-      STATE.releasedSaveId = null;
+      STATE.releasedSaveKey = null;
       return false;
     }
     const actualMode = readActualMode();
     if (actualMode === null) {
       STATE.lastTick = 0;
       STATE.released = false;
-      STATE.releasedSaveId = null;
+      STATE.releasedSaveKey = null;
       return false;
     }
-    const persisted = readPersistedManagedTime(saveId);
-    const persistedUsable = persisted !== null && saveId !== null &&
+    const persisted = readPersistedManagedTime(saveKey);
+    const persistedUsable = persisted !== null && saveKey !== null &&
       (persisted.sessionId !== MANAGED_TIME_SESSION_ID ||
-        STATE.originalSaveId !== saveId);
-    const inMemorySave = STATE.originalSaveId === null || saveId === null ||
-      STATE.originalSaveId === saveId;
+        STATE.originalSaveKey !== saveKey);
+    const inMemorySave = STATE.originalConfig === config && STATE.originalSaveKey === saveKey;
     const persistedTimeHit = persistedUsable &&
       persistedContainsManagedTime(persisted, actual);
     const persistedModeHit = persistedUsable &&
@@ -510,12 +528,14 @@ export class OrekiManagedCrunchInterval {
       STATE.originalTime = null;
       STATE.originalMode = null;
       STATE.lastCrunchMarker = null;
-      STATE.originalSaveId = null;
+      STATE.originalSaveKey = null;
+      STATE.originalConfig = null;
       STATE.lastValue = null;
       STATE.lastMode = null;
       STATE.released = true;
-      STATE.releasedSaveId = saveId;
-      clearPersistedManagedTime(saveId);
+      STATE.releasedSaveKey = saveKey;
+      STATE.releasedConfig = config;
+      retainReleasedRecord(saveKey, config);
       console.info(
         `[OrekiCrunchInterval] mod-off partial restore ` +
           `timeOverride=${timeOverridden} modeOverride=${modeOverridden} wrote=${wrote}`
@@ -535,12 +555,14 @@ export class OrekiManagedCrunchInterval {
       STATE.originalTime = null;
       STATE.originalMode = null;
       STATE.lastCrunchMarker = null;
-      STATE.originalSaveId = null;
+      STATE.originalSaveKey = null;
+      STATE.originalConfig = null;
       STATE.lastValue = null;
       STATE.lastMode = null;
       STATE.released = true;
-      STATE.releasedSaveId = saveId;
-      clearPersistedManagedTime(saveId);
+      STATE.releasedSaveKey = saveKey;
+      STATE.releasedConfig = config;
+      if (sameSave) retainReleasedRecord(saveKey, config);
       if (persistedMismatch) {
         console.info(
           `[OrekiCrunchInterval] mod-off restore skipped: player override (persisted) ${actual}`
@@ -556,19 +578,21 @@ export class OrekiManagedCrunchInterval {
     } catch (e) {
       STATE.lastTick = 0;
       STATE.released = false;
-      STATE.releasedSaveId = null;
+      STATE.releasedSaveKey = null;
       return false;
     }
     STATE.lastTick = 0;
     STATE.originalTime = null;
     STATE.originalMode = null;
     STATE.lastCrunchMarker = null;
-    STATE.originalSaveId = null;
+    STATE.originalSaveKey = null;
+    STATE.originalConfig = null;
     STATE.lastValue = null;
     STATE.lastMode = null;
     STATE.released = true;
-    STATE.releasedSaveId = saveId;
-    clearPersistedManagedTime(saveId);
+    STATE.releasedSaveKey = saveKey;
+    STATE.releasedConfig = config;
+    retainReleasedRecord(saveKey, config);
     console.info(
       `[OrekiCrunchInterval] mod-off restore managed mode ${lastMode} -> ${originalMode}, ` +
         `interval ${lastValue} -> ${original}`
@@ -608,19 +632,21 @@ export class OrekiManagedCrunchInterval {
 
     const now = monotonicNow();
     const allow = decision.allow === true;
-    const saveId = readSaveId();
-    if (STATE.saveId !== null && saveId !== null && saveId !== STATE.saveId) {
+    const saveKey = managedSaveKey();
+    if (saveKey !== STATE.saveKey) {
       clearReleaseWindow();
       STATE.originalTime = null;
       STATE.originalMode = null;
       STATE.lastCrunchMarker = null;
-      STATE.originalSaveId = null;
+      STATE.originalSaveKey = null;
+      STATE.originalConfig = null;
       STATE.lastValue = null;
       STATE.lastMode = null;
       STATE.released = false;
-      STATE.releasedSaveId = null;
+      STATE.releasedSaveKey = null;
+      STATE.releasedConfig = null;
     }
-    STATE.saveId = saveId;
+    STATE.saveKey = saveKey;
 
     // 佩勒毁灭态：终局模块有意停止大坍缩，interval 托管整体让路（Android 同序）。
     if (isPelleDoomed()) return false;
@@ -684,7 +710,7 @@ export class OrekiManagedCrunchInterval {
 
   /** 是否有尚未被原生大坍缩消费的一次性 release（供启用状态托管同 Tick 恢复大坍缩）。 */
   static hasPendingRelease() {
-    return STATE.releaseUntilMs > 0 && monotonicNow() < STATE.releaseUntilMs;
+    return STATE.saveKey === managedSaveKey() && STATE.releaseUntilMs > 0 && monotonicNow() < STATE.releaseUntilMs;
   }
 
   static describe() {
@@ -706,6 +732,7 @@ export class OrekiManagedCrunchInterval {
   }
 
   static resetForTest() {
+    releasedRecords = createDeferredReleaseCleanup();
     STATE.lastTick = 0;
     STATE.writes = 0;
     STATE.skips = 0;
@@ -713,13 +740,15 @@ export class OrekiManagedCrunchInterval {
     STATE.lastValue = null;
     STATE.lastMode = null;
     clearReleaseWindow();
-    STATE.saveId = null;
+    STATE.saveKey = null;
     STATE.originalTime = null;
     STATE.originalMode = null;
     STATE.lastCrunchMarker = null;
-    STATE.originalSaveId = null;
+    STATE.originalSaveKey = null;
+    STATE.originalConfig = null;
     STATE.released = false;
-    STATE.releasedSaveId = null;
+    STATE.releasedSaveKey = null;
+    STATE.releasedConfig = null;
   }
 }
 

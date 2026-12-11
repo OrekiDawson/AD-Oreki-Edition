@@ -3,6 +3,8 @@ import { ADNotations } from "../../../modules/notations.js";
 import { DEV } from "../../env.js";
 import { devMigrations } from "./dev-migrations.js";
 import { migrations } from "./migrations.js";
+import { OrekiManagedCrunchInterval } from "../oreki-managed-crunch-interval.js";
+import * as ManagedAutobuyers from "../oreki-managed-autobuyer-state.js";
 import { OFFLINE_SIMULATION_MODE, offlineSimulationMode } from "./oreki-offline-simulation-policy.js";
 
 import { deepmergeAll } from "../../utility/deepmerge.js";
@@ -104,8 +106,24 @@ export const GameStorage = {
     return DEV ? `backupTestTimes-${saveSlot}` : `backupTimes-${saveSlot}`;
   },
 
+  async installClientSaveJournal(journal) {
+    const saved = await journal.read(this.localStorageKey);
+    if (saved !== undefined) {
+      const root = GameSaveSerializer.deserialize(saved);
+      // 切换到空槽时，原有流程会先保存槽位选择，再初始化新档。
+      if (!Number.isInteger(root?.current) || root.current < 0 || root.current > 2 ||
+          !root.saves || typeof root.saves !== "object" || Array.isArray(root.saves) ||
+          Object.values(root.saves).some(save => save != null && this.checkPlayerObject(save) !== "")) {
+        throw new Error("Android 持久存档格式无效");
+      }
+    }
+    this.clientSaveJournal = journal;
+    this.clientSaveOnLoad = saved;
+  },
+
   load() {
-    const save = localStorage.getItem(this.localStorageKey);
+    const save = this.clientSaveOnLoad ?? localStorage.getItem(this.localStorageKey);
+    this.clientSaveOnLoad = undefined;
     const root = GameSaveSerializer.deserialize(save);
 
     this.loadRoot(root);
@@ -155,6 +173,11 @@ export const GameStorage = {
 
   loadSlot(slot) {
     if (!this.recoverCarryoverBeforeLoad()) return;
+    const capacityError = this.glyphInventoryCapacityError(this.saves[slot]);
+    if (capacityError) {
+      Modal.message.show(capacityError);
+      return;
+    }
     this.currentSlot = slot;
     // Save current slot to make sure no changes are lost
     this.save(true);
@@ -177,6 +200,12 @@ export const GameStorage = {
       "「导出到网页或Steam版」，然后导入新的导出内容。";
   },
 
+  glyphInventoryCapacityError(save) {
+    const inventory = save?.reality?.glyphs?.inventory;
+    if (!inventory?.length || inventory.length <= Glyphs.totalSlots) return "";
+    return "符文库存超过容量，无法无损加载。请保留原始存档。";
+  },
+
   import(saveData) {
     this.lastImportError = this.legacyAndroidImportMessage(saveData);
     if (this.lastImportError) {
@@ -188,6 +217,11 @@ export const GameStorage = {
       return false;
     }
     const newPlayer = GameSaveSerializer.deserialize(saveData);
+    this.lastImportError = this.glyphInventoryCapacityError(newPlayer);
+    if (this.lastImportError) {
+      Modal.message.show(this.lastImportError);
+      return false;
+    }
     if (this.checkPlayerObject(newPlayer) !== "") {
       Modal.message.show("无法加载存档（格式无法识别或无效）。");
       return false;
@@ -221,19 +255,60 @@ export const GameStorage = {
       GameUI.notify.error(this.lastImportError, 10000);
       return false;
     }
-    GameUI.notify.info("已导入存档");
+    if (this.clientSaveCommit) {
+      const importCommit = this.clientSaveCommit;
+      importCommit.then(() => {
+        if (this.clientSaveCommit === importCommit) GameUI.notify.info("已导入存档");
+      }, () => {});
+    } else {
+      GameUI.notify.info("已导入存档");
+    }
     return true;
   },
 
-  importAsFile() {
+  importAsFile(input) {
     if (GameEnd.creditsEverClosed) return;
+    this.readSaveFile(input, text => {
+      // Use the destination save's offline settings, as for file imports before the migration.
+      this.offlineEnabled = player.options.offlineProgress;
+      this.offlineTicks = player.options.offlineTicks;
+      this.import(text);
+    });
+  },
+
+  readSaveFile(input, importContents) {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = "";
+
+    const slot = this.currentSlot;
+    const selectedPlayer = player;
     const reader = new FileReader();
-    const text = reader.readAsText(file);
-    this.import(text);
+    this.activeSaveFileReader = reader;
+    reader.onload = () => {
+      if (this.activeSaveFileReader !== reader) return;
+      this.activeSaveFileReader = undefined;
+      if (this.currentSlot !== slot || player !== selectedPlayer) {
+        Modal.message.show("当前存档已变更，导入已取消。请重新选择文件。");
+        return;
+      }
+      importContents(reader.result);
+    };
+    reader.onerror = () => {
+      if (this.activeSaveFileReader !== reader) return;
+      this.activeSaveFileReader = undefined;
+      Modal.message.show("无法读取所选存档文件。");
+    };
+    reader.readAsText(file);
   },
 
   overwriteSlot(slot, saveData) {
     if (!this.recoverCarryoverBeforeLoad()) return;
+    const capacityError = this.glyphInventoryCapacityError(saveData);
+    if (capacityError) {
+      Modal.message.show(capacityError);
+      return;
+    }
     this.saves[slot] = saveData;
     if (slot === this.currentSlot) {
       this.loadPlayerObject(saveData);
@@ -306,7 +381,43 @@ export const GameStorage = {
       current: this.currentSlot,
       saves: this.saves
     };
-    localStorage.setItem(this.localStorageKey, GameSaveSerializer.serialize(root));
+    const save = root.saves[root.current];
+    let settleAutobuyers;
+    let mirroredSave;
+    const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(save?.auto?.bigCrunch);
+    const confirmRelease = () => {
+      settleAutobuyers?.(true);
+      confirmCrunch?.();
+    };
+    const rejectRelease = () => {
+      if (!settleAutobuyers) return;
+      let mirrorRetained = mirroredSave !== undefined;
+      if (mirrorRetained) {
+        try {
+          mirrorRetained = localStorage.getItem(this.localStorageKey) === mirroredSave;
+        } catch { /* 无法读取时保留可能仍可启动的镜像恢复记录。 */ }
+      }
+      settleAutobuyers(false, mirrorRetained);
+    };
+    try {
+      settleAutobuyers = ManagedAutobuyers.captureManagedAutobuyersSave(save);
+      const encoded = GameSaveSerializer.serialize(root);
+      localStorage.setItem(this.localStorageKey, encoded);
+      mirroredSave = encoded;
+      if (this.clientSaveJournal) {
+        this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);
+        this.clientSaveCommit.then(confirmRelease, error => {
+          rejectRelease();
+          console.error("Android 存档持久化失败", error);
+          GameUI.notify.error("存档未写入设备，请重试保存");
+        });
+      } else {
+        confirmRelease();
+      }
+    } catch (error) {
+      rejectRelease();
+      throw error;
+    }
     const pending = this.pendingImportSteamSync;
     if (pending && !pending.inFlight && pending.player === player && pending.slot === this.currentSlot &&
         this.saves[this.currentSlot] === player) {
@@ -322,7 +433,13 @@ export const GameStorage = {
         pending.inFlight = false;
       }
     }
-    if (!silent) GameUI.notify.info("游戏已存档");
+    if (!silent) {
+      if (this.clientSaveCommit) {
+        this.clientSaveCommit.then(() => GameUI.notify.info("游戏已存档"), () => {});
+      } else {
+        GameUI.notify.info("游戏已存档");
+      }
+    }
     return true;
   },
 
@@ -449,19 +566,54 @@ export const GameStorage = {
 
   importBackupsFromFile(importText) {
     const backupData = GameSaveSerializer.deserialize(importText);
-    localStorage.setItem(this.backupTimeKey(this.currentSlot), GameSaveSerializer.serialize(backupData.time));
-    for (const backupKey of Object.keys(backupData)) {
-      if (backupKey === "time") continue;
-      const id = Number(backupKey);
-      const storageKey = this.backupDataKey(this.currentSlot, id);
-      localStorage.setItem(storageKey, GameSaveSerializer.serialize(backupData[backupKey]));
-      this.backupTimeData[id] = {
-        backupTimer: backupData.time[id].backupTimer,
-        date: backupData.time[id].date,
-      };
+    const entries = Object.entries(backupData ?? {}).filter(([id]) => id !== "time");
+    if (entries.length === 0 || entries.some(([id, save]) => {
+      const time = backupData.time?.[id];
+      return !AutoBackupSlots.some(slot => String(slot.id) === id) ||
+        this.checkPlayerObject(save) !== "" ||
+        !Number.isFinite(time?.backupTimer) || time.backupTimer < 0 ||
+        !Number.isFinite(time?.date) || time.date < 0;
+    })) {
+      Modal.message.show("无法导入备份（格式无法识别或无效）。");
+      return false;
     }
+
+    const backupTimes = { ...this.lastBackupTimes };
+    const files = entries.map(([id, save]) => {
+      backupTimes[id] = backupData.time[id];
+      return [this.backupDataKey(this.currentSlot, id), GameSaveSerializer.serialize(save)];
+    });
+    files.push([this.backupTimeKey(this.currentSlot), GameSaveSerializer.serialize(backupTimes)]);
+
+    const previousFiles = [];
+    try {
+      for (const [key, data] of files) {
+        const previous = localStorage.getItem(key);
+        localStorage.setItem(key, data);
+        previousFiles.push([key, previous]);
+      }
+    } catch (error) {
+      console.error("备份写入失败", error);
+      let restored = true;
+      for (const [key, previous] of previousFiles.reverse()) {
+        try {
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, previous);
+        } catch (rollbackError) {
+          restored = false;
+          console.error("备份恢复失败", rollbackError);
+        }
+      }
+      Modal.message.show(restored
+        ? "无法写入备份，原备份已保留。请检查存储空间后重试。"
+        : "无法写入备份，原备份未能全部恢复。请保留导入文件。");
+      return false;
+    }
+
+    this.lastBackupTimes = backupTimes;
     this.resetBackupTimer();
     GameUI.notify.info("存档备份文件已成功从文件导入。");
+    return true;
   },
 
   // There are a couple props which may need to export with different values, so we handle that here
@@ -545,10 +697,13 @@ export const GameStorage = {
   },
 
   loadPlayerObject(playerObject, { skipOffline = false } = {}) {
+    const capacityError = this.glyphInventoryCapacityError(playerObject);
+    if (capacityError) throw new Error(capacityError);
     // 避免旧导入的延迟同步作用于另一个玩家。
     this.pendingImportSteamSync = undefined;
     this.saved = 0;
 
+    const savedAutobuyerRollback = ManagedAutobuyers.readSavedAutobuyerRollback(playerObject, this.currentSlot);
     const checkString = this.checkPlayerObject(playerObject);
     if (playerObject === Player.defaultStart || checkString !== "") {
       if (DEV && checkString !== "") {
@@ -612,7 +767,13 @@ export const GameStorage = {
     ADNotations.Settings.exponentCommas.min = 10 ** player.options.notationDigits.comma;
     ADNotations.Settings.exponentCommas.max = 10 ** player.options.notationDigits.notation;
 
+    ManagedAutobuyers.restoreSavedAutobuyerRollback(savedAutobuyerRollback);
     EventHub.dispatch(GAME_EVENT.GAME_LOAD);
+    // 恢复关闭托管前的玩家设置，确保后续离线微步不读取已经释放的配置。
+    if (globalThis.OrekiSmartExecutor?.enabled === false) {
+      OrekiManagedCrunchInterval.releaseToPlayer();
+      ManagedAutobuyers.releaseAll();
+    }
     AutomatorBackend.initializeFromSave();
     Lazy.invalidateAll();
 

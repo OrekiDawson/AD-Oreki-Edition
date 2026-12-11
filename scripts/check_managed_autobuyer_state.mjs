@@ -78,6 +78,7 @@ function resetFakes() {
     },
     realities: 0,
   };
+  globalThis.GameStorage = { currentSlot: 0, saves: { 0: player } };
   globalThis.OrekiSmartExecutor = { enabled: true };
   delete globalThis.OrekiIu15Sprint;
   delete globalThis.Pelle;
@@ -127,6 +128,42 @@ test("首 Tick：全部已是目标态 ⇒ 0 写入", () => {
   assert.equal(result.applied, true);
   assert.equal(result.wrote, 0);
   assert.equal(Managed.debugState().ticks, 1);
+});
+
+test("有效 Tick 只保存一份回滚记录，保留各字段首次原值和最新策略值", () => {
+  const key = "oreki.managedAutobuyerOriginals:0:111";
+  const commits = [];
+  const setItem = localStorage.setItem;
+  localStorage.setItem = (name, encoded) => {
+    setItem(name, encoded);
+    if (name === key) commits.push(JSON.parse(encoded));
+  };
+  registry.tickspeed.mode = 77;
+  registry.galaxy.limitGalaxies = true;
+  registry.ipMult.isActive = false;
+  apply(1);
+  assert.equal(commits.length, 1);
+  assert.deepEqual(commits[0].fields["tickspeed.mode"], { original: 77, written: 1 });
+  assert.deepEqual(commits[0].fields["galaxy.limitGalaxies"], { original: true, written: false });
+  assert.deepEqual(commits[0].fields.ipmult, { original: false, written: true });
+
+  apply(2);
+  assert.equal(commits.length, 1, "无变化的下一拍不写存储");
+  registry.tickspeed.mode = 55;
+  apply(3);
+  assert.equal(commits.length, 2);
+  assert.deepEqual(commits[1].fields["tickspeed.mode"], { original: 77, written: 1 });
+});
+
+test("某个后续字段读取失败也保存前面已写的配置原值", () => {
+  const key = "oreki.managedAutobuyerOriginals:0:111";
+  registry.antimatterDimension.isActive = false;
+  Object.defineProperty(registry, "tickspeed", {
+    get() { throw new Error("读取失败"); },
+  });
+  assert.throws(() => apply(1), /读取失败/u);
+  assert.equal(registry.antimatterDimension.isActive, true);
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)).fields.dimGroup, { original: false, written: true });
 });
 
 test("同一 Tick 多次调用 ⇒ tick-wait，不写配置", () => {
@@ -385,9 +422,11 @@ test("IU15 冲刺整体让路；Pelle 只让大坍缩，其余 21 项仍对账",
 test("只写配置：不调用任何自动器 tick/购买接口", () => {
   apply(1);
   dims.forEach(dim => { dim.isActive = false; });
+  infinityDims.forEach(dim => { dim.isActive = false; });
   bigCrunch.isActive = false;
   apply(2);
-  const all = [...dims, registry.tickspeed, registry.dimboost, registry.galaxy,
+  assert.equal(infinityDims.every(dim => dim.isActive), true, "应恢复每层无限维度自动购买开关");
+  const all = [...dims, ...infinityDims, registry.tickspeed, registry.dimboost, registry.galaxy,
     registry.sacrifice, registry.bigCrunch, registry.ipMult];
   all.forEach(item => assert.equal(item.tickCalls, 0, "托管层不得触发购买"));
 });
@@ -450,6 +489,7 @@ test("关闭 MOD ⇒ 受管字段与启停恢复首次接管前的玩家原值",
   bigCrunch.isActive = false;
   bigCrunch.amount = new FakeDecimal(77);
   bigCrunch.xHighest = new FakeDecimal(88);
+  registry.ipMult.isActive = false;
   bigCrunch.increaseWithMult = true;
 
   apply(1);
@@ -466,6 +506,7 @@ test("关闭 MOD ⇒ 受管字段与启停恢复首次接管前的玩家原值",
   assert.equal(bigCrunch.isActive, false);
   assert.equal(Number(bigCrunch.amount), 77);
   assert.equal(Number(bigCrunch.xHighest), 88);
+  assert.equal(registry.ipMult.isActive, false);
   assert.equal(bigCrunch.increaseWithMult, true);
 });
 
@@ -481,11 +522,162 @@ test("页面刷新丢失内存态后仍按持久化原值恢复", () => {
   dims[0].mode = 1;
   apply(1);
   assert.equal(dims[0].mode, 10);
-  const persisted = globalThis.localStorage.getItem("oreki.managedAutobuyerOriginals");
+  const persisted = globalThis.localStorage.getItem("oreki.managedAutobuyerOriginals:0:111");
   assert.notEqual(persisted, null);
   Managed.resetForTest();
   Managed.releaseAll({ autobuyers: registry });
   assert.equal(dims[0].mode, 1);
+});
+
+
+test("同一创建时间的两份存档各自恢复托管前配置", () => {
+  const originalSlot = registry;
+  originalSlot.tickspeed.mode = 50;
+  apply(1);
+
+  const copiedSlot = { tickspeed: makeItem({ mode: 100 }) };
+  const originalSave = player;
+  const copiedSave = { ...originalSave };
+  GameStorage.saves[1] = copiedSave;
+  GameStorage.currentSlot = 1;
+  globalThis.player = copiedSave;
+  apply(2, { autobuyers: copiedSlot });
+
+  Managed.resetForTest();
+  globalThis.player = originalSave;
+  GameStorage.currentSlot = 0;
+  assert.equal(Managed.releaseAll({ autobuyers: originalSlot }), true);
+  assert.equal(originalSlot.tickspeed.mode, 50);
+  assert.equal(copiedSlot.tickspeed.mode, 1);
+
+  globalThis.player = copiedSave;
+  GameStorage.currentSlot = 1;
+  assert.equal(Managed.releaseAll({ autobuyers: copiedSlot }), true);
+  assert.equal(copiedSlot.tickspeed.mode, 100);
+});
+
+test("持久化失败时同一会话仍可恢复原配置", () => {
+  registry.tickspeed.mode = 100;
+  globalThis.localStorage.setItem = () => { throw new Error("storage quota"); };
+  apply(1);
+  assert.equal(registry.tickspeed.mode, 1);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 100);
+});
+
+test("仅同一创建时间唯一归属的存档可恢复旧格式记录", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  globalThis.localStorage.setItem(legacyKey, JSON.stringify(legacy));
+
+  GameStorage.saves[1] = { ...player };
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), false);
+  assert.equal(registry.tickspeed.mode, 1);
+  assert.notEqual(globalThis.localStorage.getItem(legacyKey), null);
+
+  delete GameStorage.saves[1];
+  Managed.resetForTest();
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 100);
+  assert.notEqual(globalThis.localStorage.getItem(legacyKey), null);
+  Managed.captureReleasedAutobuyersSave(player.auto)();
+  assert.equal(globalThis.localStorage.getItem(legacyKey), null);
+});
+
+test("成功保存槽位记录后旧记录不能被复制档再次认领", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  globalThis.localStorage.setItem(legacyKey, JSON.stringify(legacy));
+  registry.ipMult.isActive = false;
+  apply(1);
+  assert.equal(globalThis.localStorage.getItem(legacyKey), null);
+
+  GameStorage.saves[1] = { ...player };
+  GameStorage.saves[0] = null;
+  GameStorage.currentSlot = 1;
+  globalThis.player = GameStorage.saves[1];
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), false);
+  assert.equal(registry.tickspeed.mode, 1);
+});
+
+test("副本后来成为唯一槽位时保留它没有认领的旧记录", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  localStorage.setItem(legacyKey, JSON.stringify(legacy));
+  const original = player;
+  const copied = { ...player };
+  GameStorage.saves[1] = copied;
+  GameStorage.currentSlot = 1;
+  globalThis.player = copied;
+  registry.ipMult.isActive = false;
+  apply(1);
+  GameStorage.saves[0] = null;
+  registry.ipMult.isActive = false;
+  apply(2);
+  assert.notEqual(localStorage.getItem(legacyKey), null);
+  Managed.releaseAll({ autobuyers: registry });
+  assert.notEqual(localStorage.getItem(legacyKey), null);
+
+  GameStorage.saves[1] = null;
+  GameStorage.saves[0] = original;
+  GameStorage.currentSlot = 0;
+  globalThis.player = original;
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 100);
+});
+
+test("槽位持久化失败保留旧记录，后续写入也不删除已替换的记录", () => {
+  const legacyKey = "oreki.managedAutobuyerOriginals";
+  const legacy = { saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } };
+  localStorage.setItem(legacyKey, JSON.stringify(legacy));
+  const store = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("storage quota"); };
+  registry.ipMult.isActive = false;
+  apply(1);
+  assert.notEqual(localStorage.getItem(legacyKey), null);
+
+  localStorage.setItem = store;
+  const replacement = JSON.stringify({ ...legacy, fields: { "tickspeed.mode": { original: 80, written: 1 } } });
+  localStorage.setItem(legacyKey, replacement);
+  registry.ipMult.isActive = false;
+  apply(2);
+  assert.equal(localStorage.getItem(legacyKey), replacement);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(localStorage.getItem(legacyKey), replacement);
+  assert.equal(registry.tickspeed.mode, 100);
+});
+
+test("旧记录损坏不影响清理已释放的槽位记录", () => {
+  registry.tickspeed.mode = 100;
+  apply(1);
+  localStorage.setItem("oreki.managedAutobuyerOriginals", '{"half"');
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  const scoped = "oreki.managedAutobuyerOriginals:0:111";
+  assert.notEqual(localStorage.getItem(scoped), null);
+  Managed.captureReleasedAutobuyersSave(player.auto)();
+  assert.equal(localStorage.getItem(scoped), null);
+  registry.tickspeed.mode = 80;
+  apply(2);
+  Managed.releaseAll({ autobuyers: registry });
+  assert.equal(registry.tickspeed.mode, 80);
+});
+
+test("迟到的旧保存回执不删除重新接管的回滚记录", () => {
+  registry.tickspeed.mode = 100;
+  apply(1);
+  Managed.releaseAll({ autobuyers: registry });
+  const acknowledgeOlderSave = Managed.captureReleasedAutobuyersSave(player.auto);
+  assert.equal(typeof acknowledgeOlderSave, "function");
+
+  registry.tickspeed.mode = 80;
+  apply(2);
+  acknowledgeOlderSave();
+  assert.equal(registry.tickspeed.mode, 1);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 80);
+  assert.notEqual(localStorage.getItem("oreki.managedAutobuyerOriginals:0:111"), null);
+  Managed.captureReleasedAutobuyersSave(player.auto)();
+  assert.equal(localStorage.getItem("oreki.managedAutobuyerOriginals:0:111"), null);
 });
 
 console.log(`\nR116-02 托管自动购买器夹具：${passed} PASS / ${failed} FAIL`);

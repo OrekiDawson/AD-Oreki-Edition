@@ -18,6 +18,9 @@ const source = readFileSync(SRC, "utf-8")
   .replace(/^import\s.*?;\s*$/gm, "")
   .replace(/^export\s+/gm, "")
   .concat("\nglobalThis.__EXEC__ = OrekiSmartExecutor;\n");
+const celestialSource = readFileSync(join(__dirname, "..", "src", "core", "oreki-celestial-automation.js"), "utf-8")
+  .replace(/^import\s.*?;\s*$/gm, "")
+  .replace(/^export\s+/gm, "");
 
 function createHarness(executorResult) {
   let monoNow = 10000;
@@ -107,6 +110,87 @@ check("1. executor no-op 后阶段队列立即继续，不被纪元时间冻结"
   assert.equal(h.exec.debugState().beat.log.at(-1)?.task, "early");
 });
 
+check("阶段策略降级时阶段队列和兜底均暂停，恢复后继续执行", () => {
+  const { exec, sandbox, executorCalls } = createHarness(true);
+  const decision = sandbox.OrekiSmartStrategy.evaluate();
+  decision.ok = false;
+  decision.degraded = true;
+  let purchases = 0;
+  const tasks = [["early", 20, () => { purchases++; return true; }]];
+  exec.runCycle(tasks, decision);
+  assert.equal(exec.tick({}).ok, false);
+  assert.equal(purchases, 0);
+  assert.equal(executorCalls(), 0);
+  decision.ok = true;
+  decision.degraded = false;
+  exec.runCycle(tasks, decision);
+  assert.equal(purchases, 1);
+});
+
+check("同一帧读取阶段失败后，兜底只使用本帧的暂停决策", () => {
+  const { exec, sandbox, advance, executorCalls } = createHarness(true);
+  const recovered = sandbox.OrekiSmartStrategy.evaluate();
+  const paused = { ...recovered, ok: false, degraded: true };
+  let reads = 0;
+  sandbox.OrekiSmartStrategy.evaluate = () => ++reads === 1 ? paused : recovered;
+  const tasks = [["early", 20, () => { throw new Error("暂停帧不得进入阶段任务"); }]];
+  const frameDecision = sandbox.OrekiSmartStrategy.evaluate();
+  const observed = exec.runCycle(tasks, frameDecision);
+  const outcome = exec.tick(observed, frameDecision);
+  assert.equal(outcome, paused);
+  assert.equal(reads, 1);
+  assert.equal(executorCalls(), 0);
+  assert.equal(exec.debugState().degradedStops, 1);
+  advance(1000);
+  const next = sandbox.OrekiSmartStrategy.evaluate();
+  assert.equal(exec.tick({}, next).executor.acted, true);
+  assert.equal(reads, 2);
+  assert.equal(executorCalls(), 1);
+});
+
+check("手动保护期间照常推进配置节拍，阶段与兜底不执行购买", () => {
+  const { exec, sandbox, advance, executorCalls } = createHarness(true);
+  const decision = sandbox.OrekiSmartStrategy.evaluate();
+  decision.manualHold = { goalId: decision.goal.id, untilMs: sandbox.Date.now() + 60000 };
+  const firstTick = exec.hostingTick();
+  let purchases = 0;
+  const tasks = [["early", 20, () => { purchases++; return true; }]];
+  exec.runCycle(tasks, decision);
+  assert.equal(exec.tick({ early: false }).executor.reason, "manual-hold");
+  sandbox.player.auto.autobuyersOn = false;
+  advance(1000);
+  assert.equal(exec.hostingTick(), firstTick + 1);
+  assert.equal(sandbox.player.auto.autobuyersOn, true, "手动保护不能延迟有效 tick 的配置恢复");
+  exec.runCycle(tasks, decision);
+  assert.equal(purchases, 0);
+  assert.equal(executorCalls(), 0);
+  advance(59000);
+  exec.runCycle(tasks, decision);
+  assert.equal(purchases, 1);
+});
+
+check("全局节拍未开放时不读取阶段任务，边界到期后执行一次", () => {
+  const h = createHarness(false);
+  h.exec.runCycle([["early", 20, () => true]]);
+  let reads = 0;
+  let executions = 0;
+  const task = ["routine", 10];
+  Object.defineProperty(task, 2, {
+    get() {
+      reads++;
+      return () => { executions++; return true; };
+    },
+  });
+  h.advance(999);
+  h.exec.runCycle([task]);
+  assert.equal(reads, 0);
+  assert.equal(executions, 0);
+  h.advance(1);
+  h.exec.runCycle([task]);
+  assert.equal(reads, 1);
+  assert.equal(executions, 1);
+});
+
 check("2. executor 成功动作严格遵守 1 秒边界", () => {
   const h = createHarness(true);
   assert.equal(h.exec.tick({ early: false }).executor.acted, true);
@@ -123,6 +207,25 @@ check("2. executor 成功动作严格遵守 1 秒边界", () => {
   assert.equal(phaseActs, 1, "恰好 1000ms 时应放行");
   const log = h.exec.debugState().beat.log;
   assert.equal(log.at(-1)?.gapMs, 1000);
+});
+
+check("阶段真动作更新活性记录，空转请求不重置停滞窗口", () => {
+  const h = createHarness(false);
+  h.sandbox.OrekiSmartStrategy.evaluate = () => ({
+    ok: true, stage: { id: "infinity" }, goal: { id: "no-action", done: false },
+    strategy: { priority: [] }, blockers: [],
+  });
+  h.exec.tick({});
+  h.advance(65_000);
+  assert.equal(h.exec.debugState().stalledSec, 65);
+  h.exec.runCycle([["routine", 8, () => false]]);
+  assert.equal(h.exec.debugState().stalledSec, 65);
+  h.exec.runCycle([["routine", 8, () => true]]);
+  assert.equal(h.exec.debugState().stalledSec, 0);
+  assert.equal(h.exec.debugState().actionCount, 1);
+  assert.equal(h.exec.debugState().lastExecAgoSec, 0);
+  h.advance(2_000);
+  assert.equal(h.exec.debugState().lastExecAgoSec, 2);
 });
 
 check("3. runCycle 已真动作后 executor 同帧不得再动作", () => {
@@ -163,9 +266,6 @@ check("天神阶段读取不占节拍，真实解锁仍受间隔限制", () => {
     OrekiDilationAutomation: { tick: () => null },
     isInCelestialReality: () => false,
   });
-  const celestialSource = readFileSync(join(__dirname, "..", "src", "core", "oreki-celestial-automation.js"), "utf-8")
-    .replace(/^import\s.*?;\s*$/gm, "")
-    .replace(/^export\s+/gm, "");
   vm.runInContext(celestialSource, sandbox, { filename: "oreki-celestial-automation.js" });
   const celestial = sandbox.OrekiCelestialAutomation;
   const tasks = [
@@ -214,6 +314,84 @@ check("天神阶段读取不占节拍，真实解锁仍受间隔限制", () => {
   exec.runCycle(tasks);
   assert.equal(exec.debugState().beat.log.length, 5);
   assert.equal(exec.debugState().beat.log.at(-1)?.task, "eternityReset");
+});
+
+check("天神入场去重按真实存档实例与鹿颈长阶段区分", () => {
+  const { sandbox } = createHarness(false);
+  const save = () => ({ celestials: { teresa: { run: false }, effarig: { run: false } } });
+  const firstSave = save();
+  const secondSave = save();
+  Object.assign(sandbox, {
+    player: firstSave,
+    Pelle: { isDoomed: false },
+    Teresa: { isUnlocked: true, initializeRun() {} },
+    TeresaUnlocks: { effarig: { isUnlocked: true } },
+    EffarigUnlock: { run: { isUnlocked: true } },
+    Effarig: { currentStage: 1, initializeRun() {} },
+    EFFARIG_STAGES: { COMPLETED: 4 },
+  });
+  vm.runInContext(celestialSource, sandbox, { filename: "oreki-celestial-automation.js" });
+  const celestial = sandbox.OrekiCelestialAutomation;
+  for (const name of ["teresa", "effarig"]) {
+    assert.equal(celestial._canEnter(name), true);
+    assert.equal(celestial._enterRun(name), true);
+    assert.equal(celestial._canEnter(name), false);
+  }
+  sandbox.player = secondSave;
+  assert.equal(celestial._canEnter("teresa"), true);
+  assert.equal(celestial._canEnter("effarig"), true);
+  assert.equal(celestial.debugState.entered.teresa, undefined);
+  sandbox.player = firstSave;
+  assert.equal(celestial._canEnter("teresa"), false);
+  assert.equal(celestial._canEnter("effarig"), false);
+  sandbox.Effarig.currentStage = 2;
+  assert.equal(celestial._canEnter("effarig"), true);
+  sandbox.EffarigUnlock.run.isUnlocked = false;
+  assert.equal(celestial._canEnter("effarig"), false);
+});
+
+check("薇的自动化仅在达标时等待并在本次现实超时后释放", () => {
+  const { sandbox, advance } = createHarness(false);
+  const handlers = new Map();
+  const realityCount = { value: 59 };
+  const vUnlock = { isUnlocked: false };
+  let dtExponent = 30;
+  Object.assign(sandbox, {
+    EventHub: { logic: { on: (name, handler) => handlers.set(name, handler) } },
+    GAME_EVENT: { GAME_LOAD: "load", REALITY_RESET_AFTER: "reality" },
+    Currency: { realities: realityCount, tachyonParticles: { value: { lte: () => false } } },
+    player: { dilation: { active: true }, records: { thisReality: {
+      maxDT: { gte: threshold => dtExponent >= threshold, pLog10: () => dtExponent },
+    } } },
+    VUnlocks: { vAchievementUnlock: vUnlock },
+    OREKI_V_UNLOCK_REALITIES: 60,
+    OREKI_V_UNLOCK_DILATED_TIME: 30,
+  });
+  vm.runInContext(celestialSource, sandbox, { filename: "oreki-celestial-automation.js" });
+  const celestial = sandbox.OrekiCelestialAutomation;
+  assert.equal(celestial.holdRealityForV, false, "现实次数不足时不启动宽限");
+  realityCount.value = 60;
+  assert.equal(celestial.holdRealityForV, true);
+  advance(5001);
+  assert.equal(celestial.holdRealityForV, false);
+  advance(1);
+  assert.equal(celestial.holdRealityForV, false, "同一现实不能重新开启宽限");
+
+  handlers.get("reality")();
+  dtExponent = 0;
+  assert.equal(celestial.holdRealityForV, true);
+  advance(10000);
+  dtExponent = 9;
+  assert.equal(celestial.holdRealityForV, true);
+  advance(295000);
+  assert.equal(celestial.holdRealityForV, true, "前段实际增长重新计算停滞窗口");
+  advance(5001);
+  assert.equal(celestial.holdRealityForV, false, "早期增长不能盖过之后五分钟停滞");
+  assert.equal(celestial.holdRealityForV, false);
+  handlers.get("load")();
+  assert.equal(celestial.holdRealityForV, true, "载入新档后独立计算");
+  vUnlock.isUnlocked = true;
+  assert.equal(celestial.holdRealityForV, false);
 });
 
 console.log(`\nR88 executor 时钟回归：PASS ${passed} / FAIL ${failures.length}`);

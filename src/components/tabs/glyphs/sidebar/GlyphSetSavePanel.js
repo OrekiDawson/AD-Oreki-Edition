@@ -64,91 +64,50 @@ export default {
       this.refreshGlyphSets();
       EventHub.dispatch(GAME_EVENT.GLYPH_SET_SAVE_CHANGE);
     },
-    // A proper full solution to this turns out to contain an NP-hard problem as a subproblem, so instead we do
-    // something which should work in most cases - we match greedily when it won't obviously lead to an incomplete
-    // preset match, and leniently when matching greedily may lead to an incomplete set being loaded
     loadGlyphSet(set, id) {
       if (!this.setLengthValid(set)) return;
-      let glyphsToLoad = [...set].sort((a, b) => -a.level * a.strength + b.level * b.strength);
-      const activeGlyphs = [...Glyphs.active.filter(g => g)];
+      const matchRules = {
+        level: this.level ? -1 : 0,
+        strength: this.rarity ? -1 : 0,
+        effects: this.effects ? -1 : 0,
+      };
+      const presetSlots = set.map((glyph, index) => ({ ...glyph, presetSlot: index }));
+      const blockedGlyphs = new Set();
+      const options = new Map();
+      let missingGlyphs;
+      for (;;) {
+        const matches = new Map();
+        const tryMatch = (glyph, seen) => {
+          if (!options.has(glyph)) {
+            options.set(glyph, Glyphs.findByValues(glyph, presetSlots, matchRules).map(preset => preset.presetSlot));
+          }
+          for (const index of options.get(glyph)) {
+            if (seen.has(index)) continue;
+            seen.add(index);
+            if (!matches.has(index) || tryMatch(matches.get(index), seen)) {
+              matches.set(index, glyph);
+              return true;
+            }
+          }
+          return false;
+        };
+        for (const glyph of Glyphs.active.compact()) tryMatch(glyph, new Set());
 
-      // Create an array where each entry contains a single active glyph and all its matches in the preset which it
-      // could fill in for, based on the preset loading settings
-      const activeOptions = [];
-      for (const glyph of activeGlyphs) {
-        const options = Glyphs.findByValues(glyph, glyphsToLoad, {
-          level: this.level ? -1 : 0,
-          strength: this.rarity ? -1 : 0,
-          effects: this.effects ? -1 : 0
-        });
-        activeOptions.push({ glyph, options });
+        missingGlyphs = set.length - matches.size;
+        const slot = Glyphs.active.indexOf(null);
+        if (missingGlyphs === 0 || slot === -1) break;
+        // 增广匹配允许把已装备符文分配给另一个预设槽位，不会卸下或替换实际装备。
+        const next = Glyphs.sortedInventoryList.find(glyph => !blockedGlyphs.has(glyph) && tryMatch(glyph, new Set()));
+        if (!next) break;
+        Glyphs.equip(next, slot);
+        if (Glyphs.active[slot] !== next) blockedGlyphs.add(next);
       }
 
-      // Using the active glyphs one by one, select matching to-be-loaded preset glyphs to be removed from the list.
-      // This makes sure the inventory doesn't attempt to match a glyph which is already satisfied by an equipped one
-      const selectedFromActive = this.findSelectedGlyphs(activeOptions, 5);
-      for (const glyph of selectedFromActive) glyphsToLoad = glyphsToLoad.filter(g => g !== glyph);
-
-      // For the remaining glyphs to load from the preset, find all their appropriate matches within the inventory.
-      // This is largely the same as earlier with the equipped glyphs
-      const remainingOptions = [];
-      for (let index = 0; index < glyphsToLoad.length; index++) {
-        const glyph = glyphsToLoad[index];
-        const options = Glyphs.findByValues(glyph, Glyphs.sortedInventoryList, {
-          level: this.level ? 1 : 0,
-          strength: this.rarity ? 1 : 0,
-          effects: this.effects ? 1 : 0
-        });
-        remainingOptions[index] = { glyph, options };
-      }
-
-      // This is scanned through similarly to the active slot glyphs, except we need to make sure we don't try to
-      // match more glyphs than we have room for
-      const selectedFromInventory = this.findSelectedGlyphs(remainingOptions,
-        Glyphs.active.countWhere(g => g === null));
-      for (const glyph of selectedFromInventory) glyphsToLoad = glyphsToLoad.filter(g => g !== glyph);
-
-      // Actually equip the glyphs and then notify how successful (or not) the loading was
-      let missingGlyphs = glyphsToLoad.length;
-      for (const glyph of selectedFromInventory) {
-        const idx = Glyphs.active.indexOf(null);
-        if (idx !== -1) {
-          Glyphs.equip(glyph, idx);
-          missingGlyphs--;
-        }
-      }
       if (missingGlyphs > 0) {
         GameUI.notify.error(`无法基于符文配置 ${this.setName(id)} 找到或装备 ${missingGlyphs} 个符合条件的符文`);
       } else {
         GameUI.notify.success(`${this.setName(id)} 加载成功`);
       }
-    },
-    // Given a list of options for suitable matches to those glyphs and a maximum glyph count to match, returns the
-    // set of glyphs which should be loaded. This is a tricky matching process to do since on one hand we don't want
-    // early matches to prevent later ones, but on the other hand matching too leniently can cause any passed-on later
-    // requirements to be too strict (eg. preset 1234 and equipped 234 could match 123, leaving an unmatchable 4).
-    // The compromise solution here is to check how many choices the next-strictest option list has - if it only has
-    // one choice then we pick conservatively (the weakest glyph) - otherwise we pick greedily (the strongest glyph).
-    findSelectedGlyphs(optionList, maxGlyphs) {
-      // We do a weird composite function here in order to make sure that glyphs get treated by type individually; then
-      // within type they are generally ordered in strictest to most lenient in terms of matches. Note that the options
-      // are sorted internally starting with the strictest match first
-      const compFn = o => 1000 * (10 * o.glyph.type.length + o.glyph.type.codePointAt(0)) + o.options.length;
-      optionList.sort((a, b) => compFn(a) - compFn(b));
-
-      const toLoad = [];
-      let slotsLeft = maxGlyphs;
-      for (let index = 0; index < optionList.length; index++) {
-        if (slotsLeft === 0) break;
-        const entry = optionList[index];
-
-        const filteredOptions = entry.options.filter(g => !toLoad.includes(g));
-        if (filteredOptions.length === 0) continue;
-        const selectedGlyph = filteredOptions[filteredOptions.length - 1];
-        toLoad.push(selectedGlyph);
-        slotsLeft--;
-      }
-      return toLoad;
     },
     deleteGlyphSet(id) {
       if (!player.reality.glyphs.sets[id].glyphs.length) return;

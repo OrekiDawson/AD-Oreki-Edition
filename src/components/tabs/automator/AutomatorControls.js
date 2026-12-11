@@ -113,19 +113,17 @@ export default {
     },
     rewind: () => AutomatorBackend.restart(),
     play() {
-      if (this.hasErrors) {
-        // This shouldn't be needed but someone's save was still on MODE.RUN when the script had errors so this
-        // is just an additional layer of failsafe in case something goes wrong
-        AutomatorBackend.mode = AUTOMATOR_MODE.PAUSED;
-        return;
-      }
-      if (this.isRunning) {
+      if (AutomatorBackend.isRunning) {
         AutomatorBackend.pause();
         return;
       }
+      if (AutomatorBackend.isOn) {
+        AutomatorBackend.mode = AUTOMATOR_MODE.RUN;
+        return;
+      }
+      if (this.hasErrors) return;
       if (player.reality.automator.type === AUTOMATOR_TYPE.BLOCK) this.$emit("automatorplay");
-      if (AutomatorBackend.isOn) AutomatorBackend.mode = AUTOMATOR_MODE.RUN;
-      else AutomatorBackend.start(this.currentScriptID);
+      AutomatorBackend.start(this.currentScriptID);
     },
     stop: () => AutomatorBackend.stop(),
     step() {

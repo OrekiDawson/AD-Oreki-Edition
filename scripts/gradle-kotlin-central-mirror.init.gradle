@@ -25,3 +25,44 @@ gradle.beforeSettings { settings ->
         gradlePluginPortal()
     }
 }
+
+// buildSrc 的普通编译依赖不经过 pluginManagement。
+// 只回退冷构建中已证实限流的坐标，其他项目和依赖照常使用现有仓库。
+gradle.beforeProject { project ->
+    if (project == project.rootProject && project.projectDir.name == "buildSrc") {
+        project.repositories {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = "OrekiAndroidBuildSrcCentralMirror"
+                        url = uri("https://maven-central.storage.googleapis.com/maven2/")
+                    }
+                }
+                filter {
+                    // 编译器构件与 Kotlin DSL 锁定同版，只在 buildSrc 的 429 重试中启用。
+                    includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]21")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-reflect", "1.6.10")
+                    includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.8.0")
+                    includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-bom", "1.8.0")
+                    includeVersion("org.jetbrains", "annotations", "13.0")
+                    includeVersion("org.jetbrains", "annotations", "23.0.0")
+                    // AGP 构建辅助代码的 JavaWriter 及其父 POM。
+                    includeVersion("com.squareup", "javawriter", "2.5.0")
+                    includeVersion("org.sonatype.oss", "oss-parent", "7")
+                    // AGP 冷构建的字节码库与 Kotlin API；版本来自实际解析结果。
+                    includeVersion("org.ow2.asm", "asm", "9.9")
+                    includeVersion("org.ow2", "ow2", "1.5.1")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugin-api", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugins-bom", "2.2.10")
+                    // AGP 9.5.2 的其余 Kotlin 编译依赖及 native-utils 的同版本直接依赖。
+                    includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugin-annotations", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-build-tools-api", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-tooling-core", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-native-utils", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-util-io", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-util-klib", "2.2.10")
+                }
+            }
+        }
+    }
+}

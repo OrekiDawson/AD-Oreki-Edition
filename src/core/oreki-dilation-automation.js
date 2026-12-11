@@ -105,9 +105,10 @@ const RESPEC_INTERVAL_MS = 6000;
 export const OrekiDilationAutomation = {
   /** 本轮压现实的起点（0 = 当前未压） */
   _holdSinceMs: 0,
+  _holdDeadlineMs: 0,
   /** 最近一次「EC 完成总数发生变化」的时刻 */
   _progressAtMs: 0,
-  /** 最近一次观测到的 EC 完成总数（EC11+EC12，够用且便宜） */
+  /** 最近一次观测到的深层挑战完成总数（EC8 至 EC12） */
   _progressMark: -1,
   _cooldownUntilMs: 0,
   _achieveAtMs: 0,
@@ -149,7 +150,7 @@ export const OrekiDilationAutomation = {
 
   _completionMark() {
     try {
-      return EternityChallenge(11).completions + EternityChallenge(12).completions;
+      return DEEP_EC_IDS.reduce((total, id) => total + EternityChallenge(id).completions, 0);
     } catch (e) {
       return -1;
     }
@@ -163,6 +164,7 @@ export const OrekiDilationAutomation = {
     }
     this._holdIsEarly = false;
     this._holdSinceMs = 0;
+    this._holdDeadlineMs = 0;
     this._progressAtMs = 0;
     this._progressMark = -1;
     this._achieveAtMs = 0;
@@ -355,6 +357,13 @@ export const OrekiDilationAutomation = {
         this._progressMark = this._completionMark();
         this._achieveAtMs = 0;
         this._holdIsEarly = !atGate;
+        const holdMax = this._holdIsEarly
+          ? Math.min(EARLY_HOLD_MAX_MS, EARLY_HOLD_BUDGET_MS - this._earlyHoldUsedMs)
+          : (this.ecDepthNeeded ? DEEP_EC_HOLD_MAX_MS : HOLD_MAX_MS);
+        this._holdDeadlineMs = now + holdMax;
+      }
+      if (now >= this._holdDeadlineMs) {
+        return this._release("timeout", HOLD_COOLDOWN_MS);
       }
 
       // 达标后的宽限：`game.js:884` 的现实自动化**先于** `:887` 的天神 tick，
@@ -369,13 +378,6 @@ export const OrekiDilationAutomation = {
         return true;
       }
       this._achieveAtMs = 0;
-
-      const holdMax = this._holdIsEarly
-        ? EARLY_HOLD_MAX_MS
-        : (this.ecDepthNeeded && atGate ? DEEP_EC_HOLD_MAX_MS : HOLD_MAX_MS);
-      if (now - this._holdSinceMs > holdMax) {
-        return this._release("timeout", HOLD_COOLDOWN_MS);
-      }
 
       const mark = this._completionMark();
       if (mark > this._progressMark) {

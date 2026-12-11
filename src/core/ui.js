@@ -114,11 +114,9 @@ export const GameUI = {
     window.navigator.maxTouchPoints > 0 || window.navigator.msMaxTouchPoints > 0 ||
     (window.DocumentTouch && document instanceof DocumentTouch)),
   dispatch(event, args) {
-    const index = this.events.indexOf(event);
-    if (index !== -1) {
-      this.events.splice(index, 1);
-    }
     if (event !== GAME_EVENT.UPDATE) {
+      const index = this.events.findIndex(([queuedEvent]) => queuedEvent === event);
+      if (index !== -1) this.events.splice(index, 1);
       this.events.push([event, args]);
     }
     if (this.flushPromise) return;
@@ -126,6 +124,9 @@ export const GameUI = {
       .then(this.flushEvents.bind(this));
   },
   flushEvents() {
+    const pending = this.events;
+    // Listeners can enqueue another batch while these events are being delivered.
+    this.events = [];
     this.flushPromise = undefined;
     if (DEV) {
       if (PerformanceStats.isOn && PerformanceStats.currentBlocks.length > 0) {
@@ -133,8 +134,8 @@ export const GameUI = {
         PerformanceStats.start("Vue Update");
       }
     }
-    for (const event of this.events) {
-      EventHub.ui.dispatch(event[0], event[1]);
+    for (const [event, args] of pending) {
+      EventHub.ui.dispatch(event, args);
     }
     EventHub.ui.dispatch(GAME_EVENT.UPDATE);
     if (DEV) {
@@ -148,7 +149,6 @@ export const GameUI = {
         });
       }
     }
-    this.events = [];
   },
   update() {
     this.dispatch(GAME_EVENT.UPDATE);

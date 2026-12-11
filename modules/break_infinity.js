@@ -639,8 +639,8 @@ export default (function () { 'use strict';
     };
 
     Decimal.prototype.fromString = function (value) {
-      if (value.indexOf("e") !== -1) {
-        var parts = value.split("e");
+      if (/[eE]/.test(value)) {
+        var parts = value.split(/[eE]/);
         this.m = parseFloat(parts[0]);
         this.e = parseFloat(parts[1]); // Non-normalized mantissas can easily get here, so this is mandatory.
 
@@ -1407,15 +1407,16 @@ export default (function () { 'use strict';
       }
 
       var newMantissa = sign * Math.pow(mantissa, 1 / 3);
-      var mod = this.e % 3;
+      // 向下取整后的指数要求余数落在 0 至 2，负指数也一样。
+      var mod = (this.e % 3 + 3) % 3;
 
-      if (mod === 1 || mod === -1) {
+      if (mod === 1) {
         return ME(newMantissa * 2.154434690031883, Math.floor(this.e / 3));
       }
 
       if (mod !== 0) {
         return ME(newMantissa * 4.641588833612778, Math.floor(this.e / 3));
-      } // mod != 0 at this point means 'mod == 2 || mod == -2'
+      }
 
 
       return ME(newMantissa, Math.floor(this.e / 3));

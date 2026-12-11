@@ -7,7 +7,6 @@ export function animateAndDilate() {
   FullScreenAnimationHandler.display("a-dilate", 2);
   setTimeout(() => {
     startDilatedEternity();
-    if (Pelle.isDoomed) PelleStrikes.dilation.trigger();
   }, 1000);
 }
 
@@ -47,8 +46,8 @@ export function startDilatedEternity(auto) {
     eternity(false, auto, { switchingDilation: true });
     return false;
   }
+  if (!eternity(false, auto, { switchingDilation: true })) return false;
   Achievement(136).unlock();
-  eternity(false, auto, { switchingDilation: true });
   player.dilation.active = true;
   if (Pelle.isDoomed) PelleStrikes.dilation.trigger();
   return true;

@@ -23,6 +23,7 @@ on:
       - 'scripts/test_android_candidate_emulator.sh'
       - 'scripts/find_long_run_result.py'
       - 'scripts/check_android_webview_lifecycle.mjs'
+      - 'savestates/regression/legal-eternity.txt'
       - 'scripts/connect_android_webview.mjs'
       - 'scripts/run-r124-full-web.mjs'
       - 'scripts/verify_android_webview_wasm.mjs'
@@ -239,7 +240,9 @@ jobs:
           manifest="$RUNNER_TEMP/oreki-android-debug/manifest.json"
           runner_exit="$RUNNER_TEMP/oreki-android-device-evidence/runner-exit.json"
           [[ -s "$summary" && -s "$manifest" && -s "$runner_exit" ]] || exit 0
-          jq -e '.signal == null and (.code == 0 or .code == 2)' "$runner_exit" >/dev/null || exit 0
+          jq -e --slurpfile summary "$summary" '
+            .signal == null and (.code == (if $summary[0].result == "GAMEEND-PASS" then 0 else 2 end))
+          ' "$runner_exit" >/dev/null || exit 0
           artifact_sha="$(jq -er '.sha256' "$manifest")"
           wasm_sha="$(jq -er '.wasm_sha256 | strings | select(test("^[a-f0-9]{64}$"))' "$manifest")"
           jq -r '"结果：\(.result) · \(.resultReason)\n源码：\(.source.sha)\n墙钟秒数：\(.timing.totalWallSeconds)"' \

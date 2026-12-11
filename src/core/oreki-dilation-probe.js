@@ -27,13 +27,15 @@
  *   m.installOrekiDilatedProbe({ intervalMs: 1000 });
  *
  * 安装后：
- *   · `window.__orekiDilatedProbe` —— 采样数组（每条一个对象，序列化后即一行 JSON）
+ *   · `window.__orekiDilatedProbe` —— 最近 600 条采样。连续记录由控制台采集
  *   · `window.__orekiDilatedProbeConfig` —— 改 `{ intervalMs }` 改采样间隔
  *   · console 输出一行 `[OREKI_DIL_PROBE] {json}`，便于外部按前缀收集
  */
 
 /** 默认采样间隔（毫秒）。可由 window.__orekiDilatedProbeConfig.intervalMs 覆盖。 */
 const DEFAULT_INTERVAL_MS = 1000;
+
+const MAX_RETAINED_SAMPLES = 600;
 
 /** 已经在页面里安装过（避免重复 import 时装两份）。 */
 const INSTALL_FLAG = "__orekiDilatedProbeInstalled";
@@ -321,7 +323,11 @@ export function installOrekiDilatedProbe(options = {}) {
       if (now - ctx.lastSampleAt < interval) return;
       ctx.lastSampleAt = now;
       const snap = sample(ctx);
-      w.__orekiDilatedProbe.push(snap);
+      const samples = w.__orekiDilatedProbe;
+      samples.push(snap);
+      if (samples.length > MAX_RETAINED_SAMPLES) {
+        samples.splice(0, samples.length - MAX_RETAINED_SAMPLES);
+      }
       console.log(`[OREKI_DIL_PROBE] ${JSON.stringify(snap)}`);
     } catch (e) {
       console.warn("[OREKI_DIL_PROBE] 采样异常：", e && e.message);

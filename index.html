@@ -56,7 +56,7 @@
   // We use an IE only document variable to check here to force it to show the browser warning.
   // For some reason, IE really does *not* want to cooperate, even when you have a file as a <script> that you load
   // in the body.
-  // Other browsers will be checked whenever window.onload is ran.
+  // The game entry module checks browsers that support module scripts.
   if (document.documentMode) {
     document.getElementById("loading").style.display = "none";
     document.getElementById("browser-warning").style.display = "flex";

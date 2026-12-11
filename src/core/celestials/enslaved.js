@@ -44,9 +44,14 @@ export const Enslaved = {
     player.celestials.enslaved.isStoringReal = false;
   },
   toggleStoreReal() {
-    if (!this.canModifyRealTimeStorage && !this.isStoredRealTimeCapped) return;
-    player.celestials.enslaved.isStoringReal = !player.celestials.enslaved.isStoringReal;
-    player.celestials.enslaved.isStoring = false;
+    const storage = player.celestials.enslaved;
+    if (storage.isStoringReal) {
+      storage.isStoringReal = false;
+      return;
+    }
+    if (!this.canModifyRealTimeStorage || this.isStoredRealTimeCapped) return;
+    storage.isStoringReal = true;
+    storage.isStoring = false;
   },
   toggleAutoStoreReal() {
     if (!this.canModifyRealTimeStorage) return;
@@ -60,7 +65,7 @@ export const Enslaved = {
     return Enslaved.isUnlocked && !Pelle.isDoomed;
   },
   get isStoredRealTimeCapped() {
-    return player.celestials.enslaved.storedReal < this.storedRealTimeCap;
+    return player.celestials.enslaved.storedReal >= this.storedRealTimeCap;
   },
   // We assume that the situations where you can't modify time storage settings (of either type) are exactly the cases
   // where they have also been explicitly disabled via other game mechanics. This also reduces UI boilerplate code.
@@ -69,7 +74,7 @@ export const Enslaved = {
     return this.canModifyGameTimeStorage && (this.isAutoReleasing || player.celestials.enslaved.isStoring);
   },
   get isStoringRealTime() {
-    return this.canModifyRealTimeStorage && player.celestials.enslaved.isStoringReal;
+    return this.canModifyRealTimeStorage && !this.isStoredRealTimeCapped && player.celestials.enslaved.isStoringReal;
   },
   get storedRealTimeEfficiency() {
     return 0.7;
@@ -88,7 +93,7 @@ export const Enslaved = {
     const efficiency = this.storedRealTimeEfficiency;
     const maxTime = this.storedRealTimeCap;
     player.celestials.enslaved.storedReal += diff * efficiency;
-    if (player.celestials.enslaved.storedReal > maxTime) {
+    if (player.celestials.enslaved.storedReal >= maxTime) {
       player.celestials.enslaved.isStoringReal = false;
       player.celestials.enslaved.storedReal = maxTime;
     }

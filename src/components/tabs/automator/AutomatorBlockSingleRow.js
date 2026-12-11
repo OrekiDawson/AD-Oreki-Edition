@@ -45,10 +45,10 @@ export default {
     },
   },
   created() {
-    this.recalculateErrorCount();
+    AutomatorData.recalculateErrors();
   },
   destroyed() {
-    this.recalculateErrorCount();
+    AutomatorData.recalculateErrors();
   },
   mounted() {
     this.b = this.block;
@@ -66,6 +66,7 @@ export default {
     deleteBlockFromNest(id) {
       const idx = this.b.nest.findIndex(x => x.id === id);
       this.b.nest.splice(idx, 1);
+      this.parseRequest();
     },
     updateBlockFromNest(block, id) {
       this.$set(this.b.nest, this.b.nest.findIndex(x => x.id === id), block);
@@ -76,16 +77,7 @@ export default {
     // stack; moving it to the definition of updateBlock seems to stop it from working
     removeBlock(block, id) {
       this.deleteBlock(block, id);
-      this.recalculateErrorCount();
-    },
-
-    // This gets called whenever blocks are changed, but we also need to halt execution if the currently visible script
-    // is also the one being run
-    recalculateErrorCount() {
       AutomatorData.recalculateErrors();
-      if (AutomatorBackend.currentEditingScript.id === AutomatorBackend.currentRunningScript.id) {
-        AutomatorBackend.stop();
-      }
     },
 
     highlightClass() {

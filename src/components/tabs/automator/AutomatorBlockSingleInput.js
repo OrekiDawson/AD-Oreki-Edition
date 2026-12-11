@@ -133,12 +133,8 @@ export default {
 
     // This forces errors to show up immediately when the block is created instead of requiring user interaction, but
     // we also want to hide tooltips because this causes poor UI if there are a lot of nearby errors upon conversion
-    this.recalculateErrorCount();
+    this.validateInput();
     this.suppressTooltip = true;
-
-    // Force the editor to parse the script again after all the values have been filled in above, or else it'll create
-    // blocks which always have errors due to undefined props
-    BlockAutomator.parseTextFromBlocks();
   },
   // Destroying single inputs need to be handled carefully because there are three situations under which they will
   // be removed, and they all require different behavior:
@@ -155,7 +151,6 @@ export default {
       return;
     }
 
-    this.recalculateErrorCount();
     const newLineNum = BlockAutomator.lineNumber(BlockAutomator._idArray.indexOf(this.block.id) + 1);
     if (this.lineNumber !== newLineNum) {
       const newErrors = [];
@@ -167,8 +162,7 @@ export default {
       return;
     }
 
-    this.recalculateErrorCount();
-    BlockAutomator.parseTextFromBlocks();
+    this.validateInput();
   },
   methods: {
     update() {
@@ -227,15 +221,14 @@ export default {
     },
     handleFocus(focusState) {
       this.suppressTooltip = !focusState;
-      this.changeBlock();
     },
     changeBlock() {
-      this.updateFunction(this.block, this.block.id);
       if (this.blockTarget) {
         let newValue;
         if (this.isBoolTarget) newValue = this.dropdownSelection !== "";
         else if (this.isTextInput) newValue = this.textContents;
         else newValue = this.dropdownSelection;
+        if (this.block[this.blockTarget] === newValue) return;
 
         // eslint-disable-next-line vue/no-mutating-props
         this.block[this.blockTarget] = newValue;
@@ -251,16 +244,8 @@ export default {
           }
         }
       }
-      this.recalculateErrorCount();
-    },
-    // This gets called whenever blocks are changed, but we also need to halt execution if the currently visible script
-    // is also the one being run
-    recalculateErrorCount() {
-      BlockAutomator.parseTextFromBlocks(this.scriptID);
+      this.updateFunction(this.block, this.block.id);
       this.validateInput();
-      if (AutomatorBackend.currentEditingScript.id === AutomatorBackend.currentRunningScript.id) {
-        AutomatorBackend.stop();
-      }
     },
     errorTooltip() {
       if (!this.hasError || this.suppressTooltip) return undefined;
@@ -327,6 +312,7 @@ export default {
         v-tooltip="errorTooltip()"
         :class="textInputClassObject()"
         @keyup="changeBlock()"
+        @change="changeBlock()"
         @focusin="handleFocus(true)"
         @focusout="handleFocus(false)"
         data-v-automator-block-single-input

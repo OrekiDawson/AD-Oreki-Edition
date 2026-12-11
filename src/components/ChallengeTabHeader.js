@@ -69,7 +69,7 @@ export default {
         v-if="isAutoECVisible"
         v-model="autoEC"
         class="o-primary-btn--subtab-option"
-        label="自动完成："
+        label="自动启动永恒挑战："
       />
       <PrimaryButton
         v-if="isInChallenge"

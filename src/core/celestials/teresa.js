@@ -12,11 +12,12 @@ export const Teresa = {
     return Achievement(147).isUnlocked;
   },
   pourRM(diff) {
-    if (this.pouredAmount >= Teresa.pouredAmountCap) return;
+    const remaining = Teresa.pouredAmountCap - this.pouredAmount;
+    if (remaining <= 0) return;
     this.timePoured += diff;
-    const rm = Currency.realityMachines.value;
-    const rmPoured = Math.min((this.pouredAmount + 1e6) * 0.01 * Math.pow(this.timePoured, 2), rm.toNumber());
-    this.pouredAmount += Math.min(rmPoured, Teresa.pouredAmountCap - this.pouredAmount);
+    const potential = (this.pouredAmount + 1e6) * 0.01 * Math.pow(this.timePoured, 2);
+    const rmPoured = Math.min(potential, Currency.realityMachines.value.toNumber(), remaining);
+    this.pouredAmount += rmPoured;
     Currency.realityMachines.subtract(rmPoured);
     this.checkForUnlocks();
   },

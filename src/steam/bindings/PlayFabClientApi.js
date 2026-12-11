@@ -45,7 +45,7 @@ if(!PlayFab._internalSettings) {
             for (var headerKey in headersObj)
             {
                 try {
-                    xhr.setRequestHeader(gHeaderKey, headersObj[headerKey]);
+                    xhr.setRequestHeader(headerKey, headersObj[headerKey]);
                 } catch (e) {
                     console.log("Failed to append header: " + headerKey + " = " + headersObj[headerKey] + "Error: " + e);
                 }

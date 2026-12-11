@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import tarfile
@@ -13,16 +14,43 @@ from check_pages_staging import validate_site
 from prepare_tauri_assets import ASSETS, BUILD_PROFILE, WASM_HEADER, WASM_NAME, build_shared_wasm
 
 
+def build_release_wasm(sha: str) -> tuple[str, bytes]:
+    inputs = ("crates/oreki-core", "VERSION", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock",
+              "src-tauri/tauri.conf.json")
+    with tempfile.TemporaryDirectory(prefix="oreki-wasm-source-") as temporary:
+        workspace = Path(temporary).resolve()
+        source = workspace / "source"
+        source.mkdir()
+        for parent in source.parents:
+            for filename in ("config", "config.toml"):
+                config = parent / ".cargo" / filename
+                if config.exists() or config.is_symlink():
+                    raise ValueError(f"临时目录继承了外部 Cargo 配置，请使用独立的临时目录：{config}")
+        archive = workspace / "source.tar"
+        with archive.open("wb") as output:
+            subprocess.run(["git", "archive", sha, "--", *inputs], cwd=ROOT, stdout=output, check=True)
+        with tarfile.open(archive) as source_tree:
+            if any(not (entry.isdir() or entry.isfile()) for entry in source_tree.getmembers()):
+                raise ValueError("WASM 构建输入必须是 Git 提交中的普通文件或目录")
+            source_tree.extractall(source, filter="data")
+
+        cargo_env = {
+            key: value for key, value in os.environ.items()
+            if not key.startswith(("CARGO_", "RUSTC")) and key not in {"RUSTFLAGS", "RUSTDOCFLAGS"}
+        }
+        # 当前共享核心无外部依赖，发布构建无需读取工作树或用户的 Cargo 配置与缓存。
+        cargo_env["CARGO_HOME"] = str(workspace / "cargo-home")
+        return verify_mod_version(source), build_shared_wasm(source, cargo_env=cargo_env).read_bytes()
+
+
 def build(destination: Path, run_id: str, run_attempt: str) -> None:
     if destination.exists() or destination.is_symlink():
         raise ValueError("Web 产物的目标目录必须尚未存在")
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    # Cargo 构建读取当前工作树。确保证据对应的 Rust 输入与 Git 提交一致。
-    subprocess.run(["git", "diff", "--exit-code", "HEAD", "--", "crates/oreki-core",
-                    "VERSION", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock",
-                    "src-tauri/tauri.conf.json"], cwd=ROOT, check=True)
-    version = verify_mod_version(ROOT)
-    wasm = build_shared_wasm().read_bytes()
+    subprocess.run(["git", "diff", "--exit-code", sha, "--", "scripts/build_web_release.py",
+                    "scripts/check_mod_version.py", "scripts/check_pages_staging.py",
+                    "scripts/prepare_tauri_assets.py"], cwd=ROOT, check=True)
+    version, wasm = build_release_wasm(sha)
     if not wasm.startswith(WASM_HEADER):
         raise ValueError("共享核心 WASM 文件头无效")
 

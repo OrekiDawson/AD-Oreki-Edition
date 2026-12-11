@@ -95,3 +95,26 @@ test("save export restores the live speedrun flag even if serialization fails", 
   assert.equal(GameStorage.exportModifiedSave(), "exported-save");
   assert.equal(live.speedrun.isSegmented, false);
 });
+
+test("Android 持久存档允许选中空槽并拒绝其他槽中的损坏档", async t => {
+  const save = { antimatter: 10 };
+  const valid = JSON.stringify({ current: 2, saves: { 0: save } });
+  const invalid = JSON.stringify({ current: 2, saves: { 0: { invalid: true } } });
+  const oldSerializer = globalThis.GameSaveSerializer;
+  const oldJournal = GameStorage.clientSaveJournal;
+  const oldPending = GameStorage.clientSaveOnLoad;
+  t.after(() => {
+    globalThis.GameSaveSerializer = oldSerializer;
+    GameStorage.clientSaveJournal = oldJournal;
+    GameStorage.clientSaveOnLoad = oldPending;
+  });
+  globalThis.GameSaveSerializer = { deserialize: JSON.parse };
+
+  const journal = { read: async () => valid };
+  await GameStorage.installClientSaveJournal(journal);
+  assert.equal(GameStorage.clientSaveJournal, journal);
+  assert.equal(GameStorage.clientSaveOnLoad, valid);
+
+  await assert.rejects(GameStorage.installClientSaveJournal({ read: async () => invalid }), /持久存档格式无效/);
+  assert.equal(GameStorage.clientSaveOnLoad, valid);
+});

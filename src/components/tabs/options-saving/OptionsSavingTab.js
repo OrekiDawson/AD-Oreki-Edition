@@ -85,21 +85,7 @@ export default {
       this.userName = Cloud.user.displayName;
     },
     importAsFile(event) {
-      // This happens if the file dialog is canceled instead of a file being selected
-      if (event.target.files.length === 0) return;
-
-      const reader = new FileReader();
-      reader.onload = function() {
-        // File importing behavior should use the behavior on the existing and to-be-overwritten save instead of the
-        // settings in the to-be-imported save. This is largely because the former is more easily edited by the player,
-        // and in contrast with the import-as-string case which allows the player to choose.
-        // Note: Do not move this into GameStorage.import, as this would cause the offline progress choice in the text
-        // import modal (the only other place GameStorage.import is called) to always be overridden
-        GameStorage.offlineEnabled = player.options.offlineProgress;
-        GameStorage.offlineTicks = player.options.offlineTicks;
-        GameStorage.import(reader.result);
-      };
-      reader.readAsText(event.target.files[0]);
+      GameStorage.importAsFile(event.target);
     },
     openSeedModal() {
       if (this.canModifySeed) {

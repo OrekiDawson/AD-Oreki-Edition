@@ -205,12 +205,14 @@ export const OrekiRealityAutomation = {
   tryReality() {
     try {
       if (!this.shouldReality()) return false;
-      if (player.realities === 0) {
+      const previousRealities = player.realities;
+      if (previousRealities === 0) {
         // 首次现实：与玩家点击按钮后走的是同一个函数，含种子锁定与起始/同伴符文
         processManualReality(false);
       } else {
         autoReality();
       }
+      if (player.realities <= previousRealities) return false;
       this._lastRealityAt = Date.now();
       this._realitiesFired++;
       return true;
@@ -500,7 +502,7 @@ export const OrekiRealityAutomation = {
    * [Oreki R26] 现实升级 9 / 16 / 17 / 18 / 24 的「符文形态」要求。
    *
    * 事实（源码）：这五条的 `checkRequirement` 全都是**当前这一瞬间的装备形态**：
-   *   9 ：装备**恰好 1 个**等级 ≥3 的符文，且当前 EP 指数 ≥ 4000（reality-upgrades.js:129）
+   *   9 ：装备**恰好 1 个**等级 ≥3 的符文，且单次永恒实际发放 ≥ 1e4000 EP
    *   16：装备**恰好 4 个**稀有度 ≥1.5 的符文（:259）
    *   17：装备**恰好 4 个**词条数 ≥2 的符文（:276）
    *   18：装备**恰好 4 个**等级 ≥10 的符文（:290）
@@ -546,7 +548,7 @@ export const OrekiRealityAutomation = {
     while (removed < 8) {
       const idx = Glyphs.active.findIndex(g => g && g.type !== "companion");
       if (idx < 0) break;
-      Glyphs.unequip(idx);
+      if (!Glyphs.unequip(idx)) break;
       removed++;
     }
     return removed;
@@ -554,7 +556,6 @@ export const OrekiRealityAutomation = {
 
   /** 装到「恰好 1 个等级 ≥3」——RU9 的形态 */
   _glyphFormOne() {
-    if (Currency.eternityPoints.exponent < 4000) return 0;
     const active = Glyphs.activeWithoutCompanion;
     if (active.length === 1 && active[0].level >= 3) return 0;
     const best = this._glyphCandidates()
@@ -570,22 +571,37 @@ export const OrekiRealityAutomation = {
 
   /** 装到「恰好 4 个满足 pred」——RU16/17/18 的形态 */
   _glyphFormFour(pred) {
-    // 符文槽不足 4 个（RU9 / RU24 还没买到）时硬凑「恰好 4 个」只会每 30 帧反复装卸
-    if (Glyphs.activeSlotCount < 4) return 0;
     const active = Glyphs.activeWithoutCompanion;
-    if (active.length === 4 && active.every(g => pred(g))) return 0;
-    const want = this._glyphCandidates()
-      .filter(pred)
-      .sort((a, b) => b.level * b.strength - a.level * a.strength)
-      .slice(0, 4);
-    if (want.length < 4) return 0;
-    this._unequipAllGlyphs();
+    const companionSlots = Glyphs.activeList.length - active.length;
+    if (Glyphs.activeSlotCount - companionSlots < 4) return 0;
+    const retained = active.filter(pred).slice(0, 4);
+    const toRemove = active.filter(glyph => !retained.includes(glyph));
+    const needed = 4 - retained.length;
+    if (needed === 0 && toRemove.length === 0) return 0;
+
+    const candidates = needed === 0 ? [] : this._glyphCandidates().filter(pred)
+      .sort((a, b) => b.level * b.strength - a.level * a.strength);
+    const specialTypes = new Set(retained.map(glyph => glyph.type));
+    const toEquip = [];
+    for (const glyph of candidates) {
+      if (toEquip.length === needed) break;
+      // 原版每组只允许一个鹿颈长符文和一个现实符文。
+      if (glyph.type === "effarig" || glyph.type === "reality") {
+        if (specialTypes.has(glyph.type)) continue;
+        specialTypes.add(glyph.type);
+      }
+      toEquip.push(glyph);
+    }
+    // 原版卸下后放回背包，背包不足时必须保持现有装备。
+    if (toEquip.length !== needed || toRemove.length > Glyphs.freeInventorySpace) return 0;
+    for (const glyph of toRemove) Glyphs.unequip(glyph.idx);
+
     let equipped = 0;
-    for (const glyph of want) {
+    for (const glyph of toEquip) {
       const slot = Glyphs.active.findIndex(g => g === null);
       if (slot < 0) break;
       Glyphs.equip(glyph, slot);
-      equipped++;
+      if (Glyphs.active[slot] === glyph) equipped++;
     }
     return equipped;
   },
@@ -676,6 +692,17 @@ export const OrekiRealityAutomation = {
     return { reality, upgrades, glyphs };
   },
 };
+
+if (typeof EventHub !== "undefined") {
+  // 手动、托管及天神现实均通过同一重置事件结束当前准备窗口。
+  EventHub.logic.on(GAME_EVENT.REALITY_RESET_AFTER, () => {
+    OrekiRealityAutomation._readySince = 0;
+  });
+  EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
+    OrekiRealityAutomation._readySince = 0;
+    OrekiRealityAutomation._lastRealityAt = 0;
+  });
+}
 
 // 便于真实新档脚本观测内部计数（不影响任何游戏逻辑）
 try {
