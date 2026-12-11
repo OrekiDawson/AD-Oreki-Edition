@@ -208,3 +208,32 @@ test("薇未完成时批量购买末行研究只补一条合法前置", async ({
     { fullyCompleted: false, target: true, prerequisites: [227], spentSpace: 0 },
   ]);
 });
+
+test("永恒点倍率的单次与批量购买都遵守现实升级保护", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    Currency.eternityPoints.value = new Decimal(1500);
+    const multiplier = EternityUpgrade.epMult;
+    const requirement = RealityUpgrade(15);
+    requirement.setMechanicLock(true);
+    const read = purchased => ({
+      purchased, upgrades: multiplier.boughtAmount, ep: Currency.eternityPoints.value.toNumber(),
+      warning: Modal.upgradeLock.isOpen,
+    });
+    const autoSingle = read(multiplier.purchase(true));
+    Modal.hideAll();
+    const autoBulk = read(multiplier.buyMax(true));
+    Modal.hideAll();
+    const manual = read(multiplier.purchase());
+    Modal.hideAll();
+    requirement.setMechanicLock(false);
+    return { autoSingle, autoBulk, manual, unprotected: read(multiplier.purchase()) };
+  });
+  const blocked = { purchased: false, upgrades: 0, ep: 1500, warning: false };
+  expect(result).toEqual({
+    autoSingle: blocked, autoBulk: blocked, manual: { ...blocked, warning: true },
+    unprotected: { purchased: true, upgrades: 1, ep: 1000, warning: false },
+  });
+});
