@@ -70,8 +70,7 @@ class NormalChallengeState extends GameMechanicState {
   get isUnlocked() {
     if (PlayerProgress.eternityUnlocked()) return true;
     if (this.id === 0) return true;
-    const ip = GameDatabase.challenges.normal[this.id - 1].lockedAt;
-    return Currency.infinitiesTotal.gte(ip);
+    return Currency.infinitiesTotal.gte(this.lockedAt);
   }
 
   get isDisabled() {
@@ -79,7 +78,7 @@ class NormalChallengeState extends GameMechanicState {
   }
 
   get lockedAt() {
-    return GameDatabase.challenges.normal[this.id].lockedAt;
+    return this.config.lockedAt;
   }
 
   requestStart() {

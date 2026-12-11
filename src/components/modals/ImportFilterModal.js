@@ -17,40 +17,37 @@ export default {
   },
   computed: {
     inputIsValid() {
-      let decoded;
-      try {
-        decoded = GameSaveSerializer.decodeText(this.input, "glyph filter");
-        return decoded.length > 0 && decoded.match(/^[0-9,.|/-]*$/u) !== null;
-      } catch {
-        return false;
-      }
+      return this.parsedSettings !== null;
     },
     parsedSettings() {
-      if (!this.inputIsValid) return null;
-
-      const decoded = GameSaveSerializer.decodeText(this.input, "glyph filter");
-      const parts = decoded.split("|");
-      const typeInfo = {};
-      let partIndex = 3;
-      for (const type of ALCHEMY_BASIC_GLYPH_TYPES) {
-        if (!type) continue;
-        const subparts = parts[partIndex].split(",");
-        typeInfo[type] = {
-          rarity: Number(subparts[0]),
-          score: Number(subparts[1]),
-          effectCount: Number(subparts[2]),
-          specifiedMask: Number(subparts[3]),
-          effectScores: subparts[4].split("/").map(s => Number(s)),
-        };
-        partIndex++;
+      let parts;
+      try {
+        parts = GameSaveSerializer.decodeText(this.input, "glyph filter").split("|");
+      } catch {
+        return null;
       }
+      const types = ALCHEMY_BASIC_GLYPH_TYPES;
+      if (parts.length !== 3 + types.length) return null;
+      const isNumber = value => /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u.test(value) &&
+        Number.isFinite(Number(value));
+      const general = parts.slice(0, 3);
+      if (!general.every(isNumber)) return null;
+      const [select, simple, trash] = general.map(Number);
+      if (!Object.values(AUTO_GLYPH_SCORE).includes(select) ||
+          !Object.values(AUTO_GLYPH_REJECT).includes(trash) || !Number.isSafeInteger(simple)) return null;
 
-      return {
-        select: Number(parts[0]),
-        simple: Number(parts[1]),
-        trash: Number(parts[2]),
-        types: typeInfo,
-      };
+      const typeInfo = {};
+      for (const [index, type] of types.entries()) {
+        const fields = parts[index + 3].split(",");
+        if (fields.length !== 5 || !fields.slice(0, 4).every(isNumber)) return null;
+        const scores = fields[4].split("/");
+        const effectCountForType = Player.defaultStart.reality.glyphs.filter.types[type].effectScores.length;
+        if (scores.length !== effectCountForType || !scores.every(isNumber)) return null;
+        const [rarity, score, effectCount, specifiedMask] = fields.slice(0, 4).map(Number);
+        if (!Number.isSafeInteger(effectCount) || !Number.isSafeInteger(specifiedMask)) return null;
+        typeInfo[type] = { rarity, score, effectCount, specifiedMask, effectScores: scores.map(Number) };
+      }
+      return { select, simple, trash, types: typeInfo };
     },
     selectStr() {
       return this.changedValue(this.parsedSettings.select, this.currentSettings.select,
@@ -102,7 +99,7 @@ export default {
       v-model="input"
       type="text"
       class="c-modal-input c-modal-import__input"
-      @keyup.enter="!isCompositionKey($event) && importSave()"
+      @keydown.enter="!isCompositionKey($event) && importFilter()"
       @keyup.esc="!isCompositionKey($event) && emitClose()"
     >
     <div class="c-modal-import__save-info">

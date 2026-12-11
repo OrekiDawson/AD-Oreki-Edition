@@ -34,13 +34,15 @@
  *   m.installOrekiEcProbe({ intervalMs: 1000 });
  *
  * 安装后：
- *   · `window.__orekiEcProbe` —— 采样数组，每条是一个对象（序列化后即一行 JSON）
+ *   · `window.__orekiEcProbe` —— 最近 600 条采样。连续记录由控制台采集
  *   · `window.__orekiEcProbeConfig` —— 可随时改 `{ intervalMs }` 改采样间隔
  *   · console 输出一行 `[OREKI_EC_PROBE] {json}`，便于外部按前缀收集
  */
 
 /** 默认采样间隔（毫秒）。可由 window.__orekiEcProbeConfig.intervalMs 覆盖。 */
 const DEFAULT_INTERVAL_MS = 1000;
+
+const MAX_RETAINED_SAMPLES = 600;
 
 /** 已经在页面里安装过（避免重复 import 时装两份）。 */
 const INSTALL_FLAG = "__orekiEcProbeInstalled";
@@ -314,7 +316,11 @@ export function installOrekiEcProbe(options = {}) {
       if (now - ctx.lastSampleAt < interval) return;
       ctx.lastSampleAt = now;
       const snap = sample(ctx);
-      w.__orekiEcProbe.push(snap);
+      const samples = w.__orekiEcProbe;
+      samples.push(snap);
+      if (samples.length > MAX_RETAINED_SAMPLES) {
+        samples.splice(0, samples.length - MAX_RETAINED_SAMPLES);
+      }
       console.log(`[OREKI_EC_PROBE] ${JSON.stringify(snap)}`);
     } catch (e) {
       console.warn("[OREKI_EC_PROBE] 采样异常：", e && e.message);

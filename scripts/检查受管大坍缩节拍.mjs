@@ -37,7 +37,7 @@ globalThis.localStorage = {
   setItem: (key, value) => storage.set(key, String(value)),
   removeItem: key => storage.delete(key),
 };
-const managedRecordKey = saveId => `oreki.crunchInterval.managed:${saveId}`;
+const managedRecordKey = (saveId, slot = 0) => `oreki.crunchInterval.managed:${slot}:${saveId}`;
 // 两个存档各自独立的自动器对象，换档时替换 player.auto.bigCrunch，避免共用同一对象。
 const crunch111 = { mode: 1, time: 30, amount: 1, xHighest: 1 };
 const crunch222 = { mode: 1, time: 50, amount: 1, xHighest: 1 };
@@ -73,6 +73,7 @@ function reset({ time = 30, enabled = true } = {}) {
   infinitiesToken = 0;
   maxAMLog = 100;
   player.records.gameCreatedTime = 111;
+  globalThis.GameStorage = { currentSlot: 0, saves: { 0: player } };
   player.records.thisInfinity.realTime = 100;
 }
 
@@ -523,14 +524,32 @@ check("applyFromPolicy 在总开关关闭时同样写回原值", () => {
   assert.strictEqual(bigCrunch.time, 30, "applyFromPolicy 入口也必须写回");
 });
 
-check("释放后清理 localStorage 记录", () => {
+check("实际落盘后才清理大坍缩回滚记录", () => {
   reset({ time: 30 });
   M.apply(60, "resume:x", 1);
-  assert.ok(storage.has(managedRecordKey(111)), "写入后应有持久化记录");
+  const key = managedRecordKey(111);
+  assert.ok(storage.has(key), "写入后应有持久化记录");
   globalThis.OrekiSmartExecutor.enabled = false;
   M.releaseToPlayer();
-  assert.strictEqual(storage.get(managedRecordKey(111)), undefined,
-    "释放后不得保留记录");
+  assert.ok(storage.has(key), "保存恢复设置之前保留回滚记录");
+  M.captureReleasedSave(bigCrunch)();
+  assert.equal(storage.has(key), false, "回执成功后清理记录");
+});
+
+check("新接管不继承旧基线或接受旧释放回执", () => {
+  reset({ time: 30 });
+  M.apply(60, "resume:x", 1);
+  globalThis.OrekiSmartExecutor.enabled = false;
+  M.releaseToPlayer();
+  const confirmOlderSave = M.captureReleasedSave(bigCrunch);
+  bigCrunch.time = 60;
+  globalThis.OrekiSmartExecutor.enabled = true;
+  M.apply(5, "resume:x", 2);
+  confirmOlderSave();
+  assert.ok(storage.has(managedRecordKey(111)));
+  globalThis.OrekiSmartExecutor.enabled = false;
+  M.releaseToPlayer();
+  assert.equal(bigCrunch.time, 60, "应使用玩家关闭托管后设定的新基线");
 });
 
 check("刷新后存档落后一拍（actual 命中历史写出值）仍写回原值", () => {
@@ -667,6 +686,91 @@ check("关闭状态下换档：按 saveId 重试且不串原值", () => {
   player.records.gameCreatedTime = 111;
   bigCrunch = crunch111;
   player.auto.bigCrunch = crunch111;
+});
+
+check("新存档的身份缺失或相同时也不能恢复上一存档的内存值", () => {
+  for (const nextSaveId of [undefined, 111]) {
+    reset({ time: 30 });
+    bigCrunch.mode = 0;
+    assert.strictEqual(M.apply(60, "resume:x", 1), true);
+    const nextConfig = { ...bigCrunch };
+    player.records.gameCreatedTime = nextSaveId;
+    player.auto.bigCrunch = nextConfig;
+    globalThis.OrekiSmartExecutor.enabled = false;
+    assert.strictEqual(M.releaseToPlayer(), false);
+    assert.strictEqual(nextConfig.time, 60);
+    assert.strictEqual(nextConfig.mode, 1);
+    assert.ok(storage.has(managedRecordKey(111)), "不得清除原存档的恢复记录");
+  }
+});
+
+check("复制的存档槽刷新后分别恢复自己的大坍缩配置", () => {
+  reset({ time: 30 });
+  const originalPlayer = player;
+  const copiedPlayer = { ...player, auto: { ...player.auto, bigCrunch: { ...bigCrunch, time: 70, mode: 2 } } };
+  GameStorage.saves[1] = copiedPlayer;
+  assert.equal(M.apply(60, "first-slot", 1), true);
+  try {
+    GameStorage.currentSlot = 1;
+    globalThis.player = copiedPlayer;
+    assert.equal(M.apply(60, "copied-slot", 2), true);
+    assert.ok(storage.has(managedRecordKey(111, 0)));
+    assert.ok(storage.has(managedRecordKey(111, 1)));
+
+    M.resetForTest();
+    M.rotateSessionForTest();
+    OrekiSmartExecutor.enabled = false;
+    GameStorage.currentSlot = 0;
+    globalThis.player = originalPlayer;
+    assert.equal(M.releaseToPlayer(), true);
+    assert.equal(originalPlayer.auto.bigCrunch.time, 30);
+    assert.equal(copiedPlayer.auto.bigCrunch.time, 60);
+    assert.ok(storage.has(managedRecordKey(111, 1)));
+
+    GameStorage.currentSlot = 1;
+    globalThis.player = copiedPlayer;
+    assert.equal(M.releaseToPlayer(), true);
+    assert.equal(copiedPlayer.auto.bigCrunch.time, 70);
+    assert.equal(copiedPlayer.auto.bigCrunch.mode, 2);
+    assert.equal(originalPlayer.auto.bigCrunch.time, 30);
+  } finally {
+    globalThis.player = originalPlayer;
+    reset();
+  }
+});
+
+check("唯一归属的旧恢复记录仍可用，重复身份的旧记录保留", () => {
+  const legacyKey = "oreki.crunchInterval.managed:111";
+  const legacy = JSON.stringify({ saveId: 111, originalTime: 30, writtenTime: 60 });
+  for (const hasCopy of [false, true]) {
+    reset({ time: 60 });
+    storage.set(legacyKey, legacy);
+    if (hasCopy) GameStorage.saves[1] = { records: { gameCreatedTime: 111 } };
+    OrekiSmartExecutor.enabled = false;
+    assert.equal(M.releaseToPlayer(), !hasCopy);
+    assert.equal(bigCrunch.time, hasCopy ? 60 : 30);
+    assert.equal(storage.has(legacyKey), true);
+    M.captureReleasedSave(bigCrunch)?.();
+    assert.equal(storage.has(legacyKey), hasCopy);
+  }
+});
+
+check("存储配额不足时仍能用确认归属的旧记录恢复", () => {
+  reset({ time: 60 });
+  const legacyKey = "oreki.crunchInterval.managed:111";
+  storage.set(legacyKey, JSON.stringify({ saveId: 111, originalTime: 30, writtenTime: 60 }));
+  OrekiSmartExecutor.enabled = false;
+  const originalWrite = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error("quota exceeded"); };
+  try {
+    assert.equal(M.releaseToPlayer(), true);
+    assert.equal(bigCrunch.time, 30);
+    assert.equal(storage.has(legacyKey), true);
+    M.captureReleasedSave(bigCrunch)();
+    assert.equal(storage.has(legacyKey), false);
+  } finally {
+    localStorage.setItem = originalWrite;
+  }
 });
 
 check("换档后上一档 lastValue 与当前档 actual 不同仍按当前档记录判定", () => {

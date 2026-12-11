@@ -253,6 +253,7 @@ class InfinityDimensionState extends DimensionState {
 
   // Only ever called from manual actions
   buySingle() {
+    if (globalThis.OrekiIu15Sprint?.active === true) return false;
     if (!this.isUnlocked) return this.unlock();
     if (!this.isAvailableForPurchase) return false;
     if (ImaginaryUpgrade(15).isLockingMechanics) {
@@ -277,6 +278,7 @@ class InfinityDimensionState extends DimensionState {
   }
 
   buyMax(auto) {
+    if (globalThis.OrekiIu15Sprint?.active === true) return false;
     if (!this.isAvailableForPurchase) return false;
     if (ImaginaryUpgrade(15).isLockingMechanics) {
       const lockString = this.tier === 1
@@ -366,7 +368,7 @@ export const InfinityDimensions = {
   },
 
   canAutobuy() {
-    return this.canBuy() && !EternityChallenge(8).isRunning;
+    return globalThis.OrekiIu15Sprint?.active !== true && this.canBuy() && !EternityChallenge(8).isRunning;
   },
 
   tick(diff) {

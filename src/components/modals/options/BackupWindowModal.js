@@ -43,14 +43,7 @@ export default {
       this.ignoreOffline = !this.ignoreOffline;
     },
     importAsFile(event) {
-      // This happens if the file dialog is canceled instead of a file being selected
-      if (event.target.files.length === 0) return;
-
-      const reader = new FileReader();
-      reader.onload = function() {
-        GameStorage.importBackupsFromFile(reader.result);
-      };
-      reader.readAsText(event.target.files[0]);
+      GameStorage.readSaveFile(event.target, text => GameStorage.importBackupsFromFile(text));
     },
   },
   template: `
@@ -109,16 +102,18 @@ export default {
         </PrimaryButton>
         <PrimaryButton
           class="o-btn-file-ops"
+          @click="$refs.backupFile.click()"
           data-v-backup-window-modal
         >
-          <input
-            class="c-file-import"
-            type="file"
-            accept=".txt"
-            @change="importAsFile"
-          >
-          <label for="file">导入存档文件</label>
+          导入存档文件
         </PrimaryButton>
+        <input
+          ref="backupFile"
+          type="file"
+          accept=".txt"
+          hidden
+          @change="importAsFile"
+        >
       </div>
       你的三个存档槽位各自拥有独立的备份集合。
     </div>

@@ -25,15 +25,19 @@ function niceStep(range, count) {
   return nice * mag;
 }
 
-function splitsNiceWithEnds(count = 5, minGapPx = 30) {
+export function splitsNiceWithEnds(count = 5, minGapPx = 30) {
   return (u, axisIdx, scaleMin, scaleMax) => {
     if (scaleMax === scaleMin) return [scaleMin];
 
     const step = niceStep(scaleMax - scaleMin, count - 1);
     const start = Math.ceil(scaleMin / step) * step;
     const arr = [];
-    for (let v = start; v <= scaleMax + step * 1e-9; v += step) {
-      arr.push(v);
+    if (Number.isFinite(step) && step > 0 && Number.isFinite(start)) {
+      for (let index = 0; index < count; index++) {
+        const tick = start + index * step;
+        if (!Number.isFinite(tick) || tick > scaleMax + step * 1e-9 || tick <= arr[arr.length - 1]) break;
+        arr.push(tick);
+      }
     }
 
     if (arr.length === 0 || arr[0] > scaleMin) arr.unshift(scaleMin);

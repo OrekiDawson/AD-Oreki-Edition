@@ -37,8 +37,15 @@ export const GlyphSacrificeHandler = {
     else this.sacrificeGlyph(glyph, force);
   },
   deleteGlyph(glyph, force) {
-    if (force || !player.options.confirmations.glyphSacrifice) Glyphs.removeFromInventory(glyph);
-    else Modal.glyphDelete.show({ idx: glyph.idx });
+    if (force || !player.options.confirmations.glyphSacrifice) {
+      Glyphs.removeFromInventory(glyph);
+      return;
+    }
+    const inventoryIndex = glyph.idx;
+    Modal.glyphDelete.show({
+      // Keep the live glyph out of Vue's reactive modal state.
+      getSelectedGlyph: () => Glyphs.findByInventoryIndex(inventoryIndex) === glyph ? glyph : undefined
+    });
   },
   glyphSacrificeGain(glyph) {
     if (!this.canSacrifice || Pelle.isDoomed) return 0;

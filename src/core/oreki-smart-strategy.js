@@ -258,7 +258,7 @@ const EVAL_MIN_INTERVAL_MS = 1000; // spec.conventions.evaluationPeriod 的默�
 
 /** 机制状态指纹：这些一变就必须立刻重算，不必等 1 s。 */
 function stateSignature() {
-  // [Oreki R44] 阶段识别现在依赖 12 个位，指纹必须全部覆盖 —— 漏一个就会出现
+  // [Oreki R44] 阶段识别依赖多个离散状态，指纹必须覆盖实际分界 —— 漏一个就会出现
   // 「阶段已经换了、决策还是旧的，最多延迟 1 s」；1 s 的延迟在「刚解锁时间膨胀」
   // 「刚打开天神页签」这种当帧就该换策略的节点上会直接买错东西。
   return [
@@ -271,6 +271,7 @@ function stateSignature() {
     EternityChallenge.isRunning ? 1 : 0,
     Pelle.isDoomed ? 1 : 0,
     player.break ? 1 : 0,
+    player.dimensionBoosts >= 1 ? 1 : 0,
     // 阶段分界用的计数位，只取「够不够」不取精确值，避免每买一棵研究就重算整条路线
     (player.timestudy?.studies?.length ?? 0) > 0 ? 1 : 0,
     (player.realities ?? 0) >= 2 ? 1 : 0,
@@ -300,14 +301,7 @@ function stateSignature() {
 function detectStage() {
   const hits = [];
   for (const stage of spec.stages ?? []) {
-    try {
-      if (evaluateCondition(stage.detect)) hits.push(stage);
-    } catch (e) {
-      // 单个阶段的条件不可求值（例如写成说明性字符串）不致命：跳过它继续下一个。
-      // 这与 failSafe 的「整体停机」不冲突 —— failSafe 管的是致命错误，
-      // 这里管的是 spec 里本来就写不清楚的那几条。
-      continue;
-    }
+    if (evaluateCondition(stage.detect)) hits.push(stage);
   }
   if (!hits.length) return { stage: null, tied: [] };
 
@@ -865,22 +859,12 @@ function planRoute(stage, strategy, now) {
  */
 export function evaluate(force = false) {
   const now = Date.now();
-  // 指纹本身也可能抛（任一全局读抛出时）—— 它必须在 try 里，
-  // 否则 failSafe 会被绕过：实测自测里 `player.break` 变成会抛的 getter 时，
-  // 异常从 stateSignature() 直接飞到了调用方。
-  let sig = "";
   try {
-    sig = stateSignature();
-  } catch (e) {
-    sig = `sig-error:${(e && e.message) || e}`;
-  }
-  if (!force && sig === lastSignature && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
-    // 节流期间不能整份照抄缓存：`manualHold` 是有寿命的，抄一份过期/已清空的 hold
-    // 会让面板显示「已暂停 58 秒」而实际早已恢复 —— 实测自测里 `clearManualHolds()`
-    // 之后缓存仍在让路，执行层整整 1 秒不动手，且面板时间不动。
-    return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
-  }
-  try {
+    const sig = stateSignature();
+    if (!force && sig === lastSignature && now - lastEvalAt < EVAL_MIN_INTERVAL_MS) {
+      // 节流时仍重算手动保护窗口，避免把已到期的保护沿用到下一次求值。
+      return withFreshHold(lastKnownGood, now) ?? { ok: false, reason: "no-decision-yet" };
+    }
     assertSpecLeaves();
     const { stage } = detectStage();
     if (!stage) throw new Error("no-stage-matched");
@@ -957,6 +941,7 @@ export function evaluate(force = false) {
     // spec.conventions.failSafe：整体停机 + 回落到 lastKnownGoodStrategy，禁止抛到主循环
     lastError = String((e && e.message) || e);
     degradedCount++;
+    lastSignature = "";
     if (lastKnownGood) {
       return { ...lastKnownGood, degraded: true, error: lastError, at: now };
     }

@@ -48,7 +48,6 @@ export default {
       // [R103-07] 镜像执行层的真实间隔：computed 直接读 OrekiSmartExecutor（普通对象）没有响应式依赖，
       // 一旦求值就被 Vue 永久缓存，应用 1 秒/60 秒后界面仍显示旧值。这里由 update() 每帧同步。
       automationIntervalLive: OrekiSmartExecutor.intervalSec,
-      automationStrict: OrekiSmartExecutor.strictGlobal,
       automationAppliedHint: "",
     };
   },
@@ -67,12 +66,6 @@ export default {
     /** [Oreki R50 web · 九修] 当前生效的间隔（只读镜像，读的是执行层的真实值） */
     automationIntervalLabel() {
       return `${this.automationIntervalLive} 秒`;
-    },
-    /** 当前档位文案：一眼看出是默认档还是严格档 */
-    automationModeLabel() {
-      return this.automationStrict
-        ? "当前档位：严格（连续购买也纳入间隔管辖）"
-        : "当前档位：默认（间隔只管辖策略决策）";
     },
     speedHint() {
       return `默认 ${GameSpeed.format(GameSpeed.defaultFactor)}×，可调范围 ${GameSpeed.min}× ~ ${GameSpeed.max}×`;
@@ -142,12 +135,6 @@ export default {
         ? "已启用：自动操作按下面的间隔执行"
         : "已关闭：所有本作自动操作立即停止，待执行队列已清空（手动操作不受影响）";
     },
-    automationStrict(newValue) {
-      OrekiSmartExecutor.setStrictGlobal(newValue);
-      this.automationAppliedHint = newValue
-        ? "严格模式已开启：连续购买也纳入管辖，全系统任意两次自动操作之间都至少间隔上述秒数（推进可能停滞）"
-        : "已切回默认档：间隔只管辖策略决策，连续购买按原版自动购买器节奏执行";
-    },
   },
   // This puts the slider in the right spot on initialization
   created() {
@@ -173,9 +160,8 @@ export default {
       this.scaleAutobuyerInterval = GameSpeed.scaleAutobuyerInterval;
       this.scaleTickspeedAutobuyerInterval = GameSpeed.scaleTickspeedAutobuyerInterval;
       this.dynamicSpeed = GameSpeed.isDynamic;
-      // [R103-07] 同步执行层真实间隔/档位（见 data() 里的 automationIntervalLive 说明）。
+      // 同步执行层的实际间隔，确保设置页跟随应用后的值。
       this.automationIntervalLive = OrekiSmartExecutor.intervalSec;
-      this.automationStrict = OrekiSmartExecutor.strictGlobal;
       this.refreshSmartRows();
     },
     /**
@@ -410,9 +396,8 @@ export default {
         <div class="o-primary-btn o-primary-btn--option c-oreki-sched__info">
           <b>调度间隔 {{ automationIntervalLabel }}</b>
           <span class="c-oreki-sched__hint">
-            所有由本作主动发起的自动操作共用同一节拍：任意两次实际执行之间至少隔这么久。
-            范围 1~60 秒，默认 10 秒；关闭开关会立刻停止全部自动操作并清空待执行队列
-            （你的手动操作完全不受影响，原版 tick 与原版自动购买器也不受影响）。
+            阶段策略的自动操作共用同一节拍。托管开启时，下一有效节拍会恢复受管的自动购买器配置。
+            范围 1~60 秒，默认 10 秒。关闭总开关会停止托管和主动自动操作，手动操作照常。
           </span>
         </div>
       </div>
@@ -436,29 +421,6 @@ export default {
         </OptionsButton>
         <div class="o-primary-btn o-primary-btn--option c-oreki-sched__info">
           <span class="c-oreki-sched__hint">{{ automationAppliedHint }}</span>
-        </div>
-      </div>
-      <div class="l-options-grid__row c-oreki-sched__row c-oreki-sched__row--strict">
-        <PrimaryToggleButton
-          v-model="automationStrict"
-          class="o-primary-btn--option l-options-grid__button c-oreki-sched__strict-toggle"
-          label="严格模式："
-          on="纳入"
-          off="不纳入"
-        />
-        <div class="o-primary-btn o-primary-btn--option c-oreki-sched__info">
-          <b>{{ automationModeLabel }}</b>
-          <span class="c-oreki-sched__hint">
-            默认不勾选：间隔只管辖<b>策略决策</b>（现实 / 天神 / 复兴 / 终局等）——
-            买维度、买无限维度、买时间研究属于<b>原版自动购买器的职责</b>（原版那些器锁在永恒里程碑后），
-            按原版节奏执行，不受此间隔限制。
-          </span>
-          <span class="c-oreki-sched__hint">
-            勾选后，这 4 条（反物质维度 / 无限维度与升级 / 时间研究 / 自动永恒）<b>也纳入间隔管辖</b>，
-            全系统任意两次自动操作之间都至少间隔上述秒数。
-            <b>注意：开启后游戏推进可能显著变慢甚至停滞</b>（实测 3 秒严格模式下，开局会长时间停在首次无限之前），
-            仅在需要完全统一节拍时使用。
-          </span>
         </div>
       </div>
       <div class="l-options-grid__row c-oreki-smart">

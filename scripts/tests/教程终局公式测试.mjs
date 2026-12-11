@@ -4,6 +4,35 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import vm from "node:vm";
+import { splitsNiceWithEnds } from "../../src/components/modals/FormulaGraphModal.js";
+
+test("曲线拟合对缺失结果和高误差都限制细分深度", () => {
+  const source = fs.readFileSync("src/core/math.js", "utf8");
+  const pathSource = source.slice(source.indexOf("window.PiecewisePath ="), source.indexOf("// https://stackoverflow.com/a/9201081"));
+  let attempts = 0;
+  let fit = null;
+  const environment = { window: {}, CubicBezier: { fitCurveSection() { attempts++; return fit; } } };
+  const Path = vm.runInNewContext(`${pathSource}\nwindow.PiecewisePath;`, environment);
+  const curve = { shapeAt: t => ({ t }), position: t => t };
+  for (fit of [null, { minimumDistanceTo: () => 10 }]) {
+    attempts = 0;
+    assert.throws(() => Path.cubicBezierFitToCurveSection(curve, 0, 1), /subdivision limit/);
+    assert.equal(attempts, 9);
+  }
+  fit = { minimumDistanceTo: () => 0 };
+  assert.equal(Path.cubicBezierFitToCurveSection(curve, 0, 1).path.length, 1);
+});
+
+test("公式图超大且狭窄的区间生成有限且递增的坐标刻度", () => {
+  const graph = { valToPos: value => value };
+  const splits = splitsNiceWithEnds(5, 0);
+  assert.deepEqual(splits(graph, 0, 0, 10), [0, 5, 10]);
+  assert.deepEqual(splits(graph, 0, 0, Number.MIN_VALUE), [0, Number.MIN_VALUE]);
+  const lower = 2 ** 100;
+  const upper = lower + lower * Number.EPSILON;
+  assert.deepEqual(splits(graph, 0, lower, upper), [lower, upper]);
+});
 
 test("终局公式外层对数底数错误必须被拒绝", () => {
   const data = JSON.parse(fs.readFileSync("src/core/oreki-tutorial-data.json", "utf8"));

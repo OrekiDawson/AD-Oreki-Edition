@@ -164,31 +164,27 @@ export const Glyphs = {
     }
   },
   refresh() {
-    this.refreshActive();
-    this.inventory = new Array(this.totalSlots).fill(null);
-    // Glyphs could previously end up occupying the same inventory slot (Stacking)
-    const stacked = [];
+    const inventory = new Array(this.totalSlots).fill(null);
+    const displaced = [];
     for (const g of player.reality.glyphs.inventory) {
-      if (this.inventory[g.idx]) {
-        stacked.push(g);
+      if (inventory[g.idx] !== null) {
+        displaced.push(g);
       } else {
-        this.inventory[g.idx] = g;
+        inventory[g.idx] = g;
       }
     }
-    // Try to unstack glyphs:
-    while (stacked.length) {
-      const freeIndex = this.findFreeIndex();
-      if (freeIndex >= 0) {
-        const glyph = stacked.shift();
-        this.inventory[freeIndex] = glyph;
-        glyph.idx = freeIndex;
-      } else {
-        break;
+    // 旧档重复或越界的符文先在临时槽位表中复位。已有符文优先使用非保护空位。
+    for (const glyph of displaced) {
+      let index = inventory.findIndex((slot, slotIndex) => slot === null && slotIndex >= this.protectedSlots);
+      if (index < 0) index = inventory.indexOf(null);
+      if (index < 0) {
+        throw new Error("符文库存超过容量，无法无损恢复旧存档");
       }
+      inventory[index] = glyph;
     }
-    while (stacked.length) {
-      this.removeFromInventory(stacked.pop());
-    }
+    this.refreshActive();
+    inventory.forEach((glyph, index) => { if (glyph) glyph.idx = index; });
+    this.inventory = inventory;
     this.validate();
     EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
   },
@@ -336,9 +332,8 @@ export const Glyphs = {
     while (player.reality.glyphs.active.length) {
       const freeIndex = this.findFreeIndex(targetRegion);
       if (freeIndex < 0) break;
-      const glyph = player.reality.glyphs.active.pop();
-      this.active[glyph.idx] = null;
-      this.addToInventory(glyph, freeIndex, true);
+      const equipped = player.reality.glyphs.active;
+      if (!this.addToInventory(equipped.at(-1), freeIndex, true, equipped.length - 1)) break;
     }
     this.updateRealityGlyphEffects();
     this.updateMaxGlyphCount(true);
@@ -362,16 +357,16 @@ export const Glyphs = {
     return !player.reality.glyphs.active.length;
   },
   unequip(activeIndex, requestedInventoryIndex) {
-    if (this.active[activeIndex] === null) return;
+    if (this.active[activeIndex] === null) return false;
     const storedIndex = player.reality.glyphs.active.findIndex(glyph => glyph.idx === activeIndex);
-    if (storedIndex < 0) return;
-    const glyph = player.reality.glyphs.active.splice(storedIndex, 1)[0];
-    this.active[activeIndex] = null;
-    this.addToInventory(glyph, requestedInventoryIndex, true);
+    if (storedIndex < 0) return false;
+    const glyph = player.reality.glyphs.active[storedIndex];
+    if (!this.addToInventory(glyph, requestedInventoryIndex, true, storedIndex)) return false;
     this.updateRealityGlyphEffects();
     this.updateMaxGlyphCount(true);
     EventHub.dispatch(GAME_EVENT.GLYPHS_EQUIPPED_CHANGED);
     EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
+    return true;
   },
   updateRealityGlyphEffects() {
     // There should only be one reality glyph; this picks one pseudo-randomly if multiple are cheated/glitched in
@@ -414,18 +409,15 @@ export const Glyphs = {
     this.validate();
     EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
   },
-  addToInventory(glyph, requestedInventoryIndex, isExistingGlyph = false) {
+  addToInventory(glyph, requestedInventoryIndex, isExistingGlyph = false, sourceLoadoutIndex = null) {
     this.validate();
     if (!isExistingGlyph) glyph.id = GlyphGenerator.makeID();
     const isProtectedIndex = requestedInventoryIndex < this.protectedSlots;
     let index = this.findFreeIndex(isProtectedIndex);
-    if (index < 0) return;
+    if (index < 0) return false;
     if (requestedInventoryIndex !== undefined) {
       if (this.inventory[requestedInventoryIndex] === null) index = requestedInventoryIndex;
     }
-    this.inventory[index] = glyph;
-    glyph.idx = index;
-
     // This is done here when adding to the inventory in order to keep it out of the glyph generation hot path
     // It thus doesn't show up in manually choosing a glyph
     // This also only does anything if Ra has the appropriate unlock already.
@@ -436,11 +428,19 @@ export const Glyphs = {
     // but that's not an issue because then this line just won't do anything, which is fine.
     player.records.bestReality.glyphStrength = Math.clampMin(player.records.bestReality.glyphStrength, glyph.strength);
 
+    // 空位和入库前置均已确认，再一起更新装备、背包和存档，最后发送事件。
+    if (sourceLoadoutIndex !== null) {
+      player.reality.glyphs.active.splice(sourceLoadoutIndex, 1);
+      this.active[glyph.idx] = null;
+    }
+    this.inventory[index] = glyph;
+    glyph.idx = index;
     player.reality.glyphs.inventory.push(glyph);
     if (requestedInventoryIndex === undefined && !isExistingGlyph) this.addVisualFlag("unseen", glyph);
     if (isExistingGlyph) this.addVisualFlag("unequipped", glyph);
     EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
     this.validate();
+    return true;
   },
   // These two visual flag functions update the corner tooltips for "New!" and unequipped glyphs
   addVisualFlag(target, glyph) {
@@ -810,9 +810,6 @@ export function recalculateAllGlyphs() {
   for (let i = 0; i < player.reality.glyphs.active.length; i++) {
     calculateGlyph(player.reality.glyphs.active[i]);
   }
-  // Delete any glyphs that are in overflow spots:
-  player.reality.glyphs.inventory = player.reality.glyphs.inventory.filter(
-    glyph => glyph.idx < Glyphs.totalSlots);
   for (let i = 0; i < player.reality.glyphs.inventory.length; i++) {
     calculateGlyph(player.reality.glyphs.inventory[i]);
   }

@@ -82,11 +82,11 @@ window.player = {
     bigCrunch: {
       cost: 1,
       interval: 150000,
-      mode: 0,
+      mode: AUTO_CRUNCH_MODE.X_HIGHEST,
       amount: DC.D1,
       increaseWithMult: true,
       time: 1,
-      xHighest: DC.D1,
+      xHighest: DC.E1,
       isActive: true,
       lastTick: 0
     },

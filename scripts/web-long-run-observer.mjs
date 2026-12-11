@@ -4,6 +4,19 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+export function observedOutcome(summary, exit) {
+  if (!exit) return { status: "RUNNING", reason: null };
+  if (exit.code === 124) return { status: "RUNNER-TIMEOUT", reason: "运行器超时，游戏结果未验证" };
+  if (exit.code === 137 || exit.signal) {
+    return { status: "RUNNER-INTERRUPTED", reason: "运行器被中断，游戏结果未验证" };
+  }
+  if ((exit.code === 0 && summary?.result === "GAMEEND-PASS") ||
+      (exit.code === 2 && summary?.result && summary.result !== "GAMEEND-PASS")) {
+    return { status: summary.result, reason: summary.resultReason ?? null };
+  }
+  return { status: "RUNNER-ERROR", reason: exit.error ?? "运行器没有给出可核验的终态" };
+}
+
 export async function run({ core, github, context }) {
   const { GITHUB_SHA, GITHUB_RUN_ATTEMPT, RUNNER_TEMP, RUN_BACKEND, RUN_PLATFORM } = process.env;
   const isAndroid = RUN_PLATFORM === "android";
@@ -69,10 +82,9 @@ export async function run({ core, github, context }) {
         sha: GITHUB_SHA,
         backend: RUN_BACKEND,
         attempt: GITHUB_RUN_ATTEMPT,
-        status: finalOutcome ? summary?.result ?? "NOT RUN" : "RUNNING",
+        ...observedOutcome(summary, finalOutcome),
         progress: summary?.progress ?? null,
         milestones,
-        reason: finalOutcome ? summary?.resultReason ?? finalOutcome.error ?? null : null,
         exit: finalOutcome,
       };
       const url = `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${context.runId}`;

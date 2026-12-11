@@ -5,6 +5,60 @@ import vm from "node:vm";
 import { installClientCheckpoint } from "../../src/core/storage/oreki-client-checkpoint.js";
 import { OFFLINE_SIMULATION_MODE, offlineSimulationMode } from "../../src/core/storage/oreki-offline-simulation-policy.js";
 
+test("同步离线补算使用与分批执行一致的剩余步数", async () => {
+  const browser = { window: {}, setTimeout };
+  vm.runInNewContext(readFileSync(new URL("../../src/core/async-utils.js", import.meta.url), "utf8"), browser);
+  const asyncRunner = browser.window.Async;
+
+  for (const enabled of [true, false]) {
+    asyncRunner.enabled = enabled;
+    const loopSteps = [];
+    let remainingSeconds = 12;
+    const result = asyncRunner.run(remaining => {
+      const step = remainingSeconds / remaining;
+      remainingSeconds -= step;
+      loopSteps.push(step);
+    }, 4, { maxTime: 0 });
+    await result;
+    assert.deepEqual(loopSteps, [3, 3, 3, 3]);
+    assert.equal(remainingSeconds, 0);
+  }
+});
+
+test("批次失去存档归属时跳过剩余迭代和结算，只清理一次", async () => {
+  const browser = { window: {}, setTimeout };
+  vm.runInNewContext(readFileSync(new URL("../../src/core/async-utils.js", import.meta.url), "utf8"), browser);
+  const runner = browser.window.Async;
+
+  for (const asyncEnabled of [true, false]) {
+    runner.enabled = asyncEnabled;
+    let ownsSave = true;
+    let cleanups = 0;
+    let completions = 0;
+    let progressReports = 0;
+    const calls = [];
+    runner.sleepPromise = async () => { ownsSave = false; };
+    await runner.run(remaining => {
+      calls.push(remaining);
+      if (!asyncEnabled) ownsSave = false;
+    }, 4, {
+      maxTime: 0,
+      shouldCancel: () => !ownsSave,
+      asyncProgress: () => { progressReports++; },
+      asyncExit: () => {
+        cleanups++;
+        ownsSave = true; // 清理复位共享标志，当前执行的取消决定仍然有效。
+      },
+      then: () => { completions++; },
+    });
+    assert.deepEqual(calls, [4]);
+    assert.equal(cleanups, 1);
+    assert.equal(completions, 0);
+    assert.equal(progressReports, 0);
+    assert.equal(runner.enabled, asyncEnabled);
+  }
+});
+
 function makeLifecycle(initialVisibility = "visible") {
   const documentTarget = new EventTarget();
   documentTarget.visibilityState = initialVisibility;
@@ -97,6 +151,39 @@ test("只对本次后台实际保存发出落盘事件", () => {
   assert.deepEqual(savedEvents, [1, 2]);
 });
 
+test("Android 检查点仅在持久事务完成后发出回执", async () => {
+  const documentTarget = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  const pageTarget = new EventTarget();
+  const savedEvents = [];
+  pageTarget.addEventListener("oreki-client-checkpoint-saved", () => savedEvents.push("saved"));
+  const hide = () => pageTarget.dispatchEvent(new Event("pagehide"));
+  const error = new Error("持久化事务失败");
+  let rejectWrite;
+  let finishWrite;
+  let commit = new Promise((resolve, reject) => { rejectWrite = reject; });
+  const observed = [];
+  const remove = installClientCheckpoint({
+    documentTarget,
+    pageTarget,
+    getIntervals: () => ({ gameLoop: { isRequested: true }, suspendForBackground() {} }),
+    getStorage: () => ({ canSave: () => true, save: () => true, clientSaveCommit: commit }),
+    onSaveError: failure => observed.push(failure),
+  });
+  hide();
+  assert.deepEqual(savedEvents, []);
+  rejectWrite(error);
+  await Promise.resolve();
+  assert.deepEqual(observed, [error]);
+
+  commit = new Promise(resolve => { finishWrite = resolve; });
+  hide();
+  assert.deepEqual(savedEvents, []);
+  finishWrite();
+  await Promise.resolve();
+  assert.deepEqual(savedEvents, ["saved"]);
+  remove();
+});
+
 test("保存入口明确返回失败时仍允许后续补做检查点", () => {
   const { state, visibility, hide } = makeLifecycle();
   state.blocked = true;
@@ -177,10 +264,16 @@ function makeGame() {
     Speedrun: { isPausedAtStart: () => false },
     GameEnd: { creditsEverClosed: false },
     setInterval: (handler, delay) => {
-      activeTimers.set(++nextTimerId, { handler, delay });
+      activeTimers.set(++nextTimerId, { handler, delay, type: "repeat" });
       return nextTimerId;
     },
     clearInterval: id => activeTimers.delete(id),
+    setTimeout: (handler, delay) => {
+      const id = ++nextTimerId;
+      activeTimers.set(id, { handler: () => { activeTimers.delete(id); handler(); }, delay, type: "once" });
+      return id;
+    },
+    clearTimeout: id => activeTimers.delete(id),
     simulateTime: (...args) => simulation.push(args),
     Date: { now: () => env.now },
     OFFLINE_SIMULATION_MODE,
@@ -217,6 +310,31 @@ test("生产计时器在后台不重启，保留离线模拟显式停止的状�
   intervals.resumeFromBackground();
   assert.equal(activeTimers.size, 3);
   assert.equal(intervals.gameLoop.isStarted, false);
+});
+
+test("后台恢复已到自动保存期限时只立即尝试一次，后续沿用设置周期", () => {
+  const { env, activeTimers } = makeGame();
+  const { GameIntervals: intervals, GameStorage: storage } = env;
+  storage.lastSaveTime = env.now - 70_000;
+  let attempts = 0;
+  storage.save = () => { attempts++; return false; };
+  intervals.save.start();
+  intervals.suspendForBackground();
+  assert.equal(activeTimers.size, 0);
+  intervals.resumeFromBackground();
+  const first = [...activeTimers.values()][0];
+  assert.equal(first.type, "once");
+  assert.equal(first.delay, 0);
+  first.handler();
+  assert.equal(attempts, 1);
+  const repeat = [...activeTimers.values()][0];
+  assert.equal(repeat.type, "repeat");
+  assert.equal(repeat.delay, 30_000);
+  assert.equal(activeTimers.size, 1);
+  repeat.handler();
+  assert.equal(attempts, 2);
+  intervals.save.stop();
+  assert.equal(activeTimers.size, 0);
 });
 
 test("实际恢复入口结算长间隔一次，且先扣除已存储的真实时间", () => {

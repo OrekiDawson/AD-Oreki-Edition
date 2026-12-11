@@ -1,0 +1,146 @@
+import { expect, test } from "@playwright/test";
+
+test("a failed eternity challenge study purchase leaves the challenge locked", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const challenge = EternityChallenge(2);
+    const before = player.reality.unlockedEC;
+    const purchased = TimeStudy.eternityChallenge(2).purchase(false);
+    return {
+      purchased,
+      everUnlocked: challenge.hasUnlocked,
+      unlockBitsUnchanged: player.reality.unlockedEC === before,
+      activeSlot: player.challenge.eternity.unlocked,
+    };
+  });
+  expect(result).toEqual({ purchased: false, everUnlocked: false, unlockBitsUnchanged: true, activeSlot: 0 });
+});
+
+test("normal challenges read their own unlock threshold, including the final challenge", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const thresholds = await page.evaluate(() => [9, 10, 12].map(
+    id => NormalChallenge(id).lockedAt.toNumber()
+  ));
+  expect(thresholds).toEqual([0, 16, 16]);
+});
+
+test("achievement 71 rejects any additional antimatter dimension", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const challenge = NormalChallenge(2);
+    Object.defineProperty(challenge, "isOnlyActiveChallenge", { configurable: true, value: true });
+    try {
+      const qualifies = Achievement(71).config.checkRequirement;
+      for (const dimension of AntimatterDimensions.all) dimension.amount = new Decimal(0);
+      AntimatterDimension(1).amount = new Decimal(1);
+      player.dimensionBoosts = 0;
+      player.galaxies = 0;
+      const oneDimension = qualifies();
+      const otherDimensions = AntimatterDimensions.all.slice(1).map(dimension => {
+        dimension.amount = new Decimal(1);
+        const accepted = qualifies();
+        dimension.amount = new Decimal(0);
+        return accepted;
+      });
+      return { oneDimension, otherDimensions };
+    } finally {
+      delete challenge.isOnlyActiveChallenge;
+    }
+  });
+  expect(results).toEqual({ oneDimension: true, otherDimensions: Array(7).fill(false) });
+});
+
+test("an empty study preset cannot request an eternity respec", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const { default: button } = await import("/src/components/tabs/time-studies/tt-shop/TimeStudySaveLoadButton.js");
+    GameIntervals.stop();
+    const getter = Object.getOwnPropertyDescriptor(Player, "canEternity");
+    const original = window.animateAndEternity;
+    const notices = [];
+    const show = Modal.message.show;
+    let eternityRequests = 0;
+    try {
+      Object.defineProperty(Player, "canEternity", { configurable: true, value: true });
+      window.animateAndEternity = () => { eternityRequests++; };
+      Modal.message.show = text => notices.push(text);
+      for (const preset of ["", "   ", "|0"]) {
+        button.methods.respecAndLoad.call({ hideContextMenu() {}, preset: { studies: preset } });
+      }
+      return { eternityRequests, respec: player.respec, notices };
+    } finally {
+      Object.defineProperty(Player, "canEternity", getter);
+      window.animateAndEternity = original;
+      Modal.message.show = show;
+    }
+  });
+  expect(result).toEqual({
+    eternityRequests: 0,
+    respec: false,
+    notices: Array(3).fill("该预设时间研究树目前没有时间研究"),
+  });
+});
+
+test("challenge entry waiting preserves autobuyer settings and cannot carry them to another save", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const automation = OrekiEternityAutomation;
+    const autobuyer = Autobuyer.eternity;
+    autobuyer.mode = AUTO_ETERNITY_MODE.TIME;
+    autobuyer.time = 0;
+    const original = player.auto.eternity;
+    const configBeforeWaiting = JSON.stringify(original);
+    const checkEntry = automation.ecEntryPending;
+
+    try {
+      // Reproduce the entry wait without changing any resources, challenge flags or unlocks.
+      const canResetBeforeWaiting = autobuyer.willEternity;
+      automation.ecEntryPending = () => true;
+      automation._manageEternityHoldForEcEntry();
+      const waiting = automation.holdsEternityAutobuyerForEcEntry;
+      const blocked = autobuyer.willEternity === false;
+      const configWasUnchanged = JSON.stringify(original) === configBeforeWaiting;
+      OrekiSmartExecutor.setEnabled(false);
+      const canResetAfterDisable = autobuyer.willEternity;
+      OrekiSmartExecutor.setEnabled(true);
+
+      GameStorage.loadSlot(1);
+      GameIntervals.stop();
+      const holdDidNotFollowSlot = !automation.holdsEternityAutobuyerForEcEntry;
+      const destination = player.auto.eternity;
+      // A player-edited setting makes the destination observably different from the source.
+      autobuyer.time = 37;
+      automation.ecEntryPending = () => false;
+      automation._manageEternityHoldForEcEntry();
+      const destinationWasUnchanged = destination.time === 37 && destination !== original;
+      const sourceWasUnchanged = JSON.stringify(original) === configBeforeWaiting;
+
+      return {
+        canResetBeforeWaiting, waiting, blocked, configWasUnchanged, canResetAfterDisable,
+        holdDidNotFollowSlot, destinationWasUnchanged, sourceWasUnchanged,
+      };
+    } finally {
+      automation.ecEntryPending = checkEntry;
+    }
+  });
+
+  expect(result).toEqual({
+    canResetBeforeWaiting: true,
+    waiting: true,
+    blocked: true,
+    configWasUnchanged: true,
+    canResetAfterDisable: true,
+    holdDidNotFollowSlot: true,
+    destinationWasUnchanged: true,
+    sourceWasUnchanged: true,
+  });
+});

@@ -1421,6 +1421,7 @@ window.PiecewisePath = class PiecewisePath {
     const shape0 = curve.shapeAt(t0);
     const shape1 = curve.shapeAt(t1);
     function subdivide(shapeStart, shapeEnd, maxDepth = 8) {
+      if (maxDepth <= 0) throw new Error("Could not decompose curve within the subdivision limit");
       const shapeMid = curve.shapeAt(0.5 * (shapeStart.t + shapeEnd.t));
       return single(shapeStart, shapeMid, maxDepth - 1) &&
         single(shapeMid, shapeEnd, maxDepth - 1);
@@ -1428,7 +1429,6 @@ window.PiecewisePath = class PiecewisePath {
     function single(shapeStart, shapeEnd, maxDepth = 8) {
       const singleFit = CubicBezier.fitCurveSection(shapeStart, shapeEnd);
       if (singleFit === null) {
-        if (maxDepth <= 0) throw new Error("coulnd't decompose curve");
         return subdivide(shapeStart, shapeEnd, maxDepth);
       }
       const tMid = 0.5 * (shapeStart.t + shapeEnd.t);

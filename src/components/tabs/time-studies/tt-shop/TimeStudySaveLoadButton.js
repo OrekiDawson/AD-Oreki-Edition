@@ -1,5 +1,7 @@
 import HoverMenu from "./HoverMenu.js";
 
+const EMPTY_PRESET_MESSAGE = "该预设时间研究树目前没有时间研究";
+
 export default {
   name: "TimeStudySaveLoadButton",
   components: {
@@ -67,21 +69,30 @@ export default {
         const presetName = this.name ? `预设时间研究树“${this.name}”` : "预设时间研究树";
         GameUI.notify.eternity(`已从槽位 ${presetName} 加载${presetName}`);
       } else {
-        Modal.message.show("该预设时间研究树目前没有时间研究");
+        Modal.message.show(EMPTY_PRESET_MESSAGE);
       }
     },
     respecAndLoad() {
-      if (Player.canEternity) {
-        player.respec = true;
-        const newTree = new TimeStudyTree();
-        newTree.attemptBuyArray(newTree.parseStudyImport(this.preset.studies));
-        animateAndEternity(() => TimeStudyTree.commitToGameState(newTree.purchasedStudies, false, newTree.startEC));
+      this.hideContextMenu();
+      if (!Player.canEternity) return;
+      const preset = this.preset.studies;
+      if (!preset?.trim()) {
+        Modal.message.show(EMPTY_PRESET_MESSAGE);
+        return;
       }
+      const newTree = new TimeStudyTree();
+      newTree.attemptBuyArray(newTree.parseStudyImport(preset));
+      if (newTree.purchasedStudies.length === 0) {
+        Modal.message.show(EMPTY_PRESET_MESSAGE);
+        return;
+      }
+      player.respec = true;
+      animateAndEternity(() => TimeStudyTree.commitToGameState(newTree.purchasedStudies, false, newTree.startEC));
     },
     deletePreset() {
       this.hideContextMenu();
       if (this.preset.studies) Modal.studyString.show({ id: this.saveslot - 1, deleting: true });
-      else Modal.message.show("该预设时间研究树目前没有时间研究");
+      else Modal.message.show(EMPTY_PRESET_MESSAGE);
     },
     handleExport() {
       this.hideContextMenu();

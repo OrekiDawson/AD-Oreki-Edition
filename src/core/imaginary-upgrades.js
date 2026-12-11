@@ -45,7 +45,8 @@ class ImaginaryUpgradeState extends BitPurchasableMechanicState {
   }
 
   get isLockingMechanics() {
-    return this.hasPlayerLock && this.isPossible && !this.isAvailableForPurchase;
+    const sprintLock = this.id === 15 && globalThis.OrekiIu15Sprint?.active === true;
+    return (this.hasPlayerLock || sprintLock) && this.isPossible && !this.isAvailableForPurchase;
   }
 
   // Required to be changed this way to avoid direct prop mutation in Vue components

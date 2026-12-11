@@ -8,8 +8,8 @@
 //
 // 本测试**直接执行真实的 getter 源码**（从文件里切出方法体，用 Function 构造运行），
 // 不是重写一份逻辑。覆盖：
-//   ① 首次接管（lastTick == 0）仍会做一次归一化 —— 保住 AU4b 防死锁的初衷
-//   ② 归一化只发生一次，之后玩家改回 AMOUNT 不再被覆盖
+//   ① 解锁查询在首次读取时同样保持只读，配置写入由统一调度器负责
+//   ② 玩家修改模式后，连续读取解锁状态不会覆盖该值
 //   ③ 已经跑过（lastTick > 0）时，三种模式都能选、都能留住
 //   ④ 「重启读档」= 新建实例 + 同一份存档数据，选择仍然保住
 //
@@ -76,25 +76,25 @@ function freshSave(over = {}) {
   return { mode: MODE.AMOUNT, amount: new Decimal(1), xHighest: new Decimal(1), lastTick: 0, ...over };
 }
 
-// ---------------- ① 首次接管仍做一次归一化（AU4b 初衷） ----------------
+// ---------------- ① 首次读取解锁状态不修改存档配置 ----------------
 {
   const save = freshSave();
   const read = makeInstance(save);
   read();
-  check("首次接管：AMOUNT + amount<10 会被归一化成 X_HIGHEST",
-    save.mode === MODE.X_HIGHEST, `mode=${save.mode}`);
-  check("首次接管：归一化同时把 xHighest 设为 10",
-    save.xHighest.v === 10, `xHighest=${save.xHighest.v}`);
+  check("首次解锁查询不替换玩家的 AMOUNT 模式",
+    save.mode === MODE.AMOUNT, `mode=${save.mode}`);
+  check("首次解锁查询不写入玩家的 X_HIGHEST 阈值",
+    save.xHighest.v === 1, `xHighest=${save.xHighest.v}`);
 }
 
-// ---------------- ② 归一化只发生一次，玩家改回去不再被覆盖 ----------------
+// ---------------- ② 连续读取不会覆盖玩家操作 ----------------
 {
-  const save = freshSave();
+  const save = freshSave({ mode: MODE.X_HIGHEST });
   const read = makeInstance(save);
-  read();                       // 首次归一化
-  save.mode = MODE.AMOUNT;      // 玩家主动选回 AMOUNT
-  read(); read(); read();       // 连续多帧读取
-  check("归一化后玩家改回 AMOUNT 不再被弹回",
+  read();
+  save.mode = MODE.AMOUNT;
+  read(); read(); read();
+  check("查询解锁状态不覆盖玩家刚选的 AMOUNT 模式",
     save.mode === MODE.AMOUNT, `mode=${save.mode}`);
 }
 
@@ -136,15 +136,15 @@ for (const [name, mode] of [
   check("连续切换 5 次都不残留旧模式", save.mode === MODE.X_HIGHEST, `mode=${save.mode}`);
 }
 
-// ---------------- ⑥ 归一化不得触碰其它自动器设置 ----------------
+// ---------------- ⑥ 解锁查询也不触碰其它自动器设置 ----------------
 {
   const save = freshSave({ time: 3, interval: 100, isActive: true, increaseWithMult: false });
   const read = makeInstance(save);
   read();
-  check("归一化不改 time", save.time === 3);
-  check("归一化不改 interval", save.interval === 100);
-  check("归一化不改 isActive", save.isActive === true);
-  check("归一化不改 increaseWithMult", save.increaseWithMult === false);
+  check("解锁查询不改 time", save.time === 3);
+  check("解锁查询不改 interval", save.interval === 100);
+  check("解锁查询不改 isActive", save.isActive === true);
+  check("解锁查询不改 increaseWithMult", save.increaseWithMult === false);
 }
 
 

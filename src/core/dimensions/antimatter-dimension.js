@@ -141,14 +141,18 @@ function applyNDMultipliers(mult, tier) {
   return multiplier;
 }
 
+function infinityChallengeFourExponent(tier) {
+  const challenge = InfinityChallenge(4);
+  return challenge.isRunning && player.postC4Tier !== tier ? challenge.effectValue : 1;
+}
+
 function applyNDPowers(mult, tier) {
   let multiplier = mult;
   const glyphPowMultiplier = getAdjustedGlyphEffect("powerpow");
   const glyphEffarigPowMultiplier = getAdjustedGlyphEffect("effarigdimensions");
 
-  if (InfinityChallenge(4).isRunning && player.postC4Tier !== tier) {
-    multiplier = multiplier.pow(InfinityChallenge(4).effectValue);
-  }
+  const ic4Exponent = infinityChallengeFourExponent(tier);
+  if (ic4Exponent !== 1) multiplier = multiplier.pow(ic4Exponent);
   if (InfinityChallenge(4).isCompleted) {
     multiplier = multiplier.pow(InfinityChallenge(4).reward.effectValue);
   }
@@ -285,7 +289,10 @@ export function maxAll() {
 
 export function buyMaxDimension(tier, bulk = Infinity) {
   const dimension = AntimatterDimension(tier);
-  if (Laitela.continuumActive || !dimension.isAvailableForPurchase) return;
+  if (Laitela.continuumActive || !dimension.isAvailableForPurchase || bulk <= 0) return;
+  const goal = Player.infinityGoal;
+  if (dimension.cost.gt(goal) && Player.isInAntimatterChallenge) return;
+
   // [Oreki AB2] 整批 10 个买不起时退化为买 1 个。
   // 原因（2026-10-28 双端实测）：维度自动购买器默认 mode = BUY_10，而每次重置后
   // 反物质恰好是 10、维度是 0，整批要 100 —— 自动购买器永远买不起，
@@ -296,9 +303,6 @@ export function buyMaxDimension(tier, bulk = Infinity) {
   }
   const cost = dimension.costUntil10;
   let bulkLeft = bulk;
-  const goal = Player.infinityGoal;
-  if (dimension.cost.gt(goal) && Player.isInAntimatterChallenge) return;
-
   if (tier === 8 && Enslaved.isRunning) {
     buyOneDimension(8);
     return;
@@ -326,17 +330,20 @@ export function buyMaxDimension(tier, bulk = Infinity) {
   }
 
   // This is the bulk-buy math, explicitly ignored if abnormal cost increases are active
-  const maxBought = dimension.costScale.getMaxBought(
-    Math.floor(dimension.bought / 10) + dimension.costBumps, dimension.currencyAmount, 10
-  );
+  const costScale = dimension.costScale;
+  const firstBatch = Math.floor(dimension.bought / 10) + dimension.costBumps;
+  const maxBought = costScale.getMaxBought(firstBatch, dimension.currencyAmount, 10);
   if (maxBought === null) {
     return;
   }
-  let buying = maxBought.quantity;
-  if (buying > bulkLeft) buying = bulkLeft;
+  const buying = Math.min(maxBought.quantity, bulkLeft);
+  // 保留原版批量计价约定，只扣实际购买的最后一批价格。
+  const charge = buying === maxBought.quantity
+    ? Decimal.pow10(maxBought.logPrice)
+    : costScale.calculateCost(firstBatch + buying - 1).times(10);
   dimension.amount = dimension.amount.plus(10 * buying).round();
   dimension.bought += 10 * buying;
-  dimension.currencyAmount = dimension.currencyAmount.minus(Decimal.pow10(maxBought.logPrice));
+  dimension.currencyAmount = dimension.currencyAmount.minus(charge);
 }
 
 class AntimatterDimensionState extends DimensionState {
@@ -575,6 +582,13 @@ class AntimatterDimensionState extends DimensionState {
 
   get multiplier() {
     return GameCache.antimatterDimensionFinalMultipliers[this.tier].value;
+  }
+
+  get infinityChallengeFourPenalty() {
+    const exponent = infinityChallengeFourExponent(this.tier);
+    if (exponent === 1 || EternityChallenge(11).isRunning) return DC.D1;
+    // 对照接受相同基础倍率的未削弱维度，后续幂及膨胀由各自面板项展示。
+    return applyNDMultipliers(DC.D1, this.tier).pow(exponent - 1);
   }
 
   get cappedProductionInNormalChallenges() {

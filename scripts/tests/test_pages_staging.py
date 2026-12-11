@@ -31,6 +31,55 @@ class PagesStagingTests(unittest.TestCase):
     def test_valid_staging_passes(self):
         self.assertEqual(validate_site(self.root), [])
 
+    def test_assets_follow_the_first_document_base(self):
+        (self.root / "boot.js").touch()
+        (self.root / "index.html").write_text(
+            '<base href="/game/"><base href="/">'
+            '<script src="boot.js?v=1"></script>'
+            '<img src="//oreki.net/public/icon.png" alt="">',
+            encoding="utf-8",
+        )
+
+        self.assertEqual(validate_site(self.root), ["Missing local HTML asset: boot.js?v=1"])
+        (self.root / "game").mkdir()
+        (self.root / "game" / "boot.js").touch()
+        self.assertEqual(validate_site(self.root), [])
+
+    def test_external_base_cannot_redirect_a_relative_asset(self):
+        (self.root / "index.html").write_text(
+            '<base href="https://example.org/game/">'
+            '<script src="boot.js"></script>'
+            '<script src="https://example.org/explicit.js"></script>',
+            encoding="utf-8",
+        )
+
+        self.assertEqual(validate_site(self.root), ["Local HTML asset resolves outside the site: boot.js"])
+
+    def test_template_base_does_not_hide_the_document_base(self):
+        (self.root / "boot.js").touch()
+        (self.root / "index.html").write_text(
+            '<template><template/><base href="/unused/"></template><base href="/"></template>'
+            '<base href="/game/"><script src="boot.js"></script>',
+            encoding="utf-8",
+        )
+        self.assertEqual(validate_site(self.root), ["Missing local HTML asset: boot.js"])
+        (self.root / "game").mkdir()
+        (self.root / "game" / "boot.js").touch()
+        self.assertEqual(validate_site(self.root), [])
+
+    def test_base_schemes_ignored_by_browsers_keep_the_entry_document_base(self):
+        for href in ("data:text/plain,example", "javascript:void(0)"):
+            with self.subTest(href=href):
+                (self.root / "index.html").write_text(
+                    f'<base href="{href}"><base href="/unused/"><script src="boot.js"></script>',
+                    encoding="utf-8",
+                )
+                self.assertEqual(validate_site(self.root), ["Missing local HTML asset: boot.js"])
+                asset = self.root / "boot.js"
+                asset.touch()
+                self.assertEqual(validate_site(self.root), [])
+                asset.unlink()
+
     def test_missing_core_script_fails(self):
         (self.root / "src/main.js").unlink()
         self.assertTrue(validate_site(self.root))

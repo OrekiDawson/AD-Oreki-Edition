@@ -1,32 +1,30 @@
 # Kody 远端规则与配置快照
 
-最后回读：2026-12-10；来源为已授权 Kodus CLI 的 `kodus rules view`、`kodus config remote list` 与 `kodus config remote show`。本快照仅记录 AD MOD 范围；不复制全局其他项目规则，也不代表尚未验证的集中配置或未来审查运行结果。
+最后回读于 2026-12-11。来源为 Kodus 官方 CLI 的 `rules view`、`config remote list/show` 和 GitHub Ruleset、Check Runs。范围包括 AD MOD 的实际设置。配置生效、候选 CI 和真实审查运行分别核验。
 
-## 范围与状态
+## 全局策略
 
-| 范围 | Repository ID | AD MOD 专项规则 | 实际状态 |
+- 全局 `v2PromptOverrides.generation.main` 已写入并逐字回读。要求目标 main、最新有效 HEAD、原生独立审查与必要复审，区分通过、失败、等待、未执行、不可用和不适用。锁定 Balanced，按实际 CI、适用 Socket 与 Ruleset 仲裁。可信 Dependabot 的许可证例外须符合实际门禁且保留同 HEAD 适用安全、许可证和运行证据。
+- Kody Rules 回读 10 条 Active、1 条 Paused。仅约束旧 AD Android/Web/Wiki 项目配额的全局规则 `3070c16d-e493-4862-a582-22c69d728070` 已由 CLI 设为 Paused，回读无集中配置待合并元数据。现行服务商及资金预算继续适用。
+- 全局审查基线 `6b9b0794-457a-427c-8a07-ff348a8574ce` 为 Active。已修正指向全局作用域的失效文件引用，正文要求按目标仓库主干的长期规则与适用专项审查。官方 CLI 回读正文一致、引用处理完成，零外部引用及同步错误。实际规则文件加载以目标仓配置及审查回执为准。
+- 全局 R 编号规则 `afafa277-9563-423c-aa1c-a73c99420e67` 正文明示 AD 六仓例外。六仓 `businessLogic.requireTask=false` 保留仓库级覆盖。其它项目的仓级设置保持原有作用域与优先级。
+
+## 仓库覆盖
+
+| 仓库 | Repository ID | 仓级 Kody Rules | 实际审查配置 |
 |---|---:|---|---|
-| 全局 | global | 全局审查基线；并发/原子性；PR 原子化；文件迁移；中文协作；任务编号规则 | 回读 11 条 Active。编号规则含以下六仓精确例外，不影响其他项目 |
-| 主工程（原 Workspace） | 1457557422 | `393af1c5-649f-4279-af7b-b0f633fb479c` 三仓边界与统一游戏核心；`15961fe6-d5f0-4cc9-b030-8b78c624b776` 并发资源、原子交付与最小充分验证 | 回读 2 条 Active、19 条 Pending |
-| Web 静态发布仓 | 1437323812 | `308dfc50-8d4b-4757-bd6c-14551d4e867a` 静态发布制品与来源一致性 | 回读 2 条 Active、19 条 Pending |
-| Android | 1437322870 | `af60d039-82bc-4c5e-9df1-28cdebc10dd2` Tauri Android 兼容与原版数据保护 | 回读 2 条 Active，未回读到 Pending |
-| Wiki | 1458464737 | `1eeb2a73-8158-470d-a0a4-25345ad918b2` Quartz 内容兼容与渐进式 MD3 | 回读 7 条 Active、41 条 Pending、4 条 Rejected；新规则 UUID 已单独回读并确认 Active |
+| 主工程，Kodus 仍显示旧名 Workspace | 1457557422 | 2 Active、24 Pending | `main`、`automatic`，继承全局生成策略及 Critical 口径。仓级调整 JSON 审查范围 |
+| Web 发布仓 | 1437323812 | 2 Active、20 Pending | `main`、`automatic`，继承全局生成策略及 Critical 口径。GitHub 仓库仍归档 |
+| 独立 Wiki | 1458464737 | 7 Active、47 Pending、4 Rejected | `main`、`automatic`，继承全局生成策略及 Critical 口径 |
+| 归档 Android | 1437322870 | 2 Active | 重复生成与 Critical 覆盖已移除。归档历史保留，无活跃游戏开发 |
+| 过渡 Pages 与屏幕观测 | 1357167924、1439337363 | 21 Pending、2 Pending | 继承全局生成及 Critical。原有仓级任务覆盖保留 |
 
-五条新专项规则通过 Kodus CLI 直接创建并回读为 Active，回执没有集中配置 PR。Pending/Rejected 不属于已启用规则。Workspace 中旧反编译输出提案 `5c9bdb82-6bdb-483a-8014-aeed5385c9a3` 仍为 Pending，不能据此要求迁移 Kotlin 或接管旧 DEX；保留提案供追溯。通用并发、CI/CD 门禁可达性及 PR 原子化沿用全局规则，不再按仓复制。
+主工程、Web 发布与 Wiki 的自动审查为默认启用，继承 `runOnDraft=false`，仓内文件覆盖关闭。Kodus CLI 当前可查看原生节拍、基线和风险审批开关；没有单列 Balanced/Heavy 的运行档位。Balanced 为已回读的全局策略，旧设置服务回读为 Balanced、风险升档关闭。此次没有另行触发审查验证档位或主动付费调用。主工程 [#134 历史候选的官方回执](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149543047506) 在 CLI 按仓库 ID 读取为 b8802caca7b5517611769326cda10fbf06ab0e9f、main、Balanced、System、success。集中配置状态命令要求 team-key，当前查询未验证；本批已回读的项目配置变更没有集中配置 PR 回执。Pending/Rejected 不属于启用规则，归档 Android 旧源码恢复提案未启用。
 
-全局 `afafa277-9563-423c-aa1c-a73c99420e67`「全局-任务编号单层化」的规则正文列明六个 AD MOD 仓库的例外。例外列明新名称 AD-Oreki-Edition 及其旧称，以及 Web、Android、Wiki、`OrekiDawson.github.io`、`frame-observer`，`inheritance.exclude` 回读为空。其余仓库继续适用 R 编号规则。六个 AD MOD 仓库的 `businessLogic.requireTask` 已逐仓设置为 `false` 并回读为仓库级生效。
+主工程 Active 规则 `393af1c5-649f-4279-af7b-b0f633fb479c` 维护三仓边界、迁移历史及原子切换。生产玩法、存档、调度器和真实平台验收由 Active 规则 `15961fe6-d5f0-4cc9-b030-8b78c624b776` 核验。两条均为 PR 级，通用审查和并发规则由全局维护。仓级 `ignorePaths` 已回读纳入 package.json、Tauri 配置和权限、游戏路线、自动购买器、策略与教程 JSON。比对迁移候选全部 Git 跟踪路径，新增审查范围恰为这八项。环境配置、锁文件及生成物保持原有筛选。其中 #134 的 4a34d9d [原生审查](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149627053852) 明确报告忽略了 `src/core/storage/storage.js`。主工程仓级已移除 `**/storage/*`，官方 CLI 回读确认 1109 项减为 1108 项，其余模式按原顺序保留。该模式在当期迁移树只匹配 `src/core/storage/` 的 13 个生产跟踪文件，按回读配置逐一匹配后均已纳入，主工程当前无目录级覆盖。全局及其他仓的作用域未修改。新 HEAD 的实际审查覆盖以原生回执另行核验。
 
-## 审查配置
+## CI 与 Ruleset
 
-- 三活跃仓以仓库 ID 写入并回读 `automatedReviewActive=true`、`reviewCadence.type=automatic`、`baseBranches=["main"]` 和 `runOnDraft=false`。与系统默认值相同的自动开启显示为 default；Draft 关闭显示为继承 global。主工程 ID 1457557422 在 Kodus 仍显示旧称 Workspace，GitHub 已按相同 ID 更名。原 GitHub 保护按仓核验。
-- 全局节奏及其他仓保持原配置。归档 Android 仅保留历史，未重新启用。
-- Wiki 回读 `runOnDraft=false`（全局继承）。Wiki #183/#184 的官方回执为 `User Not Licensed`，必需的 `Kody Review Gate` 失败；构建成功和规则 Active 均无法提供这两项依赖更新的审查通过证据。
-- 按三个仓库 ID 通过 Kodus 设置服务回读 `reviewMode=balanced`（default）及 `riskAssessmentActive=false`（global）。默认风险升档路径没有启用。BYOK 模型配置独立于此档位。
-- 继续保留必要审批、审查证据和同 HEAD 去重。Web 旧项目审查触发工作流 424220694 已在平台停用，独立审查 Gate 434784193 仍 active，历史账本分支保留。
-- 四仓级 `v2PromptOverrides.generation.main` 与 `v2PromptOverrides.severity.flags.critical` 已设置并回读，指导工具中立、按差异审查、统一 Rust/WASM/Tauri、真实玩法与数据保护、最小充分验证，以及 Critical 单一严重影响即可成立且必须有证据；不将风格或非必要测试升级为阻断。
-- Kodus 登录态执行 `kodus config centralized status` 返回需要 team-key，故集中配置启用状态/目标仓库 **NOT VERIFIED**。没有换凭据、操作 team-key 或声称集中配置已经同步。
-- 主工程 #128 与 #134 的真实新 HEAD 触发官方检查 [148922223845](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/148922223845) 和 [148922356063](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/148922356063)。Wiki #185 转 Ready 后，同一 HEAD 先前的草稿跳过回执之外出现官方审查 [148922801216](https://github.com/OrekiDawson/AD-Oreki-Wiki/runs/148922801216)。Web 发布仓没有开放 PR，待真实发布链差异验证。
-
-## 本次审查基线
-
-Balanced、服务商套餐边界与实际资金预算保留；CI、Kody、Ruleset 各自独立，按实际配置仲裁。Critical 须有明确代码路径、可靠证据或可确认触发条件；严重安全、不可逆数据损坏、游戏合法性破坏或关键功能灾难性失败中任何一项达到严重程度均可判 Critical，不要求同时发生。纯风格、理论风险、语言占比、无关历史债务及缺少非必要测试不得单独阻断。
+- [主工程 Ruleset 29127616](https://github.com/OrekiDawson/AD-Oreki-Edition/rules/29127616) 要求官方 App 413034 的 `Kody Code Review` 和线程解决。独立回执候选区分官方状态和明确批准的例外，待主干上线、实测可达后再迁移必需检查。
+- [Wiki Ruleset 27850425](https://github.com/OrekiDawson/AD-Oreki-Wiki/rules/27850425) 强制最新 main、线程和 `Wiki PR CI`、`Kody Review Gate`。[#187](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/187) 已合并部署。Dependabot 关闭 #184，由 [#188](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/188) 承接。#188 的官方审查为 User Not Licensed，构建、浏览器与 Socket 检查已通过。测试合并提交曾得到 neutral，PR HEAD 的必需检查 149316363557 仍为 failure；修复候选待合并。[#183](https://github.com/OrekiDawson/AD-Oreki-Wiki/pull/183) 等机器人更新至最新 main。
+- [Web 发布历史 Ruleset](https://github.com/OrekiDawson/AD-Oreki-Edition-Web/rules/27178564) 仍在归档仓。旧手工触发工作流 424220694 回读为 `disabled_manually`。真实发布和 Kody 自动触发需要在适用的可写仓核验。

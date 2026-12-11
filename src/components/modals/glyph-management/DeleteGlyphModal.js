@@ -6,39 +6,32 @@ export default {
     ModalWrapperChoice
   },
   props: {
-    idx: {
-      type: Number,
+    getSelectedGlyph: {
+      type: Function,
       required: true
     }
   },
-  data() {
-    return {
-      confirmedDelete: false
-    };
-  },
-  computed: {
-    glyph() {
-      return Glyphs.findByInventoryIndex(this.idx);
-    },
-  },
   methods: {
     update() {
-      const newGlyph = Glyphs.findByInventoryIndex(this.idx);
-      if (this.glyph !== newGlyph && !this.confirmedDelete) {
-
-        // Why is confirmedDelete here: refer to SacrificeGlyphModal.vue
-
-        this.emitClose();
-        Modal.message.show("选中的符文改变了位置或发生了其他变化！");
-      }
+      if (Modal.glyphDelete.isOpen && !this.getSelectedGlyph()) this.selectedGlyphChanged();
+    },
+    selectedGlyphChanged() {
+      this.emitClose();
+      Modal.message.show("选中的符文改变了位置或发生了其他变化！");
     },
     handleYesClick() {
-      this.confirmedDelete = true;
-      Glyphs.removeFromInventory(this.glyph);
+      if (!Modal.glyphDelete.isOpen) return;
+      const glyph = this.getSelectedGlyph();
+      if (!glyph) {
+        this.selectedGlyphChanged();
+        return;
+      }
+      this.emitClose();
+      Glyphs.removeFromInventory(glyph);
     },
   },
   template: `
-  <ModalWrapperChoice @confirm="handleYesClick">
+  <ModalWrapperChoice :confirm-fn="handleYesClick">
     <template #header>
       你将要移除符文
     </template>

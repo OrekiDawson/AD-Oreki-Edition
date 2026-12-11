@@ -294,6 +294,8 @@ try {
 
   result.checks.push(await page.evaluate(() => {
     OrekiManagedAutobuyerState.resetForTest();
+    const recordKey = `oreki.managedAutobuyerOriginals:${GameStorage.currentSlot}:${player.records.gameCreatedTime}`;
+    localStorage.removeItem(recordKey);
     localStorage.removeItem("oreki.managedAutobuyerOriginals");
 
     player.auto.antimatterDims.isActive = false;
@@ -326,7 +328,7 @@ try {
 
     const tick = OrekiSmartExecutor.hostingTick() + 2_000_000;
     OrekiManagedAutobuyerState.applyAll({ wantCrunch: true, autobuyers: Autobuyer, tick });
-    const recordBeforeRelease = localStorage.getItem("oreki.managedAutobuyerOriginals");
+    const recordBeforeRelease = localStorage.getItem(recordKey);
     const releaseReturned = OrekiManagedAutobuyerState.releaseAll({ autobuyers: Autobuyer });
     const restored =
       player.auto.antimatterDims.isActive === playerOriginal.dimGroup &&
