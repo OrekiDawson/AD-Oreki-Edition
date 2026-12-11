@@ -1178,8 +1178,6 @@ export const ADNotations = (function (exports, Decimal, tslib) { 'use strict';
     }
   }
 
-  var LAST_PRIME_INDEX = PRIMES.length - 1;
-  var MAX_PRIME = PRIMES[LAST_PRIME_INDEX];
   var EXPONENT_CHARACTERS = ["\u2070", "\xB9", "\xB2", "\xB3", "\u2074", "\u2075", "\u2076", "\u2077", "\u2078", "\u2079", "\xB9\u2070", "\xB9\xB9", "\xB9\xB2", "\xB9\xB3"];
 
   var PrimeNotation = function (_super) {
@@ -1213,6 +1211,18 @@ export const ADNotations = (function (exports, Decimal, tslib) { 'use strict';
     };
 
     PrimeNotation.prototype.primify = function (value) {
+      if (!Number.isFinite(value.mantissa) || !Number.isFinite(value.exponent)) {
+        return value.mantissa < 0 ? this.negativeInfinite : this.infinite;
+      }
+
+      if (value.lt(0)) {
+        return this.formatNegativeDecimal(value.abs());
+      }
+
+      if (value.gte(Infinity)) {
+        return this.infinite;
+      }
+
       if (value.lte(MAX_INT_DECIMAL)) {
         var floored = Math.floor(value.toNumber());
 
@@ -1282,62 +1292,26 @@ export const ADNotations = (function (exports, Decimal, tslib) { 'use strict';
       return out.join("\xD7");
     };
 
-    PrimeNotation.prototype.findGreatestLtePrimeIndex = function (value) {
-      if (value >= MAX_PRIME) {
-        return LAST_PRIME_INDEX;
-      }
-
-      var min = 0;
-      var max = LAST_PRIME_INDEX;
-
-      while (max !== min + 1) {
-        var middle = Math.floor((max + min) / 2);
-        var prime = PRIMES[middle];
-
-        if (prime === value) {
-          return middle;
-        }
-
-        if (value < prime) {
-          max = middle;
-        } else {
-          min = middle;
-        }
-      }
-
-      return min;
-    };
-
     PrimeNotation.prototype.primesFromInt = function (value) {
       var factors = [];
-      var factoringValue = value;
-
-      while (factoringValue !== 1) {
-        var ltePrimeIndex = this.findGreatestLtePrimeIndex(factoringValue);
-        var ltePrime = PRIMES[ltePrimeIndex];
-
-        if (ltePrime === factoringValue) {
-          factors.push(factoringValue);
-          break;
-        }
-
-        var halfFactoring = factoringValue / 2;
-        var primeIndex = this.findGreatestLtePrimeIndex(halfFactoring);
-        var factor = void 0;
-
-        while (factor === undefined) {
-          var prime = PRIMES[primeIndex--];
-
-          if (factoringValue % prime === 0) {
-            factor = prime;
-          }
-        }
-
-        factoringValue /= factor;
-        factors.push(factor);
+      if (!Number.isSafeInteger(value) || value < 2 || value > MAX_INT) {
+        return factors;
       }
 
-      return factors.reverse();
+      var remainder = value;
+      for (var index = 0; index < PRIMES.length; index++) {
+        var prime = PRIMES[index];
+        if (prime * prime > remainder) break;
+
+        while (remainder % prime === 0) {
+          factors.push(prime);
+          remainder /= prime;
+        }
+      }
+
+      // Any composite remainder would still have a factor at or below its square root.
+      if (remainder > 1) factors.push(remainder);
+      return factors;
     };
 
     return PrimeNotation;

@@ -43,6 +43,8 @@ export default (function () { 'use strict';
 
   var MAX_SIGNIFICANT_DIGITS = 17; // Highest value you can safely put here is Number.MAX_SAFE_INTEGER-MAX_SIGNIFICANT_DIGITS
 
+  var MAX_FIXED_FORMAT_LENGTH = 1024;
+
   var EXP_LIMIT = 9e15; // The largest exponent that can appear in a Number, though not all mantissas are valid here.
 
   var NUMBER_EXP_MAX = 308; // The smallest exponent that can appear in a Number, though not all mantissas are valid here.
@@ -808,15 +810,20 @@ export default (function () { 'use strict';
         return this.m > 0 ? "Infinity" : "-Infinity";
       }
 
+      var signLength = this.m < 0 ? 1 : 0;
+      var integerLength = Math.max(1, this.e + 1) + signLength;
+      var fractionLength = places > 0 ? Math.floor(places) + 1 : 0;
+      // Keep the stored mantissa and exponent when full decimal output would exceed the display limit.
+      if (integerLength + fractionLength > MAX_FIXED_FORMAT_LENGTH) {
+        return this.toString();
+      }
+
       if (this.e <= -EXP_LIMIT || this.m === 0) {
         return "0" + (places > 0 ? padEnd(".", places + 1, "0") : "");
-      } // two cases:
-      // 1) exponent is 17 or greater: just print out mantissa with the appropriate number of zeroes after it
-      // 2) exponent is 16 or less: use basic toFixed
-
+      }
 
       if (this.e >= MAX_SIGNIFICANT_DIGITS) {
-        return this.m.toString().replace(".", "").padEnd(this.e + 1, "0") + (places > 0 ? padEnd(".", places + 1, "0") : "");
+        return this.m.toString().replace(".", "").padEnd(integerLength, "0") + (places > 0 ? padEnd(".", places + 1, "0") : "");
       }
 
       return this.toNumber().toFixed(places);
@@ -1407,15 +1414,16 @@ export default (function () { 'use strict';
       }
 
       var newMantissa = sign * Math.pow(mantissa, 1 / 3);
-      var mod = this.e % 3;
+      // 向下取整后的指数要求余数落在 0 至 2，负指数也一样。
+      var mod = (this.e % 3 + 3) % 3;
 
-      if (mod === 1 || mod === -1) {
+      if (mod === 1) {
         return ME(newMantissa * 2.154434690031883, Math.floor(this.e / 3));
       }
 
       if (mod !== 0) {
         return ME(newMantissa * 4.641588833612778, Math.floor(this.e / 3));
-      } // mod != 0 at this point means 'mod == 2 || mod == -2'
+      }
 
 
       return ME(newMantissa, Math.floor(this.e / 3));

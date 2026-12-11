@@ -103,7 +103,9 @@ window.timeDisplayShort = function timeDisplayShort(ms) {
 
 const commaRegexp = /\B(?=(\d{3})+(?!\d))/gu;
 window.formatWithCommas = function formatWithCommas(value) {
-  const decimalPointSplit = value.toString().split(".");
+  const text = value.toString();
+  if (/e[+-]?\d+$/iu.test(text)) return text;
+  const decimalPointSplit = text.split(".");
   decimalPointSplit[0] = decimalPointSplit[0].replace(commaRegexp, ",");
   return decimalPointSplit.join(".");
 };
