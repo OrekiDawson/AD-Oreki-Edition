@@ -20,7 +20,7 @@
 | 过渡 Pages | 1357167924 | 21 Pending | CLI 已设并回读仓级 `baseBranches=[main]`，节拍继承 `auto_pause`；GitHub 要求静态完整性检查和独立 Kody Gate |
 | 屏幕观测（独立工具） | 1439337363 | 2 Pending | 继承全局生成及 Critical。原有仓级任务覆盖保留 |
 
-主工程、Web 发布与 Wiki 的自动审查为默认启用，继承 `runOnDraft=false`，仓内文件覆盖和风险审批关闭。Kodus CLI 分别回读团队默认配置、仓级覆盖和实际运行模式。主工程 [#134 的 Kody 回执](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149775893563) 对应 `c531722620f9037b3f97814788318eb6bdc1891e`，官方 CLI 显示目标 `main`、模式 `balanced`，GitHub App 413034 返回 `success`。回执仅适用于该 SHA，平台 CI 与运行验收各自记录。集中配置状态命令要求 team-key，现有认证未能独立核实；已回读的项目配置变更没有集中配置 PR 回执。Pending、Rejected、Paused 均须与已生效的 Active 区分。
+主工程、Web 发布与 Wiki 的自动审查为默认启用，继承 `runOnDraft=false`，仓内文件覆盖和风险审批关闭。Kodus CLI 分别回读团队默认配置、仓级覆盖和实际运行模式。主工程 [#134 的 Kody 回执](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149784574021) 对应 `36921b47b910808445fcf830f2db4dfeeb7a1aac`，官方 CLI 显示目标 `main`、模式 `balanced`，GitHub App 413034 返回 `success`。回执仅适用于该 SHA，平台 CI 与运行验收各自记录。集中配置状态命令要求 team-key，现有认证未能独立核实；已回读的项目配置变更没有集中配置 PR 回执。Pending、Rejected、Paused 均须与已生效的 Active 区分。
 
 主工程 Active 规则 `393af1c5-649f-4279-af7b-b0f633fb479c` 维护三仓边界、迁移历史及原子切换。生产玩法、存档、调度器和真实平台验收由 Active 规则 `15961fe6-d5f0-4cc9-b030-8b78c624b776` 核验。两条均为 PR 级，通用审查和并发规则由全局维护。仓级 `ignorePaths` 已回读纳入 package.json、Tauri 配置和权限、游戏路线、自动购买器、策略与教程 JSON。比对迁移候选全部 Git 跟踪路径，新增审查范围恰为这八项。环境配置、锁文件及生成物保持原有筛选。其中 #134 的 4a34d9d [原生审查](https://github.com/OrekiDawson/AD-Oreki-Edition/runs/149627053852) 明确报告忽略了 `src/core/storage/storage.js`。主工程仓级已移除 `**/storage/*`，官方 CLI 回读确认 1109 项减为 1108 项，其余模式按原顺序保留。该模式在当期迁移树只匹配 `src/core/storage/` 的 13 个生产跟踪文件，按回读配置逐一匹配后均已纳入，主工程当前无目录级覆盖。全局及其他仓的作用域未修改。新 HEAD 的实际审查覆盖以原生回执另行核验。
 
