@@ -26,10 +26,16 @@ gradle.beforeSettings { settings ->
     }
 }
 
-// buildSrc 的普通编译依赖不经过 pluginManagement。
-// 只回退冷构建中已证实限流的坐标，其他项目和依赖照常使用现有仓库。
+// buildSrc 的编译依赖不经过 pluginManagement。在单次重试中把默认 Central
+// 地址换成 Sonatype 提供的同库 HTTPS 入口；Google Maven 等来源继续按原顺序解析。
 gradle.beforeProject { project ->
     if (project == project.rootProject && project.projectDir.name == "buildSrc") {
+        project.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
+            if (repository.url in [URI.create("https://repo.maven.apache.org/maven2"),
+                                   URI.create("https://repo.maven.apache.org/maven2/")]) {
+                repository.url = URI.create("https://repo1.maven.org/maven2/")
+            }
+        }
         project.repositories {
             exclusiveContent {
                 forRepository {
