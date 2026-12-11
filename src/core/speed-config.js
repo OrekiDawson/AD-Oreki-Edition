@@ -34,13 +34,14 @@ function target_player() {
 }
 
 /**
- * 阶段速度：打破无限前 50×，首轮永恒前 21×，首次现实前 46×，现实后 3000×。
- * 只依据实际打破无限、永恒结算和现实结算调整游戏倍率。
+ * 阶段速度：打破无限前 50×，首轮永恒前 21×，首轮永恒后 46×，
+ * 永恒挑战 2 完成五次后 24×，现实后 3000×。阶段切换依据真实游戏进度。
  * 已有玩家保存的合法倍率继续保留，不因升级被覆盖。
  */
 export const GAME_SPEED_DEFAULT = 50;
 export const GAME_SPEED_POST_BREAK = 21;
 export const GAME_SPEED_POST_ETERNITY = 46;
+export const GAME_SPEED_POST_EC2 = 24;
 export const GAME_SPEED_POST_REALITY = 3000;
 export const GAME_SPEED_MIN = 1;
 /**
@@ -167,22 +168,23 @@ function positive(value) {
   return false;
 }
 
-function progressionStageForState(broken, realities, hasCompletedEternity) {
+function progressionStageForState(broken, realities, hasCompletedEternity, ec2Completions) {
   if (positive(realities)) return "post-reality";
-  if (hasCompletedEternity) return "post-eternity";
+  if (hasCompletedEternity) return ec2Completions >= 5 ? "post-ec2" : "post-eternity";
   return broken === true ? "post-break" : "pre-break";
 }
 
 function progressionStageForPlayer(player) {
   const noEternities = player.requirementChecks?.reality?.noEternities;
   const hasCompletedEternity = typeof noEternities === "boolean" ? !noEternities : positive(player.eternities);
-  return progressionStageForState(player.break === true, player.realities, hasCompletedEternity);
+  return progressionStageForState(player.break === true, player.realities, hasCompletedEternity,
+    player.eternityChalls?.eterc2 ?? 0);
 }
 
 function readStoredStage() {
   try {
     const value = window.localStorage.getItem(STAGE_KEY);
-    return ["pre-break", "post-break", "post-eternity", "post-reality"].includes(value) ? value : null;
+    return ["pre-break", "post-break", "post-eternity", "post-ec2", "post-reality"].includes(value) ? value : null;
   } catch (e) {
     return null;
   }
@@ -205,12 +207,13 @@ function writeStageManaged(value) {
 let lastProgressionStage = readStoredStage();
 
 /** 仅由真实游戏状态决定新档阶段速度，不读取墙钟。 */
-export function progressionSpeedForState(broken, realities, hasCompletedEternity = false) {
-  return progressionSpeedForStage(progressionStageForState(broken, realities, hasCompletedEternity));
+export function progressionSpeedForState(broken, realities, hasCompletedEternity = false, ec2Completions = 0) {
+  return progressionSpeedForStage(progressionStageForState(broken, realities, hasCompletedEternity, ec2Completions));
 }
 
 function progressionSpeedForStage(stage) {
   if (stage === "post-reality") return GAME_SPEED_POST_REALITY;
+  if (stage === "post-ec2") return GAME_SPEED_POST_EC2;
   if (stage === "post-eternity") return GAME_SPEED_POST_ETERNITY;
   return stage === "post-break" ? GAME_SPEED_POST_BREAK : GAME_SPEED_DEFAULT;
 }
