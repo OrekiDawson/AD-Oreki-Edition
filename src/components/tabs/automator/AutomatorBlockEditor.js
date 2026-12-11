@@ -40,7 +40,9 @@ export default {
       BlockAutomator.previousScrollPosition = this.$refs.blockEditorElement.scrollTop;
       BlockAutomator.gutter.style.bottom = `${BlockAutomator.editor.scrollTop}px`;
     },
-    parseRequest() {
+    parseRequest(change) {
+      // 跨列表拖放由接收列表保存，源列表收到 removed 时无需重复写入。
+      if (change?.removed) return;
       BlockAutomator.updateIdArray();
       BlockAutomator.parseTextFromBlocks();
     },

@@ -60,7 +60,8 @@ export default {
       this.eventLine = lines.event;
       this.errorLine = lines.error;
     },
-    parseRequest() {
+    parseRequest(change) {
+      if (change?.removed) return;
       BlockAutomator.updateIdArray();
       BlockAutomator.parseTextFromBlocks();
     },

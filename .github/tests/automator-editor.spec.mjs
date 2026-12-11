@@ -678,6 +678,12 @@ test.describe("自动机积木模板拖放", () => {
       fixture.$children[1].update();
       await Vue.nextTick();
       window.templateDragEvents = [];
+      window.templateScriptWrites = 0;
+      const parseText = BlockAutomator.parseTextFromBlocks;
+      BlockAutomator.parseTextFromBlocks = function(...args) {
+        window.templateScriptWrites++;
+        return parseText.apply(this, args);
+      };
       for (const type of ["start", "add", "end"]) {
         fixture.$el.addEventListener(type, event => {
           window.templateDragEvents.push([type, event.from.className, event.to.className]);
@@ -724,6 +730,7 @@ test.describe("自动机积木模板拖放", () => {
     await dragBlock(template, page.locator("#outside-drop"));
     await expect.poll(events).toEqual(["start", "end"]);
     expect(await readScript()).toEqual(initial);
+    expect(await page.evaluate(() => window.templateScriptWrites)).toBe(0);
 
     const topLevel = page.locator("#template-drop-test .c-automator-blocks > .c-automator-block-row--container");
     await expect(topLevel).toHaveCount(4);
@@ -733,6 +740,19 @@ test.describe("自动机积木模板拖放", () => {
     await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(3);
     await expect(topLevel).toHaveCount(4);
 
+    const beforeMove = await readScript();
+    const target = topLevel.nth(2).locator(".l-automator-nested-block").first();
+    await dragBlock(nested.locator(":scope > .c-automator-block-row--container").first(),
+      target, ":scope > .sortable-ghost");
+    await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
+    await expect(target.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
+    await expect(topLevel).toHaveCount(4);
+    const moved = await readScript();
+    expect(moved.source).toMatch(/"目标"\n\tNOTIFY "分支"\n\}/u);
+    expect(moved.source.match(/"分支"/gu)).toHaveLength(1);
+    expect(new Set(moved.ids.filter(Number.isInteger))).toEqual(new Set(beforeMove.ids.filter(Number.isInteger)));
+    expect(await page.evaluate(() => window.templateScriptWrites)).toBe(2);
+
     const mainList = page.locator("#template-drop-test .c-automator-blocks");
     await dragBlock(template, mainList, ":scope > .draggable-blocks");
     await expect(topLevel).toHaveCount(6);
@@ -740,20 +760,11 @@ test.describe("自动机积木模板拖放", () => {
     const result = await readScript();
     expect(result.source.match(/"模板"/gu)).toHaveLength(2);
     expect(result.source.match(/"追加"/gu)).toHaveLength(2);
-    expect(result.source.match(/"(?:开头|分支|结尾)"/gu)).toEqual(['"开头"', '"分支"', '"结尾"']);
+    expect(result.source.match(/"(?:开头|目标|分支|结尾)"/gu)).toEqual(['"开头"', '"目标"', '"分支"', '"结尾"']);
     const ids = result.ids.filter(Number.isInteger);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.filter(id => initial.ids.includes(id))).toEqual(initial.ids.filter(Number.isInteger));
-
-    const target = topLevel.nth(2).locator(".l-automator-nested-block").first();
-    await dragBlock(nested.locator(":scope > .c-automator-block-row--container").first(),
-      target, ":scope > .sortable-ghost");
-    await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
-    await expect(target.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
-    const moved = await readScript();
-    expect(moved.source).toMatch(/"目标"\n\tNOTIFY "分支"\n\}/u);
-    expect(moved.source.match(/"分支"/gu)).toHaveLength(1);
-    expect(new Set(moved.ids.filter(Number.isInteger))).toEqual(new Set(ids));
+    expect(ids.filter(id => moved.ids.includes(id))).toEqual(moved.ids.filter(Number.isInteger));
+    expect(await page.evaluate(() => window.templateScriptWrites)).toBe(3);
     expect(errors).toEqual([]);
   });
 });
