@@ -400,3 +400,42 @@ test("触屏能够拖动自动机分栏，系统取消后可以重新拖动", as
   await page.mouse.up();
   await expect.poll(getPercentage).toBeGreaterThan(53);
 });
+
+test("积木索引重建按 DOM 顺序映射，并保留过渡与页脚语义", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const observed = await page.evaluate(async () => {
+    const { default: draggable } = await import("/modules/vuedraggable.js");
+    const parent = document.createElement("div");
+    const nodes = Array.from({ length: 384 }, () => document.createElement("span"));
+    const slots = nodes.map(elm => ({ elm }));
+    slots.push({ elm: nodes[0] });
+    parent.append(document.createElement("div"), ...nodes.slice().reverse(), document.createElement("footer"));
+    const state = {
+      getChildrenNodes: () => slots,
+      rootContainer: parent,
+      transitionMode: false,
+      footerOffset: 1,
+      $nextTick: callback => callback(),
+    };
+    const indexOf = Array.prototype.indexOf;
+    let scans = 0;
+    Array.prototype.indexOf = function(element) {
+      if (this.length === slots.length && this[0] === nodes[0]) scans++;
+      return indexOf.call(this, element);
+    };
+    try {
+      draggable.methods.computeIndexes.call(state);
+      const plain = state.visibleIndexes;
+      state.transitionMode = true;
+      draggable.methods.computeIndexes.call(state);
+      return { plain, transition: state.visibleIndexes, scans };
+    } finally {
+      Array.prototype.indexOf = indexOf;
+    }
+  });
+  const mapped = Array.from({ length: 384 }, (_, index) => 383 - index);
+  expect(observed.plain).toEqual([-1, ...mapped, 385]);
+  expect(observed.transition).toEqual([...mapped, 385]);
+  expect(observed.scans).toBe(0);
+});
