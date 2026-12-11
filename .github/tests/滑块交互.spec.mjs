@@ -71,19 +71,37 @@ test("取消惰性滑块的拖动会还原已提交值", async ({ page }) => {
 
 test("范围滑块销毁时停止合并提示的轮询", async ({ page }) => {
   await mountSlider(page, { value: [10, 70], speed: 1 });
-  const result = await page.evaluate(async () => {
+  const result = await page.evaluate(() => {
     const app = window.sliderProbe;
     const slider = app.$refs.slider;
-    let polls = 0;
-    slider.handleOverlapTooltip = () => { polls++; };
     const track = slider.$refs.elem;
     const bounds = track.getBoundingClientRect();
     track.dispatchEvent(new MouseEvent("click", {
       bubbles: true, clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2,
     }));
-    app.$destroy();
-    await new Promise(resolve => setTimeout(resolve, 100));
-    return polls;
+    const { tooltipInterval, tooltipTimeout } = slider;
+    const clearInterval = window.clearInterval;
+    const clearTimeout = window.clearTimeout;
+    const clearedIntervals = [];
+    const clearedTimeouts = [];
+    window.clearInterval = id => {
+      clearedIntervals.push(id);
+      clearInterval(id);
+    };
+    window.clearTimeout = id => {
+      clearedTimeouts.push(id);
+      clearTimeout(id);
+    };
+    try {
+      app.$destroy();
+    } finally {
+      window.clearInterval = clearInterval;
+      window.clearTimeout = clearTimeout;
+    }
+    return {
+      intervalReleased: Number.isInteger(tooltipInterval) && clearedIntervals.includes(tooltipInterval),
+      timeoutReleased: Number.isInteger(tooltipTimeout) && clearedTimeouts.includes(tooltipTimeout),
+    };
   });
-  expect(result).toBe(0);
+  expect(result).toEqual({ intervalReleased: true, timeoutReleased: true });
 });
