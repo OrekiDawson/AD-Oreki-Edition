@@ -237,3 +237,36 @@ test("永恒点倍率的单次与批量购买都遵守现实升级保护", async
     unprotected: { purchased: true, upgrades: 1, ep: 1000, warning: false },
   });
 });
+
+test("批量购买末行研究为前置和目标保留足额时间之理", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.timestudy.preferredPaths = [[TIME_STUDY_PATH.ANTIMATTER_DIM], TIME_STUDY_PATH.ACTIVE];
+    for (const id of [1, 2, 3, 10]) player.eternityChalls["eterc" + id] = 1;
+    Currency.timeTheorems.value = new Decimal(1e6);
+    for (const id of [214, 211, 212, 213]) TimeStudy(id).purchaseUntil();
+    const initialStudies = [...player.timestudy.studies];
+    if (!TimeStudy(211).isBought) throw new Error("缺少实际购买的前置研究 211");
+    const totalCost = TimeStudy(221).cost + TimeStudy(231).cost;
+    return [[1000, false], [totalCost - 1, false], [totalCost, false], [totalCost, true]]
+      .map(([budget, spendBeforePair]) => {
+        player.timestudy.studies = spendBeforePair ? initialStudies.filter(id => id !== 212) : [...initialStudies];
+        GameCache.timeStudies.invalidate();
+        GameCache.currentStudyTree.invalidate();
+        Currency.timeTheorems.value = new Decimal(budget);
+        TimeStudy(231).purchaseUntil();
+        return {
+          budget, spendBeforePair, remaining: Currency.timeTheorems.value.toNumber(),
+          prerequisite: Boolean(TimeStudy(221).isBought), target: Boolean(TimeStudy(231).isBought),
+        };
+      });
+  });
+  expect(result).toEqual([
+    { budget: 1000, spendBeforePair: false, remaining: 1000, prerequisite: false, target: false },
+    { budget: 1399, spendBeforePair: false, remaining: 1399, prerequisite: false, target: false },
+    { budget: 1400, spendBeforePair: false, remaining: 0, prerequisite: true, target: true },
+    { budget: 1400, spendBeforePair: true, remaining: 1250, prerequisite: false, target: false },
+  ]);
+});
