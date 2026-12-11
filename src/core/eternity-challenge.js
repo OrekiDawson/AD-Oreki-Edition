@@ -272,7 +272,7 @@ export class EternityChallengeState extends GameMechanicState {
     Modal.message.show(`${reason(this.config.restriction(this.completions))}，` +
     `你已退出永恒挑战`,
     { closeEvent: GAME_EVENT.REALITY_RESET_AFTER }, 1);
-    EventHub.dispatch(GAME_EVENT.CHALLENGE_FAILED);
+    EventHub.dispatch(GAME_EVENT.CHALLENGE_FAILED, this.id);
   }
 
   tryFail(auto = false) {
