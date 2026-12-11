@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 import { exec } from "node:child_process";
 
 const ROOT = fs.realpathSync(path.dirname(fileURLToPath(import.meta.url)));
+const PUBLIC_DIRECTORIES = new Set(["src", "modules", "public"]);
+const PUBLIC_ROOT_FILES = new Set(["index.html", "VERSION", "LICENSE", "MOD-LICENSE", "NOTICE.md"]);
 const PORT = Number(process.argv[2] || 8080);
 const openBrowser = !process.argv.includes("--no-open");
 
@@ -37,6 +39,10 @@ const MIME = {
   ".otf": "font/otf",
   ".eot": "application/vnd.ms-fontobject",
   ".txt": "text/plain; charset=utf-8",
+  ".md": "text/plain; charset=utf-8",
+  ".webp": "image/webp",
+  ".cur": "image/x-icon",
+  ".icns": "image/icns",
 };
 
 function isInsideRoot(candidate) {
@@ -44,7 +50,15 @@ function isInsideRoot(candidate) {
   return relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
 }
 
-const server = http.createServer((req, res) => {
+function isPublicFile(candidate) {
+  const relative = path.relative(ROOT, candidate);
+  const parts = relative.split(path.sep);
+  if (parts.length === 1) return PUBLIC_ROOT_FILES.has(parts[0]);
+  return PUBLIC_DIRECTORIES.has(parts[0]) && parts.every(part => !part.startsWith(".")) &&
+    Object.hasOwn(MIME, path.extname(relative).toLowerCase());
+}
+
+const server = http.createServer(async (req, res) => {
   let rel;
   try {
     rel = decodeURIComponent(req.url.split("?")[0]);
@@ -60,28 +74,49 @@ const server = http.createServer((req, res) => {
     res.writeHead(403).end("Forbidden");
     return;
   }
-  fs.realpath(file, (resolveError, realFile) => {
-    if (resolveError) {
-      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("找不到文件：" + rel);
+  const notFound = () => res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("找不到文件");
+  if (!isPublicFile(file)) {
+    notFound();
+    return;
+  }
+
+  let handle;
+  try {
+    const realFile = await fs.promises.realpath(file);
+    if (!isInsideRoot(realFile) || !isPublicFile(realFile)) {
+      notFound();
       return;
     }
-    // 路径内的符号链接或 Windows 目录联接也不能指向站点外。
-    if (!isInsideRoot(realFile)) {
-      res.writeHead(403).end("Forbidden");
+    handle = await fs.promises.open(realFile, "r");
+    const metadata = await handle.stat();
+    if (res.destroyed) return;
+    if (!metadata.isFile()) {
+      notFound();
       return;
     }
-    fs.readFile(realFile, (err, data) => {
-      if (err) {
-        res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("找不到文件：" + rel);
-        return;
-      }
-      res.writeHead(200, {
-        "Content-Type": MIME[path.extname(realFile).toLowerCase()] || "application/octet-stream",
-        "Cache-Control": "no-cache",
-      });
-      res.end(data);
+
+    res.writeHead(200, {
+      "Content-Type": MIME[path.extname(realFile).toLowerCase()] || "text/plain; charset=utf-8",
+      "Content-Length": metadata.size,
+      "Cache-Control": "no-cache",
     });
-  });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+
+    const stream = handle.createReadStream();
+    handle = undefined;
+    stream.on("error", () => res.destroy());
+    res.once("close", () => stream.destroy());
+    stream.pipe(res);
+  } catch {
+    if (res.destroyed) return;
+    if (res.headersSent) res.destroy();
+    else notFound();
+  } finally {
+    await handle?.close().catch(() => {});
+  }
 });
 
 server.on("error", e => {

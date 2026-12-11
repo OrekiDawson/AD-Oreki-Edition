@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,7 +11,13 @@ import { fileURLToPath } from "node:url";
 test("本地预览可加载 WASM，并在遇到错误请求后继续服务", { timeout: 10000 }, async () => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "oreki-server-")));
   writeFileSync(path.join(root, "index.html"), "preview");
-  writeFileSync(path.join(root, "core.wasm"), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
+  mkdirSync(path.join(root, "public"));
+  mkdirSync(path.join(root, "docs"));
+  writeFileSync(path.join(root, "public", "oreki-core.wasm"), Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]));
+  writeFileSync(path.join(root, "docs", "internal.txt"), "fixture");
+  symlinkSync(path.join(root, "docs"), path.join(root, "public", "private"), "junction");
+  writeFileSync(path.join(root, "public", ".private.txt"), "fixture");
+  writeFileSync(path.join(root, "public", "private.key"), "fixture");
   copyFileSync(fileURLToPath(new URL("../../serve.mjs", import.meta.url)), path.join(root, "serve.mjs"));
 
   const child = spawn(process.execPath, [path.join(root, "serve.mjs"), "0", "--no-open"],
@@ -46,11 +52,16 @@ test("本地预览可加载 WASM，并在遇到错误请求后继续服务", { t
     const normal = await get(port, "/?cache=1");
     assert.equal(normal.status, 200);
     assert.equal(normal.body.toString(), "preview");
-    const wasm = await get(port, "/core.wasm");
+    const wasm = await get(port, "/public/oreki-core.wasm");
     assert.equal(wasm.status, 200);
     assert.equal(wasm.headers["content-type"], "application/wasm");
     await WebAssembly.compile(wasm.body);
     assert.equal((await get(port, "/%zz")).status, 400);
+    for (const restricted of [
+      "/docs/internal.txt", "/serve.mjs", "/public/.private.txt", "/public/private.key", "/public/private/internal.txt",
+    ]) {
+      assert.equal((await get(port, restricted)).status, 404, restricted);
+    }
     assert.equal((await get(port, "/missing.txt")).status, 404);
     assert.equal((await get(port, "/")).status, 200);
   } finally {
