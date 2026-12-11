@@ -179,6 +179,39 @@ test("符文筛选导入拒绝不完整的词条预览并保留玩家设置", as
   expect(errors).toEqual([]);
 });
 
+test("符文筛选从界面导出后可重新导入小数词条阈值", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => {
+    player.realities = 1;
+    EffarigUnlock.glyphFilter.unlock();
+    AutoGlyphProcessor.scoreMode = AUTO_GLYPH_SCORE.EFFECT_COUNT;
+    Tab.reality.glyphs.show(true);
+    document.addEventListener("copy", event => {
+      document.body.dataset.exportedGlyphFilter = document.activeElement.value;
+      event.preventDefault();
+    }, { once: true });
+  });
+  await page.getByRole("button", { name: "符文筛选", exact: true }).click();
+  const effectCount = page.getByRole("spinbutton").and(page.locator(".c-auto-sac-effect-tab__input"));
+  await effectCount.fill("2.5");
+  await effectCount.blur();
+  await page.locator(".c-filter-extra-btns .fa-file-export").click();
+  const exported = await page.locator("body").getAttribute("data-exported-glyph-filter");
+  expect(exported).toBeTruthy();
+  await effectCount.fill("1");
+  await effectCount.blur();
+  await expect(effectCount).toHaveValue("1");
+
+  await page.locator(".c-filter-extra-btns .fa-file-import").click();
+  await page.locator(".c-modal-import__input").fill(exported);
+  const importButton = page.getByRole("button", { name: "导入", exact: true });
+  await expect(importButton).toBeVisible();
+  await expect(page.locator(".c-modal-import__save-info")).toContainText("1 ➜ 2.5");
+  await importButton.click();
+  await expect(effectCount).toHaveValue("2.5");
+});
+
 test("符文预设腾挪共有匹配并只报告实际装备成功", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
