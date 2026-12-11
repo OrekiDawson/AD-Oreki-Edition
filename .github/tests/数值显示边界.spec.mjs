@@ -45,3 +45,20 @@ test("研究 21 在复制器刚解锁时显示有限倍率", async ({ page }) =>
     expect(zeroDivisions).toBe(0);
   }
 });
+
+test("研究 82 的公式弹窗使用实际无限维度倍率上限", async ({ page }) => {
+  const { limit, belowLimit, atLimit } = await page.evaluate(() => {
+    const config = TimeStudy(82).config;
+    Modal.formulaGraph.show({ config });
+    return {
+      limit: config.cap.exponent,
+      belowLimit: config.formula.formula(1_000_000).exponent,
+      atLimit: config.formula.formula(2_000_000).exponent,
+    };
+  });
+
+  expect(belowLimit).toBeGreaterThan(1_000_000);
+  expect(belowLimit).toBeLessThan(limit);
+  expect(atLimit).toBe(limit);
+  await expect(page.getByText(/公式：min/)).toContainText("1e" + limit);
+});
