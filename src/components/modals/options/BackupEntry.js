@@ -26,9 +26,9 @@ export default {
       if (!this.save) return "（空）";
 
       // These will be checked in order; the first nonzero resource will be returned
-      const resources = [this.save.celestials.pelle.realityShards,
-        this.save.reality.iMCap,
-        this.save.reality.realityMachines,
+      const resources = [this.save.celestials?.pelle?.realityShards,
+        this.save.reality?.iMCap,
+        this.save.reality?.realityMachines,
         this.save.eternityPoints,
         this.save.infinityPoints,
         this.save.antimatter
@@ -41,7 +41,7 @@ export default {
         "反物质"];
 
       for (let index = 0; index < resources.length; index++) {
-        const val = new Decimal(resources[index]);
+        const val = new Decimal(resources[index] ?? 0);
         if (val.gt(0)) return `${names[index]}: ${formatPostBreak(val, 2)}`;
       }
 

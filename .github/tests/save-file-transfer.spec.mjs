@@ -39,6 +39,33 @@ test("the browser exports and reimports a real new save through a Unicode path",
   await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("Original");
 });
 
+test("旧备份缺少后期字段时仍显示早期资源摘要", async ({ page }) => {
+  await openSaveOptions(page);
+  const snapshots = await page.evaluate(() => {
+    const backups = [
+      { antimatter: "4321" },
+      { antimatter: "1234", infinityPoints: "200" },
+      { antimatter: "1234", reality: { realityMachines: "500" }, celestials: {} },
+      { antimatter: "1234", reality: { realityMachines: "500" }, celestials: { pelle: { realityShards: "600" } } },
+    ];
+    return backups.map((backup, index) => {
+      const key = GameStorage.backupDataKey(GameStorage.currentSlot, index + 1);
+      const encoded = GameSaveSerializer.serialize(backup);
+      localStorage.setItem(key, encoded);
+      return { key, encoded };
+    });
+  });
+  await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
+  const slots = page.locator(".c-modal .c-bordered-entry");
+  const resourceNames = ["反物质", "无限点数", "现实机器", "现实碎片"];
+  for (const [index, name] of resourceNames.entries()) {
+    const slot = slots.filter({ has: page.getByRole("heading", { name: `槽位 #${index + 1}:`, exact: true }) });
+    await expect(slot.getByText(new RegExp(`^${name}: .+`, "u"))).toBeVisible();
+  }
+  expect(await page.evaluate(list => list.every(({ key, encoded }) => localStorage.getItem(key) === encoded),
+    snapshots)).toBe(true);
+});
+
 test("backup file imports update the live backup index and preserve it on invalid input", async ({ page }, testInfo) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
