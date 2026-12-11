@@ -138,9 +138,12 @@ jobs:
           title="$name"
           subjects=("$sha")
           result=failure
-          dependency="$(python3 scripts/check_dependabot_review.py "$number" "$sha")"
-          decision="$(jq -er .decision <<< "$dependency")"
-          summary="$(jq -er .summary <<< "$dependency")"
+          if ! dependency="$(python3 scripts/check_dependabot_review.py "$number" "$sha")" ||
+             ! decision="$(jq -er '.decision | select(type == "string")' <<< "$dependency")" ||
+             ! summary="$(jq -er '.summary | select(type == "string")' <<< "$dependency")"; then
+            decision=unavailable
+            summary='无法核验依赖审查所需的 GitHub 元数据。详见工作流日志。'
+          fi
           case "$decision" in
             ordinary|review)
               if summary="$(bash "$checker" "$sha" "$number")"; then
@@ -171,6 +174,7 @@ jobs:
               fi
               ;;
             waiting) title='可信依赖更新 · 等待适用验证' ;;
+            unavailable) title='Kody 独立核验不可用' ;;
             *) exit 1 ;;
           esac
           if [[ "$decision" == waiting || "$decision" == neutral ]]; then
