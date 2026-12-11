@@ -14,6 +14,9 @@ for (const [label, layout] of [
       await expect(page.locator("#ui")).toBeVisible();
       await expect(page).toHaveTitle(/Antimatter Dimensions: Hyperfast/);
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Antimatter Dimensions: Hyperfast/);
+      await page.getByRole("button", { name: "打开内置教程", exact: true }).click();
+      await expect(page.locator(".c-oreki-tut")).toBeVisible();
+      await page.evaluate(() => Modal.hideAll());
       await page.evaluate(() => Modal.information.show());
       const about = page.locator(".l-information-modal");
       await expect(about).toBeVisible();
