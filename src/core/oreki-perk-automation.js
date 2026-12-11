@@ -16,7 +16,7 @@
 // 复兴树是**图**，不是列表：只能买与已买节点相邻的（`perks.js:36`）。
 // 所以「下一个买谁」不能是固定 id 序列，必须按**当前已买集合**现算最短路：
 //   ① 在已买节点集合上做 BFS，得到每个未买节点的距离 dist（单位：还要买几个节点）；
-//   ② 优先选择原版批量永恒挑战节点，之后按「自动机点数 / 距离」挑选其他目标；
+//   ② 优先批量永恒挑战，自动机解锁后优先膨胀研究特权，其余按「自动机点数 / 距离」排序；
 //   ③ 沿最短路购买目标的第一个合法前置节点。
 // 目标全买完之后回落到「离最近自动机节点最近的相邻节点」，保证不会停在半路。
 //
@@ -169,13 +169,12 @@ export const OrekiPerkAutomation = {
       .map(p => ({ perk: p, gain: p.automatorPoints, d: dist.get(p.id) }))
       .sort((a, b) => (b.gain / b.d) - (a.gain / a.d) || a.d - b.d || b.gain - a.gain);
 
-    // 批量结算复兴节点可减少每次现实后重复打同一挑战的次数。
-    // 沿真实复兴图购买，结算仍要求实际达到对应目标与限制。
-    const bulkChallengePerk = Perk.studyECBulk;
-    const bulkDistance = dist.get(bulkChallengePerk.id);
-    let target = !bulkChallengePerk.isBought && bulkDistance !== undefined
-      ? { perk: bulkChallengePerk, d: bulkDistance }
-      : targets[0] ?? null;
+    // 批量挑战复兴减少每轮的重复结算。自动机解锁后，优先用正常复兴点取得
+    // 已有的膨胀研究特权，后续仍须购买实际研究并完成原版现实结算。
+    const priorityPerks = [Perk.studyECBulk];
+    if (Player.automatorUnlocked) priorityPerks.push(Perk.bypassECDilation);
+    const priorityPerk = priorityPerks.find(perk => !perk.isBought && dist.has(perk.id));
+    let target = priorityPerk ? { perk: priorityPerk, d: dist.get(priorityPerk.id) } : targets[0] ?? null;
     if (!target) {
       // 自动机节点买完（或全被佩勒屏蔽）：买离最近自动机节点最近的相邻节点。
       const remaining = unbought
@@ -291,7 +290,7 @@ export const OrekiPerkAutomation = {
     let automatorPoints = null;
     let pick = null;
     try {
-      points = Currency.perkPoints.toNumber();
+      points = Currency.perkPoints.value;
     } catch (e) { /* ignore */ }
     try {
       owned = Perks.all.filter(p => p.isBought).length;
