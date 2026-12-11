@@ -80,6 +80,7 @@ export const GameStorage = {
   offlineTicks: undefined,
   lastUpdateOnLoad: 0,
   lastBackupTimes: [],
+  backupRevision: 0,
   oldBackupTimer: 0,
   ignoreBackupTimer: true,
   carryoverResetBlocked: false,
@@ -451,6 +452,7 @@ export const GameStorage = {
   saveToBackup(backupSlot, backupTimer) {
     if (!this.canSave(true)) return;
     localStorage.setItem(this.backupDataKey(this.currentSlot, backupSlot), GameSaveSerializer.serialize(player));
+    this.backupRevision++;
     this.lastBackupTimes[backupSlot] = {
       backupTimer,
       date: Date.now(),
@@ -487,6 +489,7 @@ export const GameStorage = {
 
   // Loads in all the data from previous backup times in localStorage
   loadBackupTimes() {
+    this.backupRevision++;
     this.lastBackupTimes = GameSaveSerializer.deserialize(localStorage.getItem(this.backupTimeKey(this.currentSlot)));
     if (!this.lastBackupTimes) this.lastBackupTimes = {};
     for (const backupInfo of AutoBackupSlots) {
@@ -605,6 +608,7 @@ export const GameStorage = {
           console.error("备份恢复失败", rollbackError);
         }
       }
+      if (!restored) this.backupRevision++;
       Modal.message.show(restored
         ? "无法写入备份，原备份已保留。请检查存储空间后重试。"
         : "无法写入备份，原备份未能全部恢复。请保留导入文件。");
@@ -612,6 +616,7 @@ export const GameStorage = {
     }
 
     this.lastBackupTimes = backupTimes;
+    this.backupRevision++;
     this.resetBackupTimer();
     GameUI.notify.info("存档备份文件已成功从文件导入。");
     return true;

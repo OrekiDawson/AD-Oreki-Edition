@@ -66,6 +66,35 @@ test("旧备份缺少后期字段时仍显示早期资源摘要", async ({ page 
     snapshots)).toBe(true);
 });
 
+test("导入同一计时的备份后，预览和恢复均使用新备份", async ({ page }) => {
+  await openSaveOptions(page);
+  await page.evaluate(() => {
+    player.options.loadBackupWithoutOffline = true;
+    player.options.saveFileName = "原来的备份";
+    Currency.antimatter.value = new Decimal(10);
+    GameStorage.saveToReserveSlot();
+  });
+
+  await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
+  const slot = page.locator(".c-modal .c-bordered-entry", { has: page.getByRole("heading", { name: "槽位 #8:", exact: true }) });
+  await expect(slot.getByText("反物质: 10", { exact: true })).toBeVisible();
+
+  const imported = await page.evaluate(() => {
+    const backup = GameSaveSerializer.deserialize(GameSaveSerializer.serialize(player));
+    backup.options.saveFileName = "同计时的新备份";
+    backup.antimatter = new Decimal(54321);
+    const originalMetadata = GameStorage.lastBackupTimes[8];
+    const success = GameStorage.importBackupsFromFile(GameSaveSerializer.serialize({
+      8: backup, time: { 8: originalMetadata },
+    }));
+    return { success, name: GameStorage.loadFromBackup(8).options.saveFileName };
+  });
+  expect(imported).toEqual({ success: true, name: "同计时的新备份" });
+  await expect(slot.getByText("反物质: 10", { exact: true })).toHaveCount(0);
+  await slot.getByRole("button", { name: "加载", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("同计时的新备份");
+});
+
 test("backup file imports update the live backup index and preserve it on invalid input", async ({ page }, testInfo) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
