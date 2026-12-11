@@ -29,11 +29,17 @@ async function loadSpeed(storage, player) {
 }
 
 const freshStorage = new MemoryStorage();
-const freshPlayer = { realities: 0, break: false };
+const freshPlayer = {
+  realities: 0,
+  eternities: 0,
+  break: false,
+  requirementChecks: { reality: { noEternities: true } },
+};
 const { GameSpeed, progressionSpeedForState } = await loadSpeed(freshStorage, freshPlayer);
 
 assert.equal(progressionSpeedForState(false, 0), 50);
-assert.equal(progressionSpeedForState(true, 0), 38);
+assert.equal(progressionSpeedForState(true, 0), 21);
+assert.equal(progressionSpeedForState(true, 0, true), 46);
 assert.equal(progressionSpeedForState(true, { gt: () => true }), 3000);
 assert.equal(GameSpeed.factor, 50);
 assert.equal(GameSpeed.isStageManaged, true);
@@ -42,7 +48,15 @@ GameSpeed.tickProgressionSpeed();
 assert.equal(freshStorage.getItem("oreki-game-speed-stage"), "pre-break");
 freshPlayer.break = true;
 assert.equal(GameSpeed.tickProgressionSpeed(), true);
-assert.equal(GameSpeed.factor, 38);
+assert.equal(GameSpeed.factor, 21);
+freshPlayer.eternities = 3;
+assert.equal(GameSpeed.tickProgressionSpeed(), false, "当前格式以真实结算标记为准");
+freshPlayer.requirementChecks.reality.noEternities = false;
+assert.equal(GameSpeed.tickProgressionSpeed(), true);
+assert.equal(GameSpeed.factor, 46);
+assert.equal(freshStorage.getItem("oreki-game-speed-stage"), "post-eternity");
+freshPlayer.eternities = 0;
+assert.equal(GameSpeed.tickProgressionSpeed(), false);
 freshPlayer.realities = { gt: () => true };
 assert.equal(GameSpeed.tickProgressionSpeed(), true);
 assert.equal(GameSpeed.factor, 3000);
@@ -82,5 +96,10 @@ const manual = await loadSpeed(manualStorage, { realities: 1, break: true });
 assert.equal(manual.GameSpeed.tickProgressionSpeed(), false);
 assert.equal(manual.GameSpeed.factor, 2400);
 
-console.log("PASS  Web 阶段速度：50× → 38× → 3000×；刷新保留动态升档，手动倍率优先");
+const imported = await loadSpeed(new MemoryStorage(), { realities: 0, break: true, eternities: { gt: () => true } });
+assert.equal(imported.GameSpeed.tickProgressionSpeed(), true);
+assert.equal(imported.GameSpeed.factor, 46, "兼容只有永恒次数的旧档");
+assert.equal(imported.GameSpeed.resetDefault().value, 46);
+
+console.log("PASS  Web 阶段速度：50× → 21× → 46× → 3000×；刷新保留动态升档，手动倍率优先");
 process.exit(0);
