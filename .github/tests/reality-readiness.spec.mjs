@@ -88,3 +88,54 @@ test("四符文升级保留三枚已装备符文，只替换不合格的槽", as
 
   expect(result).toEqual({ equipped: 1, retained: true, newSlot: true, oldSlotSaved: true, sameReality: true });
 });
+
+test("导入存档后旧符文批次停止，保留新存档的进度和计时器", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    const { beginProcessReality, getRealityProps } = await import("/src/core/reality.js");
+    GameIntervals.stop();
+    const originalPlayer = player;
+    const restore = GameSaveSerializer.serialize(player);
+    const { run, runForTime, sleepPromise } = Async;
+    let pending;
+    let release;
+    let sleeps = 0;
+    Async.run = (...args) => {
+      pending = run.call(Async, ...args);
+      return pending;
+    };
+    Async.runForTime = (fun, count, config) =>
+      runForTime.call(Async, fun, count, { ...config, batchSize: 1, maxTime: 0 });
+    Async.sleepPromise = () => {
+      sleeps++;
+      return sleeps === 1 ? new Promise(resolve => { release = resolve; }) : Promise.resolve();
+    };
+    try {
+      beginProcessReality({ ...getRealityProps(false), simulatedRealities: 100 });
+      const glyphRun = pending;
+      const previousProgress = ui.$viewModel.modal.progressBar;
+      const imported = GameStorage.import(restore);
+      const newPlayer = player;
+      const glyphState = JSON.stringify(player.reality.glyphs);
+      ui.$viewModel.modal.progressBar = { label: "新存档进度", current: 7 };
+      const newProgress = ui.$viewModel.modal.progressBar;
+      release();
+      await glyphRun;
+      return {
+        imported, switched: newPlayer !== originalPlayer, previousProgress: previousProgress?.label,
+        sleeps, progressKept: ui.$viewModel.modal.progressBar === newProgress && newProgress.current === 7,
+        glyphsKept: JSON.stringify(newPlayer.reality.glyphs) === glyphState,
+        timerRunning: GameIntervals.gameLoop.isRequested, runnerAvailable: Async.enabled,
+      };
+    } finally {
+      Object.assign(Async, { run, runForTime, sleepPromise });
+      ui.$viewModel.modal.progressBar = undefined;
+      GameIntervals.stop();
+    }
+  });
+  expect(result).toEqual({
+    imported: true, switched: true, previousProgress: "模拟扩增现实", sleeps: 1,
+    progressKept: true, glyphsKept: true, timerRunning: true, runnerAvailable: true,
+  });
+});

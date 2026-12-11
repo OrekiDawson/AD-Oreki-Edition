@@ -25,6 +25,37 @@ test("同步离线补算使用与分批执行一致的剩余步数", async () =>
   }
 });
 
+test("批次失去存档归属时跳过剩余迭代和结算，只清理一次", async () => {
+  const browser = { window: {}, setTimeout };
+  vm.runInNewContext(readFileSync(new URL("../../src/core/async-utils.js", import.meta.url), "utf8"), browser);
+  const runner = browser.window.Async;
+
+  for (const asyncEnabled of [true, false]) {
+    runner.enabled = asyncEnabled;
+    let ownsSave = true;
+    let cleanups = 0;
+    let completions = 0;
+    let progressReports = 0;
+    const calls = [];
+    runner.sleepPromise = async () => { ownsSave = false; };
+    await runner.run(remaining => {
+      calls.push(remaining);
+      if (!asyncEnabled) ownsSave = false;
+    }, 4, {
+      maxTime: 0,
+      shouldCancel: () => !ownsSave,
+      asyncProgress: () => { progressReports++; },
+      asyncExit: () => { cleanups++; },
+      then: () => { completions++; },
+    });
+    assert.deepEqual(calls, [4]);
+    assert.equal(cleanups, 1);
+    assert.equal(completions, 0);
+    assert.equal(progressReports, 0);
+    assert.equal(runner.enabled, asyncEnabled);
+  }
+});
+
 function makeLifecycle(initialVisibility = "visible") {
   const documentTarget = new EventTarget();
   documentTarget.visibilityState = initialVisibility;

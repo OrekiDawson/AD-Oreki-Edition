@@ -16,6 +16,7 @@ window.Async = {
     const maxTime = config.maxTime;
     const t0 = Date.now();
     for (let remaining = maxIter; remaining > 0;) {
+      if (config.shouldCancel?.()) return remaining;
       for (let j = 0; j < Math.min(remaining, batchSize); ++j) {
         fun(remaining);
         --remaining;
@@ -44,7 +45,8 @@ window.Async = {
    *    total number of iterations done thus far
    * @param {function} [config.asyncExit] If more than one batch was done, this will be called. For example, can
    *    be used to hide a progress bar.
-   * @param {function} [config.then] Run after everything is done
+   * @param {function(): boolean} [config.shouldCancel] Stop remaining work without calling then
+   * @param {function} [config.then] Run after all iterations finish
    * @returns {Promise|undefined}
    */
   run(fun, maxIter, config) {
@@ -54,19 +56,16 @@ window.Async = {
       const runResult = this._run(fun, maxIter, config);
       // enabled 必须无条件恢复：原先只在 config.then 存在且计算成功时才恢复，
       // 一旦抛错（或调用方没给 then），后续所有 Async.run 都会退化成同步执行
-      const chained = config.then ? runResult.then(() => config.then()) : runResult;
-      return chained.then(
-        value => { this.enabled = true; return value; },
-        error => { this.enabled = true; throw error; }
-      );
+      return runResult.then(completed => completed ? config.then?.() : undefined)
+        .finally(() => { this.enabled = true; });
     }
     // 同步回退分支（如被另一个 Async.run 嵌套调用时）：仍然要成对触发 asyncEntry/asyncExit。
     // 调用方（simulateTime、扩增现实）把「重启计时器 / 解冻倍率 / 清除进度条」放在 asyncExit 里，
     // 原先这条分支完全不调用它，会留下：GameIntervals 停摆 + OrekiSpeed 冻结令牌泄漏。
     let syncFailure = null;
     try {
-      if (config.asyncEntry) config.asyncEntry(0);
-      for (let remaining = maxIter; remaining > 0; --remaining) {
+      if (!config.shouldCancel?.()) config.asyncEntry?.(0);
+      for (let remaining = maxIter; remaining > 0 && !config.shouldCancel?.(); --remaining) {
         fun(remaining);
       }
     } catch (e) {
@@ -82,7 +81,7 @@ window.Async = {
       }
     }
     if (syncFailure) throw syncFailure;
-    if (config.then) config.then();
+    if (!config.shouldCancel?.()) config.then?.();
   },
   /**
    * @private
@@ -96,14 +95,12 @@ window.Async = {
     try {
       config.progress.remaining = this.runForTime(fun, config.progress.maxIter, config);
       const sleepTime = config.sleepTime || 1;
-      if (config.asyncEntry) config.asyncEntry(config.progress.maxIter - config.progress.remaining);
-      // 这里不能用 return 提前退出：finally 里捕获到的清理异常会因此被丢掉
-      if (config.progress.remaining > 0) {
-        do {
-          await this.sleepPromise(sleepTime);
-          config.progress.remaining = this.runForTime(fun, config.progress.remaining, config);
-          if (config.asyncProgress) config.asyncProgress(config.progress.maxIter - config.progress.remaining);
-        } while (config.progress.remaining > 0);
+      if (!config.shouldCancel?.()) config.asyncEntry?.(config.progress.maxIter - config.progress.remaining);
+      // 退出循环后仍执行 finally，并传出清理过程中捕获的异常。
+      while (config.progress.remaining > 0 && !config.shouldCancel?.()) {
+        await this.sleepPromise(sleepTime);
+        config.progress.remaining = this.runForTime(fun, config.progress.remaining, config);
+        if (!config.shouldCancel?.()) config.asyncProgress?.(config.progress.maxIter - config.progress.remaining);
       }
     } catch (e) {
       failure = e;
@@ -119,5 +116,6 @@ window.Async = {
       }
     }
     if (failure) throw failure;
+    return !config.shouldCancel?.();
   }
 };
