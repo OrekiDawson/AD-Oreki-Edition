@@ -210,6 +210,8 @@ export const OrekiRealityAutomation = {
         // 首次现实：与玩家点击按钮后走的是同一个函数，含种子锁定与起始/同伴符文
         processManualReality(false);
       } else {
+        // 升级在 REALITY_RESET_BEFORE 检查，必须先完成合法的符文装卸。
+        if (!this._glyphReqsDone()) this.satisfyGlyphRequirements();
         autoReality();
       }
       if (player.realities <= previousRealities) return false;

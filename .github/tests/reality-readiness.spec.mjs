@@ -233,3 +233,44 @@ test("符文预设腾挪共有匹配并只报告实际装备成功", async ({ pa
     blockedAppearsMissing: true, blockedStaysInInventory: true,
   });
 });
+
+test("就绪现实先保全原版无符文升级条件再结算", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const automation = OrekiRealityAutomation;
+    player.realities = 2;
+    player.reality.upgradeBits |= 1 << RealityUpgrade(9).id;
+    Glyphs.refreshActive();
+    const glyph = GlyphGenerator.startingGlyph({ actualLevel: 20, rawLevel: 20 });
+    Glyphs.addToInventory(glyph);
+    Glyphs.equip(glyph, 0);
+    const before = {
+      settled: automation.tryReality(),
+      equipped: Glyphs.activeWithoutCompanion.includes(glyph),
+      upgrade: RealityUpgrade(24).isAvailableForPurchase,
+    };
+
+    Currency.eternityPoints.value = new Decimal("1e16000");
+    player.records.thisReality.maxEP = Currency.eternityPoints.value;
+    player.dilation.studies = [1, 2, 3, 4, 5, 6];
+    automation._readySince = Date.now() - 60_000;
+    automation._lastRealityAt = 0;
+    const machines = MachineHandler.gainedRealityMachines.gte(5000);
+    let equippedAtSettlement = null;
+    EventHub.logic.on(GAME_EVENT.REALITY_RESET_BEFORE, () => {
+      equippedAtSettlement = Glyphs.activeWithoutCompanion.length;
+    });
+    const settled = automation.tryReality();
+    return {
+      before, machines, settled, equippedAtSettlement,
+      upgrade: RealityUpgrade(24).isAvailableForPurchase,
+      originalGlyphKept: Glyphs.inventoryList.includes(glyph),
+    };
+  });
+  expect(result).toEqual({
+    before: { settled: false, equipped: true, upgrade: false },
+    machines: true, settled: true, equippedAtSettlement: 0, upgrade: true, originalGlyphKept: true,
+  });
+});
