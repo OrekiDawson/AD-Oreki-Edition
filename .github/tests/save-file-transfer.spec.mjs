@@ -67,6 +67,7 @@ test("旧备份缺少后期字段时仍显示早期资源摘要", async ({ page 
 });
 
 test("导入同一计时的备份后，预览和恢复均使用新备份", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
   await openSaveOptions(page);
   await page.evaluate(() => {
     player.options.loadBackupWithoutOffline = true;
@@ -96,7 +97,10 @@ test("导入同一计时的备份后，预览和恢复均使用新备份", async
   expect(imported).toEqual({ success: true, name: "同计时的新备份" });
   await expect(slot.getByText("反物质: 10", { exact: true })).toHaveCount(0);
   await expect(unchangedSlot).toHaveAttribute("data-unchanged-row", "original");
-  await slot.getByRole("button", { name: "加载", exact: true }).click();
+  const restore = slot.getByRole("button", { name: "加载", exact: true });
+  await restore.scrollIntoViewIfNeeded();
+  await expect(restore).toBeInViewport({ ratio: 1 });
+  await restore.click();
   await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("同计时的新备份");
 });
 
