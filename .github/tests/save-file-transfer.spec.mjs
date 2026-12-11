@@ -95,6 +95,46 @@ test("导入同一计时的备份后，预览和恢复均使用新备份", async
   await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("同计时的新备份");
 });
 
+test("恢复备份等待该次设备写入确认后才报告成功", async ({ page }) => {
+  await openSaveOptions(page);
+  await page.evaluate(() => {
+    player.options.loadBackupWithoutOffline = true;
+    player.options.saveFileName = "等待写入的备份";
+    GameStorage.saveToReserveSlot();
+    player.options.saveFileName = "恢复之前";
+    window.backupRestoreNotices = [];
+    const info = GameUI.notify.info.bind(GameUI.notify);
+    GameUI.notify.info = message => {
+      window.backupRestoreNotices.push(message);
+      info(message);
+    };
+    GameStorage.clientSaveJournal = {
+      write: () => new Promise((resolve, reject) => {
+        window.confirmBackupRestoreWrite = resolve;
+        window.rejectBackupRestoreWrite = reject;
+      }),
+    };
+  });
+
+  await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
+  const slot = page.locator(".c-modal .c-bordered-entry", { has: page.getByRole("heading", { name: "槽位 #8:", exact: true }) });
+  await slot.getByRole("button", { name: "加载", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("等待写入的备份");
+  const isReported = () => page.evaluate(() =>
+    window.backupRestoreNotices.some(message => message === "游戏已加载备份槽位 #8"));
+  expect(await isReported()).toBe(false);
+
+  await page.evaluate(async () => {
+    const failedWrite = GameStorage.clientSaveCommit.catch(() => {});
+    window.rejectBackupRestoreWrite(new Error("设备暂时拒绝备份写入"));
+    await failedWrite;
+  });
+  expect(await isReported()).toBe(false);
+  expect(await page.evaluate(() => GameStorage.save(true))).toBe(true);
+  await page.evaluate(() => window.confirmBackupRestoreWrite());
+  await expect.poll(isReported).toBe(true);
+});
+
 test("backup file imports update the live backup index and preserve it on invalid input", async ({ page }, testInfo) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));

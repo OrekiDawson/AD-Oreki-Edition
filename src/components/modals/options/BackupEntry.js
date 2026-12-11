@@ -92,12 +92,17 @@ export default {
       GameStorage.offlineEnabled = player.options.loadBackupWithoutOffline ? false : undefined;
       GameStorage.oldBackupTimer = player.backupTimer;
       GameStorage.loadPlayerObject(toLoad);
-      GameUI.notify.info(`游戏已加载备份槽位 #${this.slotData.id}`);
+      GameStorage.pendingBackupRestore = { player, backupSlot: this.slotData.id };
       GameStorage.loadBackupTimes();
       GameStorage.ignoreBackupTimer = false;
       GameStorage.offlineEnabled = undefined;
       GameStorage.resetBackupTimer();
-      GameStorage.save(true);
+      try {
+        GameStorage.save(true);
+      } catch (error) {
+        console.error("备份恢复写盘失败", error);
+        GameUI.notify.error("备份已载入内存，写入存档失败，请重试保存。");
+      }
     },
   },
   template: `

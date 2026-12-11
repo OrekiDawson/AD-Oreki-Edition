@@ -387,9 +387,16 @@ export const GameStorage = {
     let settleAutobuyers;
     let mirroredSave;
     const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(save?.auto?.bigCrunch);
+    const backupRestore = this.pendingBackupRestore;
     const confirmRelease = () => {
       settleAutobuyers?.(true);
       confirmCrunch?.();
+      if (backupRestore && backupRestore === this.pendingBackupRestore &&
+          backupRestore.player === save && backupRestore.player === player &&
+          root.current === this.currentSlot && this.saves[this.currentSlot] === save) {
+        this.pendingBackupRestore = undefined;
+        GameUI.notify.info(`游戏已加载备份槽位 #${backupRestore.backupSlot}`);
+      }
     };
     const rejectRelease = () => {
       if (!settleAutobuyers) return;
@@ -705,8 +712,9 @@ export const GameStorage = {
   loadPlayerObject(playerObject, { skipOffline = false } = {}) {
     const capacityError = this.glyphInventoryCapacityError(playerObject);
     if (capacityError) throw new Error(capacityError);
-    // 避免旧导入的延迟同步作用于另一个玩家。
+    // 载入另一份存档后不再发送旧导入或旧备份的完成通知。
     this.pendingImportSteamSync = undefined;
+    this.pendingBackupRestore = undefined;
     this.saved = 0;
 
     const savedAutobuyerRollback = ManagedAutobuyers.readSavedAutobuyerRollback(playerObject, this.currentSlot);
