@@ -12,6 +12,7 @@ const [activity, output, apkSha256, wasmSha256] = process.argv.slice(2);
 const serial = "emulator-5554";
 const app = "net.oreki.antimatterdimensions.debug";
 const sha = process.env.GITHUB_SHA;
+const backupRestoreName = "Android 恢复备份验证";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
 assert.equal(process.env.RUNNER_OS, "Linux");
@@ -114,7 +115,6 @@ async function stagePortableSaveImport(page) {
 }
 
 async function verifyBackupRestore(page) {
-  const expectedName = "Android 恢复备份验证";
   const saved = await page.evaluate(name => {
     GameIntervals.stop();
     player.options.saveFileName = name;
@@ -123,8 +123,8 @@ async function verifyBackupRestore(page) {
     player.options.saveFileName = "恢复之前";
     Modal.backupWindows.show();
     return GameStorage.loadFromBackup(8)?.options.saveFileName;
-  }, expectedName);
-  assert.equal(saved, expectedName, "设备必须先创建可恢复的备份");
+  }, backupRestoreName);
+  assert.equal(saved, backupRestoreName, "设备必须先创建可恢复的备份");
 
   const reserveRow = page.locator(".c-modal .c-bordered-entry")
     .filter({ has: page.getByRole("heading", { name: "槽位 #8:", exact: true }) });
@@ -141,8 +141,9 @@ async function verifyBackupRestore(page) {
       confirmed: GameStorage.pendingBackupRestore === undefined,
     };
   }), 15_000, "等待备份恢复写入并从设备读回");
-  assert.deepEqual(result, { loaded: expectedName, persisted: expectedName, sameSlot: true, confirmed: true });
-  receipt.backupRestore = "PASS";
+  assert.deepEqual(result, {
+    loaded: backupRestoreName, persisted: backupRestoreName, sameSlot: true, confirmed: true,
+  });
 }
 
 async function checkSaveRestarts(page, previousPid, portableImport) {
@@ -275,6 +276,7 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
   if (failures.length > 1) {
     throw new AggregateError(failures, failures.map(error => error.message).join("\n"));
   }
+  return restartedPage;
 }
 
 try {
@@ -331,7 +333,20 @@ try {
   receipt.backupRestore = "FAIL";
   await verifyBackupRestore(restartedPage);
   receipt.managedAutobuyerRollback = "FAIL";
-  await checkSaveRestarts(restartedPage, restartedPid, portableImport);
+  const reloadedPage = await checkSaveRestarts(restartedPage, restartedPid, portableImport);
+  const backupAfterRestart = await withTimeout(() => reloadedPage.evaluate(async slot => {
+    const encoded = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
+    const root = GameSaveSerializer.deserialize(encoded);
+    return {
+      currentSlot: GameStorage.currentSlot,
+      persistedName: root?.saves?.[slot]?.options.saveFileName,
+      loadedName: player.options.saveFileName,
+    };
+  }, portableImport.slot), 15_000, "重启后读回已恢复的备份");
+  assert.deepEqual(backupAfterRestart, {
+    currentSlot: portableImport.slot, persistedName: backupRestoreName, loadedName: backupRestoreName,
+  });
+  receipt.backupRestore = "PASS";
 } catch (error) {
   receipt.failure = String(error.message);
   throw error;
