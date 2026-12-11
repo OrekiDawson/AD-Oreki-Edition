@@ -99,6 +99,7 @@ jobs:
           node scripts/复制器自动解锁测试.mjs
           node scripts/check_game_pace.mjs
           node --test scripts/tests/test_notation_sign.mjs
+          node --test scripts/tests/test_decoration_tween.mjs
           node --test scripts/tests/test_sha512_input.mjs
           node --test scripts/tests/超大数立方根测试.mjs
           node scripts/check_speed_stage.mjs

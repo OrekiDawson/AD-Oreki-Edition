@@ -437,80 +437,43 @@ ShadowViewport.prototype.getCTM = function() {
  * @param {SVGMatrix} newCTM
  */
 ShadowViewport.prototype.setCTM = function(newCTM) {
-  var willZoom = this.isZoomDifferent(newCTM),
+  var willZoom = this.isZoomDifferent(newCTM);
+  var willPan = this.isPanDifferent(newCTM);
+  if (!willZoom && !willPan) return;
+
+  if (willZoom && this.options.beforeZoom(
+    this.getRelativeZoom(),
+    this.computeRelativeZoom(newCTM.a)
+  ) === false) {
+    newCTM.a = newCTM.d = this.activeState.zoom;
+    willZoom = false;
+  }
+
+  if (willPan || willZoom) {
+    var originalPan = this.getPan();
+    var panOverride = this.options.beforePan(
+      { x: originalPan.x, y: originalPan.y },
+      { x: newCTM.e, y: newCTM.f },
+      newCTM.a
+    );
+
+    if (panOverride === false) {
+      newCTM.e = originalPan.x;
+      newCTM.f = originalPan.y;
+    } else if (Utils.isObject(panOverride)) {
+      if (panOverride.x === false) newCTM.e = originalPan.x;
+      else if (Utils.isNumber(panOverride.x)) newCTM.e = panOverride.x;
+      if (panOverride.y === false) newCTM.f = originalPan.y;
+      else if (Utils.isNumber(panOverride.y)) newCTM.f = panOverride.y;
+    }
     willPan = this.isPanDifferent(newCTM);
+  }
 
   if (willZoom || willPan) {
-    // Before zoom
-    if (willZoom) {
-      // If returns false then cancel zooming
-      if (
-        this.options.beforeZoom(
-          this.getRelativeZoom(),
-          this.computeRelativeZoom(newCTM.a)
-        ) === false
-      ) {
-        newCTM.a = newCTM.d = this.activeState.zoom;
-        willZoom = false;
-      } else {
-        this.updateCache(newCTM);
-        this.options.onZoom(this.getRelativeZoom());
-      }
-    }
-
-    // Before pan
-    if (willPan) {
-      var preventPan = this.options.beforePan(this.getPan(), {
-          x: newCTM.e,
-          y: newCTM.f
-        }),
-        // If prevent pan is an object
-        preventPanX = false,
-        preventPanY = false;
-
-      // If prevent pan is Boolean false
-      if (preventPan === false) {
-        // Set x and y same as before
-        newCTM.e = this.getPan().x;
-        newCTM.f = this.getPan().y;
-
-        preventPanX = preventPanY = true;
-      } else if (Utils.isObject(preventPan)) {
-        // Check for X axes attribute
-        if (preventPan.x === false) {
-          // Prevent panning on x axes
-          newCTM.e = this.getPan().x;
-          preventPanX = true;
-        } else if (Utils.isNumber(preventPan.x)) {
-          // Set a custom pan value
-          newCTM.e = preventPan.x;
-        }
-
-        // Check for Y axes attribute
-        if (preventPan.y === false) {
-          // Prevent panning on x axes
-          newCTM.f = this.getPan().y;
-          preventPanY = true;
-        } else if (Utils.isNumber(preventPan.y)) {
-          // Set a custom pan value
-          newCTM.f = preventPan.y;
-        }
-      }
-
-      // Update willPan flag
-      // Check if newCTM is still different
-      if ((preventPanX && preventPanY) || !this.isPanDifferent(newCTM)) {
-        willPan = false;
-      } else {
-        this.updateCache(newCTM);
-        this.options.onPan(this.getPan());
-      }
-    }
-
-    // Check again if should zoom or pan
-    if (willZoom || willPan) {
-      this.updateCTMOnNextFrame();
-    }
+    this.updateCache(newCTM);
+    if (willZoom) this.options.onZoom(this.getRelativeZoom());
+    if (willPan) this.options.onPan(this.getPan());
+    this.updateCTMOnNextFrame();
   }
 };
 
@@ -671,9 +634,9 @@ SvgPanZoom.prototype.init = function(svg, options) {
           return that.options.onZoom(scale);
         }
       },
-      beforePan: function(oldPoint, newPoint) {
+      beforePan: function(oldPoint, newPoint, approvedRealZoom) {
         if (that.viewport && that.options.beforePan) {
-          return that.options.beforePan(oldPoint, newPoint);
+          return that.options.beforePan(oldPoint, newPoint, approvedRealZoom);
         }
       },
       onPan: function(point) {
@@ -841,6 +804,10 @@ SvgPanZoom.prototype.handleMouseWheel = function(evt) {
     return;
   }
 
+  // A horizontal-only wheel gesture must remain available to the surrounding page.
+  var delta = Number.isFinite(evt.deltaY) ? evt.deltaY : 1;
+  if (delta === 0) return;
+
   if (this.options.preventMouseEventsDefault) {
     if (evt.preventDefault) {
       evt.preventDefault();
@@ -849,17 +816,15 @@ SvgPanZoom.prototype.handleMouseWheel = function(evt) {
     }
   }
 
-  // Default delta in case that deltaY is not available
-  var delta = evt.deltaY || 1,
-    timeDelta = Date.now() - this.lastMouseWheelEventTime,
+  var timeDelta = Date.now() - this.lastMouseWheelEventTime,
     divider = 3 + Math.max(0, 30 - timeDelta);
 
   // Update cache
   this.lastMouseWheelEventTime = Date.now();
 
   // Make empirical adjustments for browsers that give deltaY in pixels (deltaMode=0)
-  if ("deltaMode" in evt && evt.deltaMode === 0 && evt.wheelDelta) {
-    delta = evt.deltaY === 0 ? 0 : Math.abs(evt.wheelDelta) / evt.deltaY;
+  if (evt.deltaMode === 0 && evt.wheelDelta && Number.isFinite(evt.deltaY)) {
+    delta = Math.abs(evt.wheelDelta) / delta;
   }
 
   delta =

@@ -85,8 +85,25 @@ gh() {
       ;;
     *'/annotations?'*) printf '%s\n' '[[]]' ;;
     *'/issues/1/comments?'*) printf '%s\n' "${TEST_PR_COMMENTS:-[[]]}" ;;
-    *' graphql '*) jq -nc --arg sha "$TEST_REVIEW_SHA" '
-      [{data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads: {nodes: []}}}}}]' ;;
+    *' graphql '*)
+      [[ -z "${TEST_THREAD_LOG:-}" ]] || printf 'graphql\n' >> "$TEST_THREAD_LOG"
+      if [[ "$*" == *'endCursor=next'* ]]; then
+        case "${TEST_THREADS:-pass}" in
+          blocked) return 91 ;;
+          repeated) jq -nc --arg sha "$TEST_REVIEW_SHA" '
+            {data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads:
+              {nodes: [], pageInfo: {hasNextPage: true, endCursor: "next"}}}}}}' ;;
+          *) jq -nc --arg sha "$TEST_REVIEW_SHA" '
+            {data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads:
+              {nodes: [{isResolved: true}], pageInfo: {hasNextPage: false, endCursor: null}}}}}}' ;;
+        esac
+      else
+        jq -nc --arg sha "$TEST_REVIEW_SHA" --arg mode "${TEST_THREADS:-pass}" '
+          {data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads:
+            {nodes: [{isResolved: ($mode != "blocked")}],
+             pageInfo: {hasNextPage: ($mode != "pass"), endCursor: "next"}}}}}}'
+      fi
+      ;;
     *) echo "Unexpected GitHub API call: $*" >&2; return 1 ;;
   esac
 }
@@ -122,3 +139,19 @@ for entries in "$(dispositions MEMBER "$sha" '')" \
   [[ "$output" == *'Kody 主评论中有未处置的阻断发现'* ]]
 done
 echo 'PASS: current-head owner dispositions are indexed with exact-line semantics'
+
+thread_log="$temp_dir/thread-calls"
+if output="$(TEST_THREADS=blocked TEST_THREAD_LOG="$thread_log" bash "$root/scripts/check_kody_review.sh" "$sha" 1 2>&1)"; then
+  echo 'FAIL: unresolved thread satisfied gate' >&2
+  exit 1
+fi
+[[ "$output" == *'存在未解决线程'* && "$(wc -l < "$thread_log")" -eq 1 ]]
+: > "$thread_log"
+TEST_THREADS=paged TEST_THREAD_LOG="$thread_log" bash "$root/scripts/check_kody_review.sh" "$sha" 1
+[[ "$(wc -l < "$thread_log")" -eq 2 ]]
+if output="$(TEST_THREADS=repeated bash "$root/scripts/check_kody_review.sh" "$sha" 1 2>&1)"; then
+  echo 'FAIL: repeated cursor satisfied gate' >&2
+  exit 1
+fi
+[[ "$output" == *'分页没有前进'* ]]
+echo 'PASS: blocked first page stops immediately, valid pages are consumed, repeated cursor fails closed'

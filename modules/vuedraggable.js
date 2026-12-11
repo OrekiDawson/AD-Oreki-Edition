@@ -2246,7 +2246,9 @@ var draggableComponent = {
     getUnderlyingPotencialDraggableComponent: function getUnderlyingPotencialDraggableComponent(_ref) {
       var vue = _ref.__vue__;
 
-      if (!vue || !vue.$options || !isTransitionName(vue.$options._componentTag)) {
+      if (!vue) return;
+
+      if (!vue.$options || !isTransitionName(vue.$options._componentTag)) {
         if (!("realList" in vue) && vue.$children.length === 1 && "realList" in vue.$children[0]) return vue.$children[0];
         return vue;
       }

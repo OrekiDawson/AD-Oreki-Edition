@@ -5,14 +5,26 @@ on:
     branches: [main]
     paths: &android_paths
       - '.github/workflows/android-client-ci.yml'
+      - 'src-tauri/Cargo.toml'
+      - 'src-tauri/Cargo.lock'
+      - 'src-tauri/build.rs'
+      - 'src-tauri/capabilities/**'
+      - 'src-tauri/src/**'
+      - 'src-tauri/tauri.conf.json'
+      - 'src-tauri/tauri.conf.json5'
+      - 'src-tauri/Tauri.toml'
       - 'src-tauri/gen/android/**'
       - 'src-tauri/icons/android/**'
       - 'src-tauri/tauri.android.conf.json'
       - 'src-tauri/tauri.android.conf.json5'
       - 'src-tauri/Tauri.android.toml'
-      - 'src-tauri/src/android.rs'
-      - 'src-tauri/src/android/**'
+      - 'crates/oreki-core/Cargo.toml'
+      - 'crates/oreki-core/Cargo.lock'
+      - 'crates/oreki-core/src/**'
+      - 'VERSION'
       - 'src/core/storage/**'
+      - 'scripts/check_mod_version.py'
+      - 'scripts/prepare_tauri_assets.py'
       - 'scripts/font_assets.py'
       - 'scripts/oreki-native-fonts.css'
       - 'scripts/verify_android_candidate.py'
@@ -42,8 +54,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ inputs.mode == 'full' && 'android-gameplay-long-run' || format('android-client-ci-{0}', github.ref) }}
-  cancel-in-progress: ${{ inputs.mode != 'full' }}
+  group: ${{ inputs.mode == 'full' && 'android-gameplay-long-run' || format('android-client-{0}-{1}', inputs.mode || 'auto-build', github.ref) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   candidate:
