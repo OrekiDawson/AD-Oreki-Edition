@@ -643,3 +643,322 @@ test("自动机模板拒绝不存在的预设，并在直接输入时清除旧�
   expect(script).not.toContain("load name 旧树");
   expect(errors).toEqual([]);
 });
+
+test.describe("自动机积木模板拖放", () => {
+  test.use({ isMobile: false, viewport: { width: 1024, height: 720 } });
+
+  test("取消不改动脚本，模板展开和嵌套积木移动按实际落点写入", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    const initial = await page.evaluate(async () => {
+      GameIntervals.stop();
+      const { default: Docs } = await import("/src/components/tabs/automator/AutomatorDocsTemplateList.js");
+      const { default: Editor } = await import("/src/components/tabs/automator/AutomatorBlockEditor.js");
+      const { blockifyTextAutomator, AUTOMATOR_TYPE } = await import("/src/core/automator/index.js");
+      const source = 'notify "开头"\nif AM > 0 {\n  notify "分支"\n}\nif AM > 0 {\n  notify "目标"\n}\nnotify "结尾"';
+      const script = AutomatorBackend.newScript();
+      AutomatorBackend.saveScript(script.id, source);
+      ui.view.tabs.reality.automator.editorScriptID = script.id;
+      player.reality.automator.type = AUTOMATOR_TYPE.BLOCK;
+      BlockAutomator.updateEditor(source);
+      AutomatorData.blockTemplates = [{
+        name: "验证模板",
+        blocks: blockifyTextAutomator('if AM > 0 {\n  notify "模板"\n}\nnotify "追加"').blocks
+      }];
+      const fixture = new Vue({
+        render(createElement) {
+          return createElement("div", { attrs: { id: "template-drop-test" } }, [
+            createElement(Editor), createElement(Docs), createElement("div", { attrs: { id: "outside-drop" } })
+          ]);
+        }
+      }).$mount();
+      document.body.append(fixture.$el);
+      fixture.$children[1].update();
+      await Vue.nextTick();
+      window.templateDragEvents = [];
+      window.templateScriptWrites = 0;
+      const parseText = BlockAutomator.parseTextFromBlocks;
+      BlockAutomator.parseTextFromBlocks = function(...args) {
+        window.templateScriptWrites++;
+        return parseText.apply(this, args);
+      };
+      for (const type of ["start", "add", "end"]) {
+        fixture.$el.addEventListener(type, event => {
+          window.templateDragEvents.push([type, event.from.className, event.to.className]);
+        });
+      }
+      return { source, ids: BlockAutomator._idArray };
+    });
+    await page.addStyleTag({ content: `
+      #template-drop-test {
+        position: fixed; inset: 0; z-index: 100000; display: grid;
+        grid-template-columns: 46% 46%; gap: 16px; padding: 16px; background: white; touch-action: none;
+      }
+      #template-drop-test .c-automator-block-editor--container,
+      #template-drop-test .c-automator-block-editor { height: 600px; }
+      #template-drop-test .c-automator-blocks { min-height: 420px; padding-bottom: 20px; }
+      #template-drop-test .l-automator-nested-block { min-height: 90px; }
+      #template-drop-test .template-container { min-height: 100px; }
+      #template-drop-test #outside-drop { height: 60px; }
+    ` });
+
+    const readScript = () => page.evaluate(() => {
+      const script = player.reality.automator.scripts[ui.view.tabs.reality.automator.editorScriptID];
+      return { source: script.content, ids: BlockAutomator._idArray };
+    });
+    const template = page.locator("#template-drop-test .template-container .draggable-blocks");
+    const touch = await page.context().newCDPSession(page);
+    const dragBlock = async (block, target, arrivalSelector, verticalPosition = 0.75) => {
+      const source = await block.boundingBox();
+      const destination = await target.boundingBox();
+      const from = { x: source.x + 30, y: source.y + 12 };
+      const to = {
+        x: destination.x + 40,
+        y: destination.y + destination.height * verticalPosition,
+      };
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove", touchPoints: [{ x: from.x - 24, y: from.y }]
+      });
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+      if (arrivalSelector) await expect(target.locator(arrivalSelector)).toHaveCount(1);
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    const events = () => page.evaluate(() => window.templateDragEvents.map(([type]) => type));
+    await dragBlock(template, page.locator("#outside-drop"));
+    await expect.poll(events).toEqual(["start", "end"]);
+    expect(await readScript()).toEqual(initial);
+    expect(await page.evaluate(() => window.templateScriptWrites)).toBe(0);
+
+    const topLevel = page.locator("#template-drop-test .c-automator-blocks > .c-automator-block-row--container");
+    await expect(topLevel).toHaveCount(4);
+    const nested = topLevel.nth(1).locator(".l-automator-nested-block").first();
+    await dragBlock(template, nested, ":scope > .draggable-blocks");
+    await expect.poll(events).toEqual(["start", "end", "start", "add", "end"]);
+    await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(3);
+    await expect(topLevel).toHaveCount(4);
+
+    const beforeMove = await readScript();
+    const target = topLevel.nth(2).locator(".l-automator-nested-block").first();
+    // 固定源区在此次手势中的高度，避免移除拖动项后下面的目标区离开指针位置。
+    await nested.evaluate(list => { list.style.minHeight = `${list.offsetHeight}px`; });
+    await dragBlock(nested.locator(":scope > .c-automator-block-row--container").first(),
+      target, ":scope > .sortable-ghost", 0.55);
+    await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
+    await expect(target.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
+    await expect(topLevel).toHaveCount(4);
+    const moved = await readScript();
+    expect(moved.source).toMatch(/"目标"\n\tNOTIFY "分支"\n\}/u);
+    expect(moved.source.match(/"分支"/gu)).toHaveLength(1);
+    expect(new Set(moved.ids.filter(Number.isInteger))).toEqual(new Set(beforeMove.ids.filter(Number.isInteger)));
+    expect(await page.evaluate(() => window.templateScriptWrites)).toBe(2);
+
+    const mainList = page.locator("#template-drop-test .c-automator-blocks");
+    await dragBlock(template, mainList, ":scope > .draggable-blocks", 0.98);
+    await expect(topLevel).toHaveCount(6);
+    await expect(template).toHaveCount(1);
+    const result = await readScript();
+    expect(result.source.match(/"模板"/gu)).toHaveLength(2);
+    expect(result.source.match(/"追加"/gu)).toHaveLength(2);
+    expect(result.source.match(/"(?:开头|目标|分支|结尾)"/gu)).toEqual(['"开头"', '"目标"', '"分支"', '"结尾"']);
+    const ids = result.ids.filter(Number.isInteger);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.filter(id => moved.ids.includes(id))).toEqual(moved.ids.filter(Number.isInteger));
+    expect(await page.evaluate(() => window.templateScriptWrites)).toBe(3);
+    expect(errors).toEqual([]);
+  });
+});
+
+test("自动机拒绝负金额、倍数和时长，保留零阈值和超大金额精度", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile } = await import("/src/core/automator/compiler.js");
+    Object.defineProperty(Autobuyer.bigCrunch, "isUnlocked", { value: true });
+    Object.defineProperty(EternityMilestone.bigCrunchModes, "isReached", { value: true });
+    const buyer = Autobuyer.bigCrunch;
+    const invalid = ["auto infinity -2e5 IP", "auto infinity -1 x highest", "auto infinity -1 seconds"];
+    const settings = () => [buyer.isActive, buyer.mode, buyer.time, buyer.amount.toString(), buyer.xHighest.toString()];
+    const previous = settings();
+    const errors = invalid.map(text => {
+      const attempt = compile(text);
+      attempt.compiled?.[0].run();
+      return { errors: attempt.errors.map(error => error.info), compiled: Boolean(attempt.compiled) };
+    });
+    const afterInvalid = settings();
+    const zero = compile("auto infinity 0 IP");
+    const large = compile("auto infinity 2e500 IP");
+    large.compiled?.[0].run();
+    return { errors, previous, afterInvalid, zero: zero.errors, largeWritten: buyer.amount.eq(new Decimal("2e500")) };
+  });
+  for (const attempt of result.errors) {
+    expect(attempt).toEqual({ errors: ["自动购买器阈值不能为负数"], compiled: false });
+  }
+  expect(result.afterInvalid).toEqual(result.previous);
+  expect(result.zero).toEqual([]);
+  expect(result.largeWritten).toBe(true);
+});
+
+test("刷永恒次数模板生成可编译的有限超大阈值", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const thresholds = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { ScriptTemplate, SCRIPT_TEMPLATE_NAMES } = await import("/src/core/automator/script-templates.js");
+    const { compile } = await import("/src/core/automator/compiler.js");
+    Object.defineProperty(Autobuyer.bigCrunch, "isUnlocked", { value: true });
+    Object.defineProperty(EternityMilestone.bigCrunchModes, "isReached", { value: true });
+    let startingIP;
+    Object.defineProperty(Currency.infinityPoints, "startingValue", { get: () => startingIP });
+    return ["0", "1", "1e130"].map(value => {
+      startingIP = new Decimal(value);
+      const template = new ScriptTemplate({
+        treeStudies: "11",
+        treeNowait: true,
+        crunchesPerEternity: 1,
+        eternities: new Decimal(1000)
+      }, SCRIPT_TEMPLATE_NAMES.grindEternities);
+      const command = template.lines.find(line => line.startsWith("auto infinity"));
+      return { command, errors: compile(command).errors.map(error => error.info) };
+    });
+  });
+  expect(thresholds).toEqual([
+    { command: "auto infinity 8.99e308 x highest", errors: [] },
+    { command: "auto infinity 8.99e308 x highest", errors: [] },
+    { command: "auto infinity 8.99e178 x highest", errors: [] },
+  ]);
+});
+
+test("同一已编译自动机条件会核对运行时的货币解锁状态", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const attempts = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile } = await import("/src/core/automator/compiler.js");
+    const pushes = [];
+    const originalPush = AutomatorBackend.push;
+    const originalTheorems = V.spaceTheorems;
+    try {
+      V.spaceTheorems = 0;
+      const script = 'if space theorems > 0 {\n  notify "已可使用空间定理"\n}';
+      const { errors, compiled } = compile(script);
+      if (errors.length !== 0) throw new Error(JSON.stringify(errors));
+      AutomatorBackend.push = commands => pushes.push(commands.length);
+      const run = () => compiled[0].run({ commandState: null });
+      const before = run();
+      V.spaceTheorems = 2;
+      const after = run();
+      V.spaceTheorems = 0;
+      const again = run();
+      return { before, after, again, pushed: pushes, next: AUTOMATOR_COMMAND_STATUS.NEXT_INSTRUCTION,
+        stay: AUTOMATOR_COMMAND_STATUS.SAME_INSTRUCTION };
+    } finally {
+      V.spaceTheorems = originalTheorems;
+      AutomatorBackend.push = originalPush;
+    }
+  });
+  expect(attempts.before).toBe(attempts.next);
+  expect(attempts.after).toBe(attempts.stay);
+  expect(attempts.again).toBe(attempts.next);
+  expect(attempts.pushed).toEqual([1]);
+});
+
+test("孤立右括号不会让积木预检抛错或把损坏脚本当成空白脚本", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const outcomes = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile, blockifyTextAutomator } = await import("/src/core/automator/compiler.js");
+    const conversions = ["", "# 仅有注释", "}", '}\nnotify "不能截断保存"', 'notify "可转换"'].map(script => {
+      const blockified = blockifyTextAutomator(script);
+      return {
+        hasErrors: compile(script, true).errors.length > 0,
+        rejected: BlockAutomator.hasUnparsableCommands(script),
+        blocks: blockified.blocks.length,
+      };
+    });
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    AutomatorTextUI.initialize();
+    const script = AutomatorBackend.newScript();
+    const broken = '}\nnotify "不能截断保存"';
+    AutomatorBackend.saveScript(script.id, broken);
+    AutomatorTextUI.editor.setValue(broken);
+    player.reality.automator.type = AUTOMATOR_TYPE.TEXT;
+    AutomatorBackend.changeModes(script.id);
+    return {
+      conversions,
+      modePreserved: player.reality.automator.type === AUTOMATOR_TYPE.TEXT,
+      textPreserved: player.reality.automator.scripts[script.id].content === broken,
+    };
+  });
+  expect(outcomes.modePreserved).toBe(true);
+  expect(outcomes.textPreserved).toBe(true);
+  expect(outcomes.conversions).toEqual([
+    { hasErrors: false, rejected: false, blocks: 0 },
+    { hasErrors: false, rejected: false, blocks: 1 },
+    { hasErrors: true, rejected: true, blocks: 0 },
+    { hasErrors: true, rejected: true, blocks: 0 },
+    { hasErrors: false, rejected: false, blocks: 1 },
+  ]);
+});
+
+test("模式切换按钮拒绝部分可转换的损坏脚本并保留撤销记录", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const source = 'notify "第一行"\n}\nnotify "最后一行"';
+  const valid = 'notify "第一行"\nnotify "最后一行"';
+  const id = await page.evaluate(async ({ source, valid }) => {
+    GameIntervals.stop();
+    const { blockifyTextAutomator } = await import("/src/core/automator/compiler.js");
+    const partial = blockifyTextAutomator(source);
+    if (!partial.hasSyntaxErrors || partial.blocks.length === 0) throw new Error("用例没有生成部分积木");
+
+    const { default: ModeSwitch } = await import("/src/components/tabs/automator/AutomatorModeSwitch.js");
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    const script = AutomatorBackend.newScript();
+    player.reality.automator.state.editorScript = script.id;
+    player.reality.automator.type = AUTOMATOR_TYPE.TEXT;
+    player.options.confirmations.switchAutomatorMode = false;
+    AutomatorTextUI.initialize();
+    AutomatorTextUI.editor.setValue(source);
+    AutomatorBackend.saveScript(script.id, source);
+    AutomatorData.undoBuffer = [valid];
+    AutomatorData.redoBuffer = ['notify "重做"'];
+    const Switch = Vue.extend(ModeSwitch);
+    const widget = new Switch().$mount();
+    widget.update();
+    const holder = document.createElement("div");
+    holder.id = "automator-mode-switch-test";
+    holder.style.cssText = "position:fixed;left:16px;top:16px;z-index:100000";
+    holder.append(widget.$el);
+    document.body.append(holder);
+    return script.id;
+  }, { source, valid });
+
+  const button = page.locator("#automator-mode-switch-test button");
+  await button.click();
+  const state = () => page.evaluate(id => ({
+    textMode: player.reality.automator.type === AUTOMATOR_TYPE.TEXT,
+    source: player.reality.automator.scripts[id].content,
+    undo: AutomatorData.undoBuffer,
+    redo: AutomatorData.redoBuffer,
+  }), id);
+  expect(await state()).toEqual({ textMode: true, source, undo: [valid], redo: ['notify "重做"'] });
+
+  await page.evaluate(() => { player.options.confirmations.switchAutomatorMode = true; });
+  await button.click();
+  expect(await page.evaluate(() => Modal.switchAutomatorEditorMode.isOpen)).toBe(false);
+  expect(await state()).toEqual({ textMode: true, source, undo: [valid], redo: ['notify "重做"'] });
+
+  await page.evaluate(async ({ id, valid }) => {
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    AutomatorTextUI.editor.setValue(valid);
+    AutomatorBackend.saveScript(id, valid);
+    AutomatorData.recalculateErrors();
+  }, { id, valid });
+  await button.click();
+  expect(await state()).toEqual({ textMode: false, source: valid, undo: [], redo: [] });
+});

@@ -42,8 +42,7 @@ export default {
       this.isCurrentlyBlocks = player.reality.automator.type === AUTOMATOR_TYPE.BLOCK;
     },
     toggleAutomatorMode() {
-      AutomatorBackend.changeModes(this.currentScriptID);
-      this.callback?.();
+      if (AutomatorBackend.changeModes(this.currentScriptID)) this.callback?.();
     }
   },
   template: `

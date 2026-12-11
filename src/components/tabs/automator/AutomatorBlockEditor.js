@@ -15,7 +15,7 @@ export default {
         return this.$viewModel.tabs.reality.automator.lines;
       },
       set(value) {
-        this.$viewModel.tabs.reality.automator.lines = value;
+        this.$viewModel.tabs.reality.automator.lines = BlockAutomator.expandDroppedTemplate(value);
       }
     },
     numberOfLines() {
@@ -40,9 +40,10 @@ export default {
       BlockAutomator.previousScrollPosition = this.$refs.blockEditorElement.scrollTop;
       BlockAutomator.gutter.style.bottom = `${BlockAutomator.editor.scrollTop}px`;
     },
-    parseRequest() {
+    parseRequest(change) {
+      // 跨列表拖放由接收列表保存，源列表收到 removed 时无需重复写入。
+      if (change?.removed) return;
       BlockAutomator.updateIdArray();
-      AutomatorData.recalculateErrors();
       BlockAutomator.parseTextFromBlocks();
     },
     updateBlock(block, id) {
@@ -88,7 +89,7 @@ export default {
         group="code-blocks"
         class="c-automator-blocks"
         ghost-class="c-automator-block-row-ghost"
-        @end="parseRequest"
+        @change="parseRequest"
         data-v-automator-block-editor
       >
         <AutomatorBlockSingleRow
@@ -122,6 +123,20 @@ export const BlockAutomator = {
   set lines(arr) {
     ui.view.tabs.reality.automator.lines = arr;
     this.updateIdArray();
+  },
+
+  expandDroppedTemplate(lines) {
+    const index = lines.findIndex(block => Array.isArray(block.templateBlocks));
+    if (index === -1) return lines;
+
+    // Allocate IDs for each copy, including commands inside conditions and loops.
+    const copyBlock = block => {
+      const copy = { ...block, id: UIID.next() };
+      if (block.nested) copy.nest = block.nest.map(copyBlock);
+      return copy;
+    };
+    const template = lines[index].templateBlocks.map(copyBlock);
+    return [...lines.slice(0, index), ...template, ...lines.slice(index + 1)];
   },
 
   get currentBlockId() {
@@ -159,7 +174,7 @@ export const BlockAutomator = {
 
   hasUnparsableCommands(text) {
     const blockified = blockifyTextAutomator(text);
-    return blockified.validatedBlocks !== blockified.visitedBlocks;
+    return blockified.hasSyntaxErrors || blockified.validatedBlocks !== blockified.visitedBlocks;
   },
 
   generateText(block, indentation = 0) {

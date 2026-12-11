@@ -5,8 +5,10 @@ export const GameIntervals = (function() {
     let id = -1;
     let firstId = -1;
     let requested = false;
+    let generation = 0;
     const startRepeating = () => {
       id = setInterval(handler, typeof timeout === "function" ? timeout() : timeout);
+      generation++;
     };
     const arm = () => {
       if (suspended || !requested || id !== -1 || firstId !== -1) return;
@@ -43,6 +45,9 @@ export const GameIntervals = (function() {
       },
       get isRequested() {
         return requested;
+      },
+      get generation() {
+        return generation;
       },
       stop() {
         // This stops the interval if it isn't already stopped,

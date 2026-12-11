@@ -156,9 +156,7 @@ export class Modal {
 
   static hide() {
     if (!GameUI.initialized) return;
-    ui.view.modal.queue.shift();
-    if (ui.view.modal.queue.length === 0) ui.view.modal.current = undefined;
-    else ui.view.modal.current = ui.view.modal.queue[0];
+    ui.view.modal.queue[0]?.removeFromQueue();
     ui.view.modal.cloudConflict = [];
   }
 
@@ -332,9 +330,8 @@ function getSaveInfo(save) {
 Modal.message = new class extends Modal {
   show(text, props = {}, messagePriority = 0) {
     if (!GameUI.initialized) return;
-    // It might be zero, so explicitly check for undefined
-    if (this.currPriority === undefined) this.currPriority = messagePriority;
-    else if (messagePriority < this.currPriority) return;
+    if (this.currPriority !== undefined && messagePriority < this.currPriority) return;
+    this.currPriority = messagePriority;
 
     super.show();
     this.message = text;
@@ -344,9 +341,8 @@ Modal.message = new class extends Modal {
     if (props.closeEvent) this.applyCloseListeners(props.closeEvent);
   }
 
-  hide() {
-    EventHub.ui.offAll(this._component);
+  removeFromQueue() {
     this.currPriority = undefined;
-    Modal.hide();
+    super.removeFromQueue();
   }
 }(MessageModal, 2);
