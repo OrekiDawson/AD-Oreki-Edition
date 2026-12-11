@@ -29,6 +29,8 @@
 //   Android 侧同步事项登记在 #164，不能仅凭本文件声称双端已完成。
 // ---------------------------------------------------------------------------
 
+import { sha512_256 } from "../../modules/sha512.js";
+
 import { createDeferredReleaseCleanup, isUniqueLegacySave, managedSaveKey } from "./storage/oreki-managed-save-identity.js";
 
 const TAG = "OREKI_MANAGED_AUTO";
@@ -652,6 +654,90 @@ export function releaseAll({ autobuyers = null } = {}) {
   return released > 0;
 }
 
+function rollbackSnapshotStorageKey(saveKey) {
+  return originalStorageKey(saveKey) + ":snapshots";
+}
+
+function snapshotFingerprint(save) {
+  return sha512_256(JSON.stringify([save.records.gameCreatedTime, save.lastUpdate, save.auto]));
+}
+
+function readRollbackSnapshots(key) {
+  try {
+    const saved = JSON.parse(globalThis.localStorage?.getItem(key) ?? "null");
+    if (Array.isArray(saved?.pending)) {
+      const isSnapshot = entry => Number.isSafeInteger(entry?.revision) && entry.revision > 0 &&
+        typeof entry.fingerprint === "string" && entry.fields && typeof entry.fields === "object" &&
+        !Array.isArray(entry.fields);
+      return {
+        confirmed: isSnapshot(saved.confirmed) ? saved.confirmed : null,
+        pending: saved.pending.filter(isSnapshot),
+      };
+    }
+  } catch (e) { /* 旧格式或损坏快照交由原有恢复路径处理 */ }
+  return { confirmed: null, pending: [] };
+}
+
+function writeRollbackSnapshots(key, state) {
+  try {
+    if (!state.confirmed && state.pending.length === 0) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, JSON.stringify(state));
+  } catch (e) { /* 设备存储不可用时仍保留原有槽位恢复记录 */ }
+}
+
+export function readSavedAutobuyerRollback(save, slot) {
+  if (!save?.auto || !Number.isFinite(save.records?.gameCreatedTime) || !Number.isInteger(slot)) return null;
+  const saveKey = slot + ":" + save.records.gameCreatedTime;
+  const ledger = readRollbackSnapshots(rollbackSnapshotStorageKey(saveKey));
+  if (!ledger.confirmed && ledger.pending.length === 0) return null;
+  const fingerprint = snapshotFingerprint(save);
+  // Android 进程可能在设备事务完成而 JS 尚未收到回执时退出。
+  const matched = ledger.pending.findLast(item => item?.fingerprint === fingerprint) ??
+    (ledger.confirmed?.fingerprint === fingerprint ? ledger.confirmed : null);
+  return matched ? { saveKey, fields: matched.fields } : null;
+}
+
+export function restoreSavedAutobuyerRollback(snapshot) {
+  const key = managedSaveKey();
+  if (key === null) return;
+  STATE.originalRecords.delete(key);
+  if (snapshot?.saveKey !== key) return;
+  const record = readOriginalRecord(key);
+  STATE.originalRecords.set(key, { ...record, fields: snapshot.fields });
+}
+
+export function captureManagedAutobuyersSave(save) {
+  const saveKey = managedSaveKey();
+  if (saveKey === null || !save?.auto) return null;
+  const clearRelease = releasedRecords.capture(save.auto);
+  const record = STATE.originalRecords.get(saveKey);
+  const key = rollbackSnapshotStorageKey(saveKey);
+  const ledger = readRollbackSnapshots(key);
+  if (!clearRelease && !record && !ledger.confirmed && ledger.pending.length === 0) return null;
+
+  const snapshot = {
+    revision: ledger.pending.reduce((highest, item) => Math.max(highest, item.revision),
+      ledger.confirmed?.revision ?? 0) + 1,
+    fingerprint: snapshotFingerprint(save),
+    fields: JSON.parse(JSON.stringify(record?.fields ?? {})),
+  };
+  ledger.pending.push(snapshot);
+  writeRollbackSnapshots(key, ledger);
+
+  return success => {
+    const current = readRollbackSnapshots(key);
+    current.pending = current.pending.filter(item =>
+      item.revision !== snapshot.revision || item.fingerprint !== snapshot.fingerprint);
+    if (success && (!current.confirmed || snapshot.revision > current.confirmed.revision)) {
+      current.confirmed = snapshot;
+      current.pending = current.pending.filter(item => item.revision > snapshot.revision);
+    }
+    writeRollbackSnapshots(key, current);
+    if (success) clearRelease?.();
+  };
+}
+
+// 保持脚本夹具可以直接核对释放回执，不依赖实际存档实现。
 export function captureReleasedAutobuyersSave(owner) {
   return releasedRecords.capture(owner);
 }
