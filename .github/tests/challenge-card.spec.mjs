@@ -94,3 +94,45 @@ test("永恒挑战满级后移除下一档目标，仍显示完成次数", async
   await expect(box.getByText(/目标：/u)).toHaveCount(0);
   await expect(box.getByText("下一级", { exact: true })).toHaveCount(0);
 });
+
+test("揭示隐藏研究后立刻离开仍保留隐藏成就", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const state = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: SecretTimeStudy } = await import("/src/components/tabs/time-studies/SecretTimeStudy.js");
+    const study = new (Vue.extend(SecretTimeStudy))({
+      propsData: { setup: { top: 0, left: 0 } },
+    }).$mount();
+    document.body.append(study.$el);
+    const unlockedBefore = SecretAchievement(21).isUnlocked;
+    study.$el.click();
+    study.$destroy();
+    study.$el.remove();
+    return {
+      unlockedBefore,
+      revealSaved: player.secretUnlocks.viewSecretTS,
+      unlockedAfter: SecretAchievement(21).isUnlocked,
+    };
+  });
+  expect(state).toEqual({ unlockedBefore: false, revealSaved: true, unlockedAfter: true });
+});
+
+test("旧档已揭示隐藏研究时补领未结算的成就", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const state = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: SecretTimeStudy } = await import("/src/components/tabs/time-studies/SecretTimeStudy.js");
+    // 旧实现会在过渡前保存揭示标记，但此时还没有提交成就。
+    player.secretUnlocks.viewSecretTS = true;
+    const unlockedBefore = SecretAchievement(21).isUnlocked;
+    const study = new (Vue.extend(SecretTimeStudy))({
+      propsData: { setup: { top: 0, left: 0 } },
+    }).$mount();
+    const unlockedAfter = SecretAchievement(21).isUnlocked;
+    study.$destroy();
+    return { unlockedBefore, unlockedAfter };
+  });
+  expect(state).toEqual({ unlockedBefore: false, unlockedAfter: true });
+});
