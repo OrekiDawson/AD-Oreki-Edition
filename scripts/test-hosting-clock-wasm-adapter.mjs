@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createWasmHostingClock } from "../src/core/oreki-hosting-clock-wasm.js";
 import {
   OFFLINE_SIMULATION_MODE, installWasmOfflineSimulationPolicy, offlineSimulationMode,
-  installWasmOfflineTickBudget, offlineSimulationTicks, offlineTickLimit,
+  installWasmOfflineBudget, offlineSimulationTicks, offlineTickLimit, offlineTimeToStoreMs,
 } from "../src/core/storage/oreki-offline-simulation-policy.js";
 
 const wasm = await readFile(process.argv[2] ?? new URL(
@@ -37,7 +37,7 @@ try {
   assert.deepEqual(values.map(offlineSimulationMode), baseline);
 
   const elapsedValues = [0, 32.99, 33, 49.99, 50, 10_000.25, 50_000, 90_000_000, ...values.slice(11)];
-  installWasmOfflineTickBudget(first);
+  installWasmOfflineBudget(first);
   for (const elapsedMs of elapsedValues) {
     for (const speed of [1, 21, 3_000, 100_000]) {
       for (const cap of [0, 50, 240, 100_000, 2_000_000]) {
@@ -50,6 +50,16 @@ try {
         assert.equal(offlineSimulationTicks(scaled, speed, cap, true), 50);
         assert.equal(offlineTickLimit(elapsedMs, cap), Math.min(cap, Math.floor(elapsedMs / 33), 1e6));
       }
+    }
+  }
+
+  for (const elapsed of elapsedValues.filter(value => value >= 0)) {
+    for (const stored of [0, 9_300, 9_930, 10_000, 10_030]) {
+      const capacity = 10_000;
+      const efficiency = 0.7;
+      const previous = Math.min(elapsed, Math.max(0, (capacity - stored) / efficiency));
+      assert.equal(first.offlineTimeToStoreMs(elapsed, stored, capacity, efficiency), previous);
+      assert.equal(offlineTimeToStoreMs(elapsed, stored, capacity, efficiency), previous);
     }
   }
 
@@ -67,13 +77,16 @@ try {
     assert.equal(offlineSimulationMode(50000), OFFLINE_SIMULATION_MODE.FULL);
     assert.equal(calls, 1);
     assert.equal(warnings.length, 1);
-    installWasmOfflineTickBudget({ offlineSimulationTicks: () => Infinity });
+    installWasmOfflineBudget({ offlineSimulationTicks: () => Infinity });
     assert.equal(offlineSimulationTicks(60, 1, 100, false), 100);
     assert.equal(offlineTickLimit(33, 240), 1);
     assert.equal(warnings.length, 2);
+    installWasmOfflineBudget({ offlineTimeToStoreMs: elapsed => elapsed + 1 });
+    assert.equal(offlineTimeToStoreMs(1_000, 9_930, 10_000, 0.7), 100);
+    assert.equal(warnings.length, 3);
   } finally {
     installWasmOfflineSimulationPolicy(null);
-    installWasmOfflineTickBudget(null);
+    installWasmOfflineBudget(null);
     console.warn = previousWarn;
   }
 } finally {

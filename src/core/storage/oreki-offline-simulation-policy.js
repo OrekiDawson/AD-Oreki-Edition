@@ -5,25 +5,25 @@ export const OFFLINE_SIMULATION_MODE = Object.freeze({
 });
 
 let wasmPolicy = null;
-let wasmTickBudget = null;
+let wasmOfflineBudget = null;
 
 export function installWasmOfflineSimulationPolicy(policy) {
   wasmPolicy = policy;
 }
 
-export function installWasmOfflineTickBudget(budget) {
-  wasmTickBudget = budget;
+export function installWasmOfflineBudget(budget) {
+  wasmOfflineBudget = budget;
 }
 
-function takeWasmTickBudget(operation, args) {
-  if (!wasmTickBudget || !args.every(Number.isFinite)) return null;
+function takeWasmBudget(operation, args, limit = Infinity) {
+  if (!wasmOfflineBudget || !args.every(Number.isFinite)) return null;
   try {
-    const ticks = wasmTickBudget[operation](...args);
-    if (Number.isFinite(ticks)) return ticks;
-    throw new RangeError("共享核心返回无效的离线间隔数");
+    const budget = wasmOfflineBudget[operation](...args);
+    if (Number.isFinite(budget) && (limit === Infinity || (budget >= 0 && budget <= limit))) return budget;
+    throw new RangeError("共享核心返回无效的离线预算");
   } catch (error) {
-    wasmTickBudget = null;
-    console.warn("共享间隔预算不可用，继续沿用浏览器兼容预算", error);
+    wasmOfflineBudget = null;
+    console.warn("共享离线预算不可用，继续沿用浏览器兼容预算", error);
     return null;
   }
 }
@@ -33,12 +33,12 @@ function compatibilityTickLimit(simulatedMs, configuredTicks) {
 }
 
 export function offlineTickLimit(simulatedMs, configuredTicks) {
-  return takeWasmTickBudget("offlineTickLimit", [Number(simulatedMs), Number(configuredTicks)]) ??
+  return takeWasmBudget("offlineTickLimit", [Number(simulatedMs), Number(configuredTicks)]) ??
     compatibilityTickLimit(simulatedMs, configuredTicks);
 }
 
 export function offlineSimulationTicks(scaledSeconds, speedFactor, configuredTicks, fast) {
-  const budget = takeWasmTickBudget("offlineSimulationTicks", [
+  const budget = takeWasmBudget("offlineSimulationTicks", [
     scaledSeconds, speedFactor, Number(configuredTicks), Number(Boolean(fast)),
   ]);
   if (budget !== null) return budget;
@@ -46,6 +46,11 @@ export function offlineSimulationTicks(scaledSeconds, speedFactor, configuredTic
   const naturalTicks = Math.floor(scaledSeconds / speedFactor * 20);
   const limit = compatibilityTickLimit(1_000 * scaledSeconds / speedFactor, configuredTicks);
   return naturalTicks > limit ? limit : naturalTicks;
+}
+
+export function offlineTimeToStoreMs(elapsedMs, storedMs, capacityMs, efficiency) {
+  return takeWasmBudget("offlineTimeToStoreMs", [elapsedMs, storedMs, capacityMs, efficiency], elapsedMs) ??
+    Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
 }
 
 export function offlineSimulationMode(remainingMs) {
