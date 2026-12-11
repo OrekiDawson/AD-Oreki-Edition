@@ -165,3 +165,39 @@ test("天神地图忽略缺失和不可逆的矩阵，恢复后继续响应", as
   expect(observed.recovered.pan.y - observed.original.pan.y).toBeCloseTo(20);
   expect(observed.recovered.zoom).toBe(observed.original.zoom);
 });
+
+test("无效按下不参与双击，恢复后的首次有效按下可拖动", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const svg = document.querySelector("#map");
+    const map = createMap(svg, { fit: false, center: false });
+    const getScreenMatrix = svg.getScreenCTM.bind(svg);
+    const initial = map.getZoom();
+    function mouse(type, point, detail = 1) {
+      svg.dispatchEvent(new MouseEvent(type, {
+        button: 0, clientX: point.x, clientY: point.y, detail, bubbles: true, cancelable: true,
+      }));
+    }
+
+    const start = { x: 80, y: 80 };
+    const end = { x: 110, y: 95 };
+    svg.getScreenCTM = () => null;
+    mouse("mousedown", start);
+    mouse("mouseup", start);
+    svg.getScreenCTM = getScreenMatrix;
+    mouse("mousedown", start, 2);
+    mouse("mousemove", end, 0);
+    mouse("mouseup", end, 2);
+    const afterDrag = { pan: map.getPan(), zoom: map.getZoom() };
+
+    mouse("mousedown", end);
+    mouse("mouseup", end);
+    mouse("mousedown", end, 2);
+    mouse("mouseup", end, 2);
+    return { initial, afterDrag, afterDoubleClick: map.getZoom() };
+  });
+  expect(result.afterDrag.zoom).toBe(result.initial);
+  expect(result.afterDrag.pan.x).toBeCloseTo(30);
+  expect(result.afterDrag.pan.y).toBeCloseTo(15);
+  expect(result.afterDoubleClick).toBeGreaterThan(result.initial);
+});

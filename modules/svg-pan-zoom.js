@@ -676,18 +676,21 @@ SvgPanZoom.prototype.setupHandlers = function() {
   var that = this,
     prevEvt = null; // use for touchstart event to detect double tap
 
+  function handlePointerDown(evt) {
+    var point = SvgUtils.getEventPoint(evt, that.svg);
+    if (!point) {
+      prevEvt = null;
+      return;
+    }
+    var result = that.handleMouseDown(evt, prevEvt, point);
+    prevEvt = evt;
+    return result;
+  }
+
   this.eventListeners = {
     // Mouse down group
-    mousedown: function(evt) {
-      var result = that.handleMouseDown(evt, prevEvt);
-      prevEvt = evt;
-      return result;
-    },
-    touchstart: function(evt) {
-      var result = that.handleMouseDown(evt, prevEvt);
-      prevEvt = evt;
-      return result;
-    },
+    mousedown: handlePointerDown,
+    touchstart: handlePointerDown,
 
     // Mouse up group
     mouseup: function(evt) {
@@ -997,8 +1000,9 @@ SvgPanZoom.prototype.reset = function() {
  * See handleMouseDown() for alternate detection method
  *
  * @param {Event} evt
+ * @param {SVGPoint} point
  */
-SvgPanZoom.prototype.handleDblClick = function(evt) {
+SvgPanZoom.prototype.handleDblClick = function(evt, point) {
   if (this.options.preventMouseEventsDefault) {
     if (evt.preventDefault) {
       evt.preventDefault();
@@ -1023,16 +1027,17 @@ SvgPanZoom.prototype.handleDblClick = function(evt) {
     zoomFactor = (1 + this.options.zoomScaleSensitivity) * 2;
   }
 
-  var point = SvgUtils.getEventPoint(evt, this.svg);
-  if (point) this.zoomAtPoint(zoomFactor, point);
+  this.zoomAtPoint(zoomFactor, point);
 };
 
 /**
  * Handle click event
  *
  * @param {Event} evt
+ * @param {Event|null} prevEvt
+ * @param {SVGPoint} point
  */
-SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt) {
+SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt, point) {
   if (this.options.preventMouseEventsDefault) {
     if (evt.preventDefault) {
       evt.preventDefault();
@@ -1041,15 +1046,11 @@ SvgPanZoom.prototype.handleMouseDown = function(evt, prevEvt) {
     }
   }
 
-  Utils.mouseAndTouchNormalize(evt, this.svg);
-
-  // Double click detection; more consistent than ondblclick
-  if (this.options.dblClickZoomEnabled && Utils.isDblClick(evt, prevEvt)) {
-    this.handleDblClick(evt);
+  // A browser click count can also include presses skipped while the map was hidden.
+  if (this.options.dblClickZoomEnabled && prevEvt && Utils.isDblClick(evt, prevEvt)) {
+    this.handleDblClick(evt, point);
   } else {
     // Pan mode
-    var point = SvgUtils.getEventPoint(evt, this.svg);
-    if (!point) return;
     this.state = "pan";
     this.firstEventCTM = this.viewport.getCTM();
     this.stateOrigin = point.matrixTransform(this.firstEventCTM.inverse());
