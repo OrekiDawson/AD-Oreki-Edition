@@ -63,3 +63,34 @@ test("绕点缩放先核对原平移，再一次提交获准的矩阵", async ({
   expect(observation.calls[1].pan).toEqual(observation.final);
   expect(observation.finalZoom).toBeCloseTo(observation.beforeZoom * 1.5);
 });
+
+test("贴边缩小时按获准的新倍率应用数值限位", async ({ page }) => {
+  const observation = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const map = createMap(document.querySelector("#map"), { fit: false, center: false });
+    map.zoom(1.5);
+    const { width, height, viewBox } = map.getSizes();
+    const boundary = scale => ({
+      x: width - (viewBox.x + viewBox.width) * scale,
+      y: height - (viewBox.y + viewBox.height) * scale,
+    });
+    const oldPan = boundary(map.getSizes().realZoom);
+    map.pan(oldPan);
+
+    let callback;
+    map.setBeforePan((original, requested, approvedScale) => {
+      const previousScale = map.getSizes().realZoom;
+      const limited = boundary(approvedScale ?? previousScale);
+      callback = { original, requested, approvedScale, previousScale };
+      return limited;
+    });
+    map.zoomAtPointBy(0.85, { x: 0, y: 0 });
+    const scale = map.getSizes().realZoom;
+    return { oldPan, callback, scale, expected: boundary(scale), final: map.getPan() };
+  });
+  expect(observation.callback.original).toEqual(observation.oldPan);
+  expect(observation.callback.approvedScale).toBeCloseTo(observation.scale);
+  expect(observation.callback.previousScale).toBeGreaterThan(observation.scale);
+  expect(observation.callback.requested.x).toBeLessThan(observation.expected.x);
+  expect(observation.final).toEqual(observation.expected);
+});

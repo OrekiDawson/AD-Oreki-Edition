@@ -449,11 +449,12 @@ ShadowViewport.prototype.setCTM = function(newCTM) {
     willZoom = false;
   }
 
-  if (willPan) {
+  if (willPan || willZoom) {
     var originalPan = this.getPan();
     var panOverride = this.options.beforePan(
       { x: originalPan.x, y: originalPan.y },
-      { x: newCTM.e, y: newCTM.f }
+      { x: newCTM.e, y: newCTM.f },
+      newCTM.a
     );
 
     if (panOverride === false) {
@@ -633,9 +634,9 @@ SvgPanZoom.prototype.init = function(svg, options) {
           return that.options.onZoom(scale);
         }
       },
-      beforePan: function(oldPoint, newPoint) {
+      beforePan: function(oldPoint, newPoint, approvedRealZoom) {
         if (that.viewport && that.options.beforePan) {
-          return that.options.beforePan(oldPoint, newPoint);
+          return that.options.beforePan(oldPoint, newPoint, approvedRealZoom);
         }
       },
       onPan: function(point) {
