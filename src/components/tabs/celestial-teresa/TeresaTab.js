@@ -199,6 +199,7 @@ export default {
           @touchstart="pour = true"
           @mouseup="pour = false"
           @touchend="pour = false"
+          @touchcancel="pour = false"
           @mouseleave="pour = false"
           data-v-teresa-tab
         >

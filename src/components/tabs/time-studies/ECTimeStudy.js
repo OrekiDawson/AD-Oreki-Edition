@@ -24,6 +24,7 @@ export default {
       showTotalCompletions: false,
       isRunning: false,
       isUnlocked: false,
+      lastStartClickAt: null,
     };
   },
   computed: {
@@ -50,7 +51,23 @@ export default {
       return [3, 4, 7].includes(this.study.id);
     }
   },
+  created() {
+    this.on$(GAME_EVENT.GAME_LOAD, () => { this.lastStartClickAt = null; });
+  },
   methods: {
+    handleUnlockedClick() {
+      if (EternityChallenge.isRunning || GameEnd.creditsEverClosed) {
+        this.lastStartClickAt = null;
+        return;
+      }
+      const now = performance.now();
+      if (this.lastStartClickAt !== null && now - this.lastStartClickAt < 750) {
+        this.lastStartClickAt = null;
+        this.study.challenge.requestStart();
+      } else {
+        this.lastStartClickAt = now;
+      }
+    },
     update() {
       const id = this.id;
       const study = this.study;
@@ -72,7 +89,7 @@ export default {
     }
   },
   template: `
-  <TimeStudyButton :setup="setup">
+  <TimeStudyButton :setup="setup" :special-click="handleUnlockedClick">
     <HintText
       type="studies"
       class="l-hint-text--time-study"

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createWasmHostingClock } from "../src/core/oreki-hosting-clock-wasm.js";
 import {
@@ -11,8 +12,13 @@ const wasm = await readFile(process.argv[2] ?? new URL(
 ));
 const fetchWasm = async () => new Response(wasm, { status: 200 });
 const first = await createWasmHostingClock("fixture.wasm", fetchWasm);
-const second = await createWasmHostingClock("fixture.wasm", fetchWasm);
+// 合法自定义段改变字节身份，但不改变同一个核心的执行逻辑。
+const otherWasm = Buffer.concat([wasm, Buffer.from([0, 2, 1, 65])]);
+const second = await createWasmHostingClock("other.wasm", async () => new Response(otherWasm));
 try {
+  assert.equal(first.wasmSha256, createHash("sha256").update(wasm).digest("hex"));
+  assert.equal(second.wasmSha256, createHash("sha256").update(otherWasm).digest("hex"));
+  assert.notEqual(first.wasmSha256, second.wasmSha256);
   assert.deepEqual(first.advance(true, 0, 10), { sequence: 1, advanced: true, anchorMs: 0 });
   assert.deepEqual(first.advance(true, 9_999, 10), { sequence: 1, advanced: false, anchorMs: 0 });
   assert.deepEqual(first.advance(true, 10_000, 10), { sequence: 2, advanced: true, anchorMs: 10_000 });

@@ -547,11 +547,6 @@ export default (function(window, document, undefined) {
                 return [];
             }
 
-            // if a modifier key is coming up on its own we should allow it
-            if (action == 'keyup' && _isModifier(character)) {
-                modifiers = [character];
-            }
-
             // loop through all callbacks for the key that was pressed
             // and see if any of them match
             for (i = 0; i < self._callbacks[character].length; ++i) {
@@ -628,7 +623,14 @@ export default (function(window, document, undefined) {
          * @returns void
          */
         self._handleKey = function(character, modifiers, e) {
+            var releasingModifier = e.type === 'keyup' && _isModifier(character);
+            if (releasingModifier && modifiers.indexOf(character) === -1) {
+                modifiers = modifiers.concat(character);
+            }
             var callbacks = _getMatches(character, modifiers, e);
+            if (releasingModifier && !callbacks.length && modifiers.length > 1) {
+                callbacks = _getMatches(character, [character], e);
+            }
             var i;
             var doNotReset = {};
             var maxLevel = 0;
@@ -830,8 +832,10 @@ export default (function(window, document, undefined) {
          */
         function _bindSingle(combination, callback, action, sequenceName, level) {
 
-            // store a direct mapped reference for use with Mousetrap.trigger
-            self._directMap[combination + ':' + action] = callback;
+            // A sequence's internal steps must not replace explicit bindings in trigger().
+            if (!sequenceName) {
+                self._directMap[combination + ':' + action] = callback;
+            }
 
             // make sure multiple spaces in a row become a single space
             combination = combination.replace(/\s+/g, ' ');
@@ -854,6 +858,7 @@ export default (function(window, document, undefined) {
 
             // remove an existing match if there is one
             _getMatches(info.key, info.modifiers, {type: info.action}, sequenceName, combination, level);
+            if (callback === _unboundCallback) return;
 
             // add this call back to the array
             // if it is a sequence put it at the beginning
@@ -912,15 +917,13 @@ export default (function(window, document, undefined) {
         return self;
     };
 
+    function _unboundCallback() {}
+
     /**
      * unbinds an event to mousetrap
      *
-     * the unbinding sets the callback function of the specified key combo
-     * to an empty function and deletes the corresponding key in the
-     * _directMap dict.
-     *
-     * TODO: actually remove this from the _callbacks dictionary instead
-     * of binding an empty function
+     * An unbound single key or combination no longer matches key events.
+     * Direct triggering and sequence completion call the empty callback.
      *
      * the keycombo+action has to be exactly the same as
      * it was defined in the bind method
@@ -931,7 +934,7 @@ export default (function(window, document, undefined) {
      */
     Mousetrap.prototype.unbind = function(keys, action) {
         var self = this;
-        return self.bind.call(self, keys, function() {}, action);
+        return self.bind.call(self, keys, _unboundCallback, action);
     };
 
     /**

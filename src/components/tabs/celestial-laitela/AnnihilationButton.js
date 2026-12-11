@@ -33,11 +33,11 @@ export default {
       Laitela.annihilate();
     },
     handleAutoAnnihilationInputChange() {
-      const float = parseFloat(this.autoAnnihilationInput);
-      if (isNaN(float)) {
+      const multiplier = parseFloat(this.autoAnnihilationInput);
+      if (!Number.isFinite(multiplier)) {
         this.autoAnnihilationInput = player.auto.annihilation.multiplier;
       } else {
-        player.auto.annihilation.multiplier = float;
+        player.auto.annihilation.multiplier = multiplier;
       }
     }
   },

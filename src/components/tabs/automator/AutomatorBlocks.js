@@ -27,11 +27,8 @@ export default {
     },
   },
   template: `
-  <draggable
+  <div
     class="o-drag-cancel-region"
-    group="code-blocks"
-    ghost-class="null-block"
-    draggable=".draggable-blocks"
     data-v-automator-blocks
   >
     <p>
@@ -66,7 +63,7 @@ export default {
     <p>
       注意：积木块及其内容将计入字符限制，计算规则等同于以文本模式输入命令时的计数方式。
     </p>
-  </draggable>
+  </div>
   `
 };
 

@@ -39,6 +39,33 @@ test("the browser exports and reimports a real new save through a Unicode path",
   await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("Original");
 });
 
+test("旧备份缺少后期字段时仍显示早期资源摘要", async ({ page }) => {
+  await openSaveOptions(page);
+  const snapshots = await page.evaluate(() => {
+    const backups = [
+      { antimatter: "4321" },
+      { antimatter: "1234", infinityPoints: "200" },
+      { antimatter: "1234", reality: { realityMachines: "500" }, celestials: {} },
+      { antimatter: "1234", reality: { realityMachines: "500" }, celestials: { pelle: { realityShards: "600" } } },
+    ];
+    return backups.map((backup, index) => {
+      const key = GameStorage.backupDataKey(GameStorage.currentSlot, index + 1);
+      const encoded = GameSaveSerializer.serialize(backup);
+      localStorage.setItem(key, encoded);
+      return { key, encoded };
+    });
+  });
+  await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
+  const slots = page.locator(".c-modal .c-bordered-entry");
+  const resourceNames = ["反物质", "无限点数", "现实机器", "现实碎片"];
+  for (const [index, name] of resourceNames.entries()) {
+    const slot = slots.filter({ has: page.getByRole("heading", { name: `槽位 #${index + 1}:`, exact: true }) });
+    await expect(slot.getByText(new RegExp(`^${name}: .+`, "u"))).toBeVisible();
+  }
+  expect(await page.evaluate(list => list.every(({ key, encoded }) => localStorage.getItem(key) === encoded),
+    snapshots)).toBe(true);
+});
+
 test("backup file imports update the live backup index and preserve it on invalid input", async ({ page }, testInfo) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
@@ -132,3 +159,51 @@ for (const backup of [false, true]) {
     }))).toEqual({ slot: 1, name: "", backup: destinationBeforeRead });
   });
 }
+
+test("正常存档只解码一次预览并避开彩蛋哈希，短彩蛋仍可解锁", async ({ page }) => {
+  await openSaveOptions(page);
+  const save = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.options.saveFileName = "流畅导入";
+    const encoded = GameSaveSerializer.serialize(player);
+    player.options.saveFileName = "导入前";
+    const observations = { digests: 0, decodes: 0 };
+    const deserialize = GameSaveSerializer.deserialize;
+    GameSaveSerializer.deserialize = function(input) {
+      if (input === encoded) observations.decodes++;
+      return deserialize.call(this, input);
+    };
+    const secretImport = window.isSecretImport;
+    const applySecretImport = window.tryImportSecret;
+    const secretTheme = Theme.secretThemeIndex;
+    window.isSecretImport = function(input) {
+      if (input === encoded) observations.digests++;
+      return secretImport(input);
+    };
+    window.tryImportSecret = function(input) {
+      if (input === encoded) observations.digests++;
+      return applySecretImport(input);
+    };
+    Theme.secretThemeIndex = function(input) {
+      if (input === encoded) observations.digests++;
+      return secretTheme.call(this, input);
+    };
+    window.saveImportObservations = observations;
+    return encoded;
+  });
+
+  await page.evaluate(() => Modal.import.show());
+  await page.locator(".c-modal-import__input").fill(save);
+  await expect(page.getByText("存档名称：流畅导入")).toBeVisible();
+  expect(await page.evaluate(() => window.saveImportObservations)).toEqual({ digests: 0, decodes: 1 });
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("流畅导入");
+  expect(await page.evaluate(() => window.saveImportObservations)).toEqual({ digests: 0, decodes: 2 });
+
+  await page.evaluate(() => Modal.import.show());
+  await page.locator(".c-modal-import__input").fill("s a v e");
+  await expect(page.getByText("？？？", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "导入", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => SecretAchievement(37).isUnlocked)).toBe(true);
+  expect(await page.evaluate(() => player.options.saveFileName)).toBe("流畅导入");
+});

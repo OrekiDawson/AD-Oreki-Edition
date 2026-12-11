@@ -141,6 +141,9 @@ export default {
       // - ADChinese Developer
       return this.input === "时间研究树";
     },
+    canConfirm() {
+      return this.deleting ? Boolean(player.timestudy.presets[this.id]) : this.inputIsValid;
+    },
     confirmText() {
       if (this.deleting) return "删除";
       return this.isImporting ? "导入" : "保存";
@@ -166,7 +169,7 @@ export default {
     },
     confirm() {
       if (this.deleting) {
-        this.deletePreset();
+        if (this.canConfirm) this.deletePreset();
       } else if (this.isImporting) {
         if (!this.inputIsSecret && this.respecAndLoad && Player.canEternity) {
           if (!this.inputIsValidTree) return;
@@ -175,8 +178,8 @@ export default {
           if (tree.invalidStudies.length > 0) return;
           tree.attemptBuyArray(studies, true);
           if (tree.purchasedStudies.length === 0) return;
-          player.respec = true;
-          animateAndEternity(() => TimeStudyTree.commitToGameState(tree.purchasedStudies, false, tree.startEC));
+          animateAndEternity(() => TimeStudyTree.commitToGameState(tree.purchasedStudies, false, tree.startEC),
+            { respecStudies: true });
           return;
         }
         this.importTree();
@@ -220,8 +223,8 @@ export default {
   },
   template: `
   <ModalWrapperChoice
-    :show-cancel="!inputIsValid"
-    :show-confirm="inputIsValid"
+    :show-cancel="deleting || !canConfirm"
+    :show-confirm="canConfirm"
     class="c-modal-import-tree"
     @confirm="confirm"
     data-v-study-string-modal

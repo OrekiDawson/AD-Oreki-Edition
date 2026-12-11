@@ -43,7 +43,8 @@ export default {
       return latest;
     },
     update() {
-      this.sidebarID = player.options.sidebarResourceID;
+      const savedResourceID = player.options.sidebarResourceID;
+      this.sidebarID = this.resourceDB.some(entry => entry.id === savedResourceID) ? savedResourceID : 0;
       // [R112-01-W2] 默认档必须每帧按真实解锁状态重算（根因见 data() 里 defaultResourceID 的说明）。
       if (this.sidebarID === 0) {
         const latest = this.latestAvailableResourceID();

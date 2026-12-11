@@ -45,8 +45,12 @@ export default {
     rolling(newVal, oldVal) {
       if (GameEnd.creditsEverClosed) return;
       if (!oldVal && newVal && this.audio === null) {
-        this.audio = new Audio(`../../../../public/audio/credits.mp3`);
-        this.audio.play();
+        this.audio = new Audio(new URL("./public/audio/credits.mp3", document.baseURI).href);
+        this.audio.play().catch(error => {
+          if (error.name !== "NotAllowedError" && error.name !== "AbortError") {
+            console.warn("无法播放片尾音频", error);
+          }
+        });
       }
     }
   },
@@ -58,6 +62,9 @@ export default {
     player.options.updateRate = 33;
     GameOptions.refreshUpdateRate();
     player.options.updateRate = oldRate;
+  },
+  beforeDestroy() {
+    this.audio?.pause();
   },
   methods: {
     update() {
