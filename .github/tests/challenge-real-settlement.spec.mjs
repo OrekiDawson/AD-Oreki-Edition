@@ -307,3 +307,27 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
   await expect(page.getByRole("button", { name: "自动启动永恒挑战： 开启" })).toBeVisible();
   await expect(page.getByText("自动启动状态：等待当前挑战结束")).toBeVisible();
 });
+
+test("普通挑战 9 批量购买计数频率接受等额余额并遵守挑战目标", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.challenge.normal.current = 9;
+    AntimatterDimension(2).bought = 1;
+    const cost = Tickspeed.cost;
+    Currency.antimatter.value = cost.minus(1);
+    buyMaxTickSpeed();
+    const below = player.totalTickBought;
+    Currency.antimatter.value = cost;
+    buyMaxTickSpeed();
+    const exact = { bought: player.totalTickBought, spent: Currency.antimatter.value.eq(0) };
+    player.break = true;
+    player.totalTickBought = 500;
+    Currency.antimatter.value = Tickspeed.cost;
+    const pricedBeyondGoal = Tickspeed.cost.gte(Player.infinityGoal);
+    buyMaxTickSpeed();
+    return { below, exact, pricedBeyondGoal, atGoal: player.totalTickBought };
+  });
+  expect(result).toEqual({ below: 0, exact: { bought: 1, spent: true }, pricedBeyondGoal: true, atGoal: 500 });
+});
