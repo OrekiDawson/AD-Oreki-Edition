@@ -233,6 +233,40 @@ test("存档选择未解锁的符文面板时仍可管理仓库", async ({ page 
   await expect.poll(() => page.evaluate(() => player.reality.showSidebarPanel)).toBe(savedSelection);
 });
 
+test("符文筛选导入按当前到新值的顺序预览模式和勾选变化", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const fixture = await page.evaluate(() => {
+    GameIntervals.stop();
+    const current = player.reality.glyphs.filter;
+    const updated = JSON.parse(JSON.stringify(current));
+    updated.select = AUTO_GLYPH_SCORE.SPECIFIED_EFFECT;
+    updated.trash = AUTO_GLYPH_REJECT.REFINE_TO_CAP;
+    const firstType = ALCHEMY_BASIC_GLYPH_TYPES[0];
+    const effectBit = 1 << AutoGlyphProcessor.bitmaskIndexOffset(firstType);
+    updated.types[firstType].specifiedMask ^= effectBit;
+    const typeRows = ALCHEMY_BASIC_GLYPH_TYPES.map(type => {
+      const info = updated.types[type];
+      return [info.rarity, info.score, info.effectCount, info.specifiedMask, info.effectScores.join("/")].join(",");
+    });
+    const effectScore = formatInt(current.types[firstType].effectScores[0]);
+    const wasChecked = Boolean(current.types[firstType].specifiedMask & effectBit);
+    Modal.importFilter.show();
+    return {
+      encoded: GameSaveSerializer.encodeText(
+        [updated.select, updated.simple, updated.trash, ...typeRows].join("|"), "glyph filter"),
+      select: `${AutoGlyphProcessor.filterModeName(current.select)} ➜ ${AutoGlyphProcessor.filterModeName(updated.select)}`,
+      trash: `${AutoGlyphProcessor.trashModeDesc(current.trash)} ➜ ${AutoGlyphProcessor.trashModeDesc(updated.trash)}`,
+      effect: wasChecked ? `✔${effectScore}➜✘${effectScore}` : `✘${effectScore}➜✔${effectScore}`,
+    };
+  });
+  await page.locator(".c-modal-import__input").fill(fixture.encoded);
+  const preview = page.locator(".c-modal-import__save-info");
+  await expect(preview).toContainText(fixture.select);
+  await expect(preview).toContainText(fixture.trash);
+  await expect(preview.locator(".c-single-score.o-cell--changed")).toHaveText(fixture.effect);
+});
+
 test("符文筛选从界面导出后可重新导入小数词条阈值", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
