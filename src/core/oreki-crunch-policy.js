@@ -11,8 +11,9 @@
 //   3. 未 Break               → 放行 pre-break-ip（坍缩是攒 IP 的唯一入口）
 //   4. 已进入永恒层（首次永恒后、膨胀前）→ **收益驱动 + 周期结算**：
 //      a. 一次坍缩至少让 IP 涨 10 倍 → 放行 eternity-ip-jump
-//      b. 距上次结算满 30 秒墙钟      → 放行 eternity-cycle（保证 IP→ID 购买链不断）
-//      c. 其余                       → 等待 eternity-grow（10 分钟上限，超时放行一次）
+//      b. 自适应成长窗口到期         → 放行 eternity-cycle（保证 IP→ID 购买链不断）
+//      c. 其余                       → 等待 eternity-grow（自适应窗口最多 30 分钟）
+//      EC2 优先等待实际收益达到挑战目标，单独保留 10 分钟兜底。
 //      **刻意不用 canEternity 放行**：永恒层里 maxIP 长期 ≥ 1.797e308、canEternity
 //      几乎恒真，用它放行等价于回到无条件坍缩（实测 maxIP 平台 1e593 依旧）；
 //      能否结算永恒由 `OrekiEternity` 自己的收益门槛判断，与坍缩无关。
@@ -43,8 +44,8 @@
 // 为什么等待必须带上限：目标驱动策略在「等峰值 / 等收益」时会暂停坍缩，
 // 判据一旦误判（门槛读错、阶段判断错），无限等待会把通关永久卡死
 // （R96 实测 Android 端 IP 冻结 46 分钟）。上限用真实墙钟累计，不用帧数或
-// 游戏内时间（帧率与倍速都会变）。数值与 Android 一致：15 / 10 / 3 分钟，另加
-// 永恒层 30 秒周期结算（只用于「保证 IP→ID 购买链不断」，不是放宽等待上限）。
+// 游戏内时间（帧率与倍速都会变）。ID 峰值、EC2 目标及普通收益等待分别为 15 / 10 / 3 分钟，
+// 普通永恒层由 1 至 30 分钟的自适应周期给出有界放行。
 //
 // 只读，不修改玩家设置、不写存档字段；节奏仍由原版自动器执行。
 // ---------------------------------------------------------------------------
@@ -58,11 +59,10 @@ const PEAK_WAIT_LIMIT_MS = 900000;
 const GAIN_WAIT_LIMIT_MS = 180000;
 
 /**
- * 永恒层「让维度长起来」的等待上限：10 分钟
- * （与 Android `ETERNITY_GROW_WAIT_LIMIT_NS` 的 600000 ms 一致）。
+ * EC2 禁用无限维度时的成长等待上限：10 分钟。
  * 到点仍放行一次，避免判据误判或真的卡住时把 IP / EP 循环永久按住。
  */
-const ETERNITY_GROW_WAIT_LIMIT_MS = 600000;
+const EC2_GROW_WAIT_LIMIT_MS = 600000;
 
 /**
  * [R99] 永恒层「成长窗口」自适应起点（毫秒），与 Android
@@ -381,7 +381,7 @@ export class OrekiCrunchPolicy {
       // 等真实收益将 IP 推到挑战目标，保留既有停滞上限和原版结算入口。
       if (challenge?.id === 2 && challenge.config.restriction === undefined &&
         !challenge.isFullyCompleted && !challenge.isGoalReached) {
-        return this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS);
+        return this.waitWithin("eternity-grow", EC2_GROW_WAIT_LIMIT_MS);
       }
       // [R104 P1] EP 高位 + 无法永恒：先压住坍缩让反物质峰值长大（见文件模块状态注释）。
       const epLog10 = Currency.eternityPoints.value.log10();
@@ -429,7 +429,8 @@ export class OrekiCrunchPolicy {
         console.info(`[${TAG}] eternity window settle ipLog=${ipLog} prev=${previous} doubled=${doubled} next=${eternityGrowMs}ms`);
         return { allow: true, reason: "eternity-cycle" };
       }
-      return this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS);
+      // 自适应周期本身有上限，等待使用同一个截止时间。
+      return { allow: false, reason: "eternity-grow" };
     }
 
     // 5) 首次永恒前：本永恒 maxIP 已达到 `Player.eternityGoal`（= Player.canEternity）
