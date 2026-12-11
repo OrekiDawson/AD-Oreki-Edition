@@ -158,6 +158,28 @@ test("星系升级的上限估算计入当前可用星系与剩余产量", async
   });
 });
 
+test("末日中的复制器只在真空第二个里程碑生效后显示解除上限", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => {
+    player.infinities = new Decimal(1);
+    player.replicanti.unl = true;
+    player.celestials.pelle.doomed = true;
+    PelleRifts.vacuum.totalFill = new Decimal(0);
+    Tab.infinity.replicanti.show(true);
+  });
+  const description = page.locator(".l-replicanti-tab");
+  const notice = description.getByText("已移除复制器上限。", { exact: false });
+  await expect(description.getByText("你拥有", { exact: false })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  const milestone = await page.evaluate(() => {
+    PelleRifts.vacuum.totalFill = new Decimal("1e130");
+    return PelleRifts.vacuum.milestones[1].canBeApplied;
+  });
+  expect(milestone).toBe(true);
+  await expect(notice).toBeVisible();
+});
+
 test("复制器星系容量在真空裂隙折扣下批买和单买使用同价", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
