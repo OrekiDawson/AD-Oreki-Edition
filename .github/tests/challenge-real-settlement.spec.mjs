@@ -9,6 +9,9 @@ test("复兴调度用实际余额购买批量挑战路线的相邻节点", async
     player.auto.autobuyersOn = true;
     Currency.perkPoints.value = 2;
     Perk.firstPerk.purchase();
+    const 检查点 = GameSaveSerializer.serialize(player);
+    GameStorage.loadPlayerObject(GameSaveSerializer.deserialize(检查点), { skipOffline: true });
+    GameIntervals.stop();
     const 托管 = OrekiPerkAutomation;
     const 批量节点 = Perk.studyECBulk;
     const 直接购买被阻止 = !批量节点.canBeBought;
