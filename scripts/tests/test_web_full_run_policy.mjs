@@ -132,16 +132,20 @@ test("连续正常页面不会被页面心跳门禁误报", () => {
 
 test("页面心跳或双时钟读数缺失、非数值或为负时使长跑证据失效", () => {
   for (const invalid of [undefined, null, "", "0", Number.NaN, Infinity, -1]) {
-    const summary = { runtimeErrors: [] };
-    recordPageContinuity(summary, { maxHeartbeatGapMs: invalid, pageWallSeconds: 0 }, 0);
-    recordPageContinuity(summary, { maxHeartbeatGapMs: 0, pageWallSeconds: invalid }, 0);
-    recordPageContinuity(summary, { maxHeartbeatGapMs: 0, pageWallSeconds: 0 }, invalid);
-    assert.equal(summary.runtimeErrors.length, 2);
-    assert.match(summary.runtimeErrors[0], /^page-heartbeat:/);
-    assert.match(summary.runtimeErrors[1], /^page-clock:/);
-    const gates = quarantineRuntimeGates({ pacing: "PASS", endgame: "PASS" }, summary.runtimeErrors.length);
-    assert.equal(gates.pacing, "NOT RUN");
-    assert.equal(gates.endgame, "NOT RUN");
+    const cases = [
+      { snapshot: { maxHeartbeatGapMs: invalid, pageWallSeconds: 0 }, nodeWall: 0, prefix: /^page-heartbeat:/ },
+      { snapshot: { maxHeartbeatGapMs: 0, pageWallSeconds: invalid }, nodeWall: 0, prefix: /^page-clock:/ },
+      { snapshot: { maxHeartbeatGapMs: 0, pageWallSeconds: 0 }, nodeWall: invalid, prefix: /^page-clock:/ },
+    ];
+    for (const { snapshot, nodeWall, prefix } of cases) {
+      const summary = { runtimeErrors: [] };
+      recordPageContinuity(summary, snapshot, nodeWall);
+      assert.equal(summary.runtimeErrors.length, 1);
+      assert.match(summary.runtimeErrors[0], prefix);
+      const gates = quarantineRuntimeGates({ pacing: "PASS", endgame: "PASS" }, summary.runtimeErrors.length);
+      assert.equal(gates.pacing, "NOT RUN");
+      assert.equal(gates.endgame, "NOT RUN");
+    }
   }
 });
 
