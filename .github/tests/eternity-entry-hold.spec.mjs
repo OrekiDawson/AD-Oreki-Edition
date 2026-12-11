@@ -178,3 +178,33 @@ test("首次购买膨胀研究在真实扣费和解锁后才自动切页", async
     { purchased: true, unlocked: true, subtab: "studies", paid: true },
   ]);
 });
+
+test("薇未完成时批量购买末行研究只补一条合法前置", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const check = (targetId, upperStudy, ownedLowerStudy) => {
+      player.timestudy.preferredPaths = [[TIME_STUDY_PATH.ANTIMATTER_DIM], TIME_STUDY_PATH.ACTIVE];
+      player.timestudy.studies = [upperStudy, ...ownedLowerStudy];
+      GameCache.timeStudies.invalidate();
+      GameCache.currentStudyTree.invalidate();
+      Currency.timeTheorems.value = new Decimal(1e6);
+      const target = TimeStudy(targetId);
+      target.purchaseUntil();
+      return {
+        fullyCompleted: V.isFullyCompleted,
+        target: target.isBought,
+        prerequisites: target.config.requirement.filter(id => TimeStudy(id).isBought),
+        spentSpace: player.celestials.v.STSpent,
+      };
+    };
+    return [check(231, 211, []), check(232, 212, [224]), check(233, 213, []), check(234, 214, [])];
+  });
+  expect(results).toEqual([
+    { fullyCompleted: false, target: true, prerequisites: [221], spentSpace: 0 },
+    { fullyCompleted: false, target: true, prerequisites: [224], spentSpace: 0 },
+    { fullyCompleted: false, target: true, prerequisites: [225], spentSpace: 0 },
+    { fullyCompleted: false, target: true, prerequisites: [227], spentSpace: 0 },
+  ]);
+});

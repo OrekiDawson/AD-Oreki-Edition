@@ -129,9 +129,16 @@ export function buyStudiesUntil(id, ec = -1) {
     studyArray.push(id);
   }
 
-  // Don't bother buying any more studies at or below row 22 unless the player has fully finished V, in which case just
-  // brute-force all of them up to the specified study. This buys all pre-triads, then triads sequentially up to the id
-  if (id < 221 || !V.isFullyCompleted) return studyArray;
+  // 薇完成后沿用原版末行与三合研究的批量购买顺序。
+  if (id < 221) return studyArray;
+  if (!V.isFullyCompleted) {
+    // 末行目标只需要上一行的一条路线，不额外购买互斥的研究。
+    const target = TimeStudy(id);
+    if (id >= 231 && id <= 234 && !target.isBought && !target.checkRequirement() && target.checkSetRequirement()) {
+      studyArray.push(target.config.requirement[0], id);
+    }
+    return studyArray;
+  }
   studyArray.push(...range(221, Math.max(id, 234)));
   return studyArray;
 }
