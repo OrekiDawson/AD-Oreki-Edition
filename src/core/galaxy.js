@@ -166,10 +166,10 @@ function maxBuyGalaxies(limit = Number.MAX_VALUE) {
   const newGalaxies = Math.clampMax(
     Galaxy.buyableGalaxies(Math.round(dim.totalAmount.toNumber())),
     limit);
-  if (Notations.current === Notation.emoji) {
-    player.requirementChecks.permanent.emojiGalaxies += newGalaxies - player.galaxies;
-  }
   // Galaxy count is incremented by galaxyReset(), so add one less than we should:
+  if (Notations.current === Notation.emoji) {
+    player.requirementChecks.permanent.emojiGalaxies += newGalaxies - player.galaxies - 1;
+  }
   player.galaxies = newGalaxies - 1;
   galaxyReset();
   if (Enslaved.isRunning && player.galaxies > 1) EnslavedProgress.c10.giveProgress();

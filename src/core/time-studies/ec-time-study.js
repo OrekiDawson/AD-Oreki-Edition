@@ -20,35 +20,14 @@ export class ECTimeStudyState extends TimeStudyState {
   }
 
   purchase(auto) {
-    if (GameEnd.creditsEverClosed) return false;
-    const clickTime = Date.now();
-
-    if (this.isBought && player.challenge.eternity.current === 0 && !auto) {
-      // If it is bought and you aren't in a Eternity Challenge, check
-      if (clickTime - ui.lastClickTime < 750) {
-        // If you last clicked on it within 3/4ths of a second, enter them in or ask confirmation if they have that on
-        ui.lastClickTime = 0;
-        EternityChallenge(this.id).requestStart();
-      } else {
-        // Otherwise, record it for the next time they click
-        ui.lastClickTime = clickTime;
-      }
-    } else if (!this.isBought && this.canBeBought) {
-      // If you haven't bought it and can buy it, reset the time of click, and
-      // send you into the EC, deduct your resources, and move you to the EC tab if that isn't disabled
-      ui.lastClickTime = 0;
-
-      player.challenge.eternity.unlocked = this.id;
-      player.challenge.eternity.requirementBits |= 1 << this.id;
-      Currency.timeTheorems.subtract(this.cost);
-      TimeStudyTree.commitToGameState([TimeStudy.eternityChallenge(this.id)]);
-      EternityChallenge(this.id).hasUnlocked = true;
-      if (!auto) {
-        Tab.challenges.eternity.show();
-      }
-      return true;
-    }
-    return false;
+    if (GameEnd.creditsEverClosed || this.isBought || !this.canBeBought) return false;
+    player.challenge.eternity.unlocked = this.id;
+    player.challenge.eternity.requirementBits |= 1 << this.id;
+    Currency.timeTheorems.subtract(this.cost);
+    TimeStudyTree.commitToGameState([TimeStudy.eternityChallenge(this.id)]);
+    EternityChallenge(this.id).hasUnlocked = true;
+    if (!auto) Tab.challenges.eternity.show();
+    return true;
   }
 
   purchaseUntil() {

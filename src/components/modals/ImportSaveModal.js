@@ -20,16 +20,21 @@ export default {
     };
   },
   computed: {
+    legacyAndroidMessage() {
+      return GameStorage.legacyAndroidImportMessage(this.input);
+    },
+    parsedInput() {
+      if (!this.hasInput || this.legacyAndroidMessage) return undefined;
+      return GameSaveSerializer.deserialize(this.input);
+    },
     saveCheckString() {
-      const legacyAndroidMessage = GameStorage.legacyAndroidImportMessage(this.input);
-      if (legacyAndroidMessage) return legacyAndroidMessage;
-      const save = GameSaveSerializer.deserialize(this.input);
-      const rawString = GameStorage.checkPlayerObject(save);
+      if (this.legacyAndroidMessage) return this.legacyAndroidMessage;
+      const rawString = GameStorage.checkPlayerObject(this.parsedInput);
       // Keep the length bounded; we don't want the modal to be too big for the screen for particularly bad errors
       return rawString.length > 300 ? `${rawString.slice(0, 297)}...` : rawString;
     },
     player() {
-      return this.saveCheckString === "" ? GameSaveSerializer.deserialize(this.input) : undefined;
+      return this.saveCheckString === "" ? this.parsedInput : undefined;
     },
     progress() {
       return PlayerProgress.of(this.player);
@@ -56,7 +61,8 @@ export default {
       return this.player !== undefined;
     },
     inputIsSecret() {
-      return isSecretImport(this.input) || Theme.isSecretTheme(this.input);
+      return this.hasInput && !this.legacyAndroidMessage && this.parsedInput === undefined &&
+        (isSecretImport(this.input) || Theme.isSecretTheme(this.input));
     },
     isFromFuture() {
       return this.player.lastUpdate > Date.now();

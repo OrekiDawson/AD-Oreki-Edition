@@ -175,7 +175,8 @@ function createRoutineWorld(opt = {}) {
     extractFunction("src/game.js", "function earlyRoutineChanged(before)"),
   ].join("\n");
   vm.runInContext(`${fnSource}\nglobalThis.__ROUTINE__ = tryOrekiEarlyRoutine;`, sandbox);
-  return { sandbox, routine: sandbox.__ROUTINE__, calls };
+  const runWithinLimit = () => vm.runInContext("__ROUTINE__()", sandbox, { timeout: 1000 });
+  return { sandbox, routine: runWithinLimit, calls };
 }
 
 // =============================================== 第 1 组：一次调用买光买得起的提升

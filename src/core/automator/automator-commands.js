@@ -89,6 +89,11 @@ export const AutomatorCommands = [
     // eslint-disable-next-line complexity
     validate: (ctx, V) => {
       ctx.startLine = ctx.Auto[0].startLine;
+      const threshold = (ctx.duration ?? ctx.xHighest ?? ctx.currencyAmount)?.[0].children.NumberLiteral?.[0];
+      if (threshold && !threshold.isInsertedInRecovery && new Decimal(threshold.image).lt(0)) {
+        V.addError(threshold, "自动购买器阈值不能为负数", "请输入零或正数");
+        return false;
+      }
       if (ctx.PrestigeEvent && ctx.currencyAmount) {
         const desired$ = ctx.PrestigeEvent[0].tokenType.$prestigeCurrency;
         const specified$ = ctx.currencyAmount[0].children.AutomatorCurrency[0].tokenType.name;

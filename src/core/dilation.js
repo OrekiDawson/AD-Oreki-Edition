@@ -4,23 +4,26 @@ import FullScreenAnimationHandler from "./full-screen-animation-handler.js";
 import { SpeedrunMilestones } from "./speedrun.js";
 
 export function animateAndDilate() {
+  const requestedPlayer = player;
   FullScreenAnimationHandler.display("a-dilate", 2);
   setTimeout(() => {
-    startDilatedEternity();
+    if (player === requestedPlayer) startDilatedEternity();
   }, 1000);
 }
 
 // eslint-disable-next-line no-empty-function
-export function animateAndUndilate(callback) {
+export function animateAndUndilate(callback, { respecStudies = false } = {}) {
+  const requestedPlayer = player;
   FullScreenAnimationHandler.display("a-undilate", 2);
   setTimeout(() => {
-    eternity(false, false, { switchingDilation: true });
-    if (callback) callback();
+    if (player !== requestedPlayer) return;
+    if (eternity(false, false, { switchingDilation: true, respecStudies }) && player === requestedPlayer) callback?.();
   }, 1000);
 }
 
 export function startDilatedEternityRequest() {
-  if (!PlayerProgress.dilationUnlocked() || (Pelle.isDoomed && !Pelle.canDilateInPelle)) return;
+  if (GameEnd.creditsEverClosed || !PlayerProgress.dilationUnlocked() ||
+      (Pelle.isDoomed && !Pelle.canDilateInPelle)) return;
   const playAnimation = player.options.animations.dilation && !FullScreenAnimationHandler.isDisplaying;
   if (player.dilation.active) {
     if (player.options.confirmations.dilation) {

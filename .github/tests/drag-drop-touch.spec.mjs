@@ -41,19 +41,24 @@ test.beforeEach(async ({ page }) => {
         transfer.setData("text/plain", "新值");
       });
     }
-    for (const name of ["dragenter", "dragover", "drop", "mouseup"]) {
+
+    source.addEventListener("mouseup", event => {
+      events.push("mouseup");
+      if (state.cancelRelease) event.preventDefault();
+    });
+    for (const name of ["dragenter", "dragover", "drop"]) {
       target.addEventListener(name, event => {
         events.push(name);
-        if (name === "dragover" || (name === "mouseup" && state.cancelRelease)) event.preventDefault();
+        if (name === "dragover") event.preventDefault();
         if (name === "drop") state.dropped = event.dataTransfer.getData("text/plain");
       });
     }
     plain.addEventListener("mousemove", () => events.push("scroll-mousemove"));
     window.dragProbe = {
       state,
-      emit(name, location, identifier = 1) {
-        const element = document.getElementById(location);
-        const bounds = element.getBoundingClientRect();
+      emit(name, target, identifier = 1, currentLocation = target) {
+        const element = document.getElementById(target);
+        const bounds = document.getElementById(currentLocation).getBoundingClientRect();
         const x = bounds.x + bounds.width / 2;
         const y = bounds.y + bounds.height / 2;
         const touch = new Touch({
@@ -76,30 +81,30 @@ test("取消触摸、正常点按及普通滚动互不串用手势状态", async
     dragProbe.emit("touchend", "plain", 3);
     return dragProbe.state.events;
   });
-  expect(events).toEqual(["click"]);
+  expect(events).toEqual(["mouseup", "click"]);
 });
 
 test("原生处理取消拖动或取消释放时都清理拖影", async ({ page }) => {
   const result = await page.evaluate(() => {
     dragProbe.state.cancelStart = true;
     dragProbe.emit("touchstart", "source");
-    dragProbe.emit("touchmove", "drop-zone");
-    dragProbe.emit("touchend", "drop-zone");
+    dragProbe.emit("touchmove", "source", 1, "drop-zone");
+    dragProbe.emit("touchend", "source", 1, "drop-zone");
     const afterCancelStart = dragProbe.state.events.splice(0);
     const countAfterCancel = document.querySelectorAll("button").length;
 
     dragProbe.state.cancelStart = false;
     dragProbe.state.cancelRelease = true;
     dragProbe.emit("touchstart", "source", 2);
-    dragProbe.emit("touchmove", "drop-zone", 2);
-    dragProbe.emit("touchend", "drop-zone", 2);
+    dragProbe.emit("touchmove", "source", 2, "drop-zone");
+    dragProbe.emit("touchend", "source", 2, "drop-zone");
     const afterCancelRelease = dragProbe.state.events.splice(0);
     const countAfterRelease = document.querySelectorAll("button").length;
 
     dragProbe.state.cancelRelease = false;
     dragProbe.emit("touchstart", "source", 3);
-    dragProbe.emit("touchmove", "drop-zone", 3);
-    dragProbe.emit("touchcancel", "drop-zone", 3);
+    dragProbe.emit("touchmove", "source", 3, "drop-zone");
+    dragProbe.emit("touchcancel", "source", 3, "drop-zone");
     return {
       afterCancelStart,
       countAfterCancel,
@@ -122,9 +127,9 @@ test("原生处理取消拖动或取消释放时都清理拖影", async ({ page 
 test("进入目标一次且清除拖放数据后仍可完成放置", async ({ page }) => {
   const state = await page.evaluate(() => {
     dragProbe.emit("touchstart", "source");
-    dragProbe.emit("touchmove", "drop-zone");
-    dragProbe.emit("touchmove", "drop-zone");
-    dragProbe.emit("touchend", "drop-zone");
+    dragProbe.emit("touchmove", "source", 1, "drop-zone");
+    dragProbe.emit("touchmove", "source", 1, "drop-zone");
+    dragProbe.emit("touchend", "source", 1, "drop-zone");
     return dragProbe.state;
   });
   expect(state.events).toEqual(["dragstart", "dragenter", "dragover", "dragover", "mouseup", "drop", "dragend"]);
@@ -134,7 +139,9 @@ test("进入目标一次且清除拖放数据后仍可完成放置", async ({ pa
 });
 
 test("上一次点按的计时器不能提前触发本次长按", async ({ page }) => {
-  await page.clock.install();
+  const start = new Date("2026-01-01T00:00:00Z");
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(new Date(start.getTime() + 1000));
   await page.evaluate(() => {
     dragProbe.emit("touchstart", "source");
     dragProbe.emit("touchend", "source");
@@ -142,7 +149,7 @@ test("上一次点按的计时器不能提前触发本次长按", async ({ page 
   await page.clock.runFor(500);
   await page.evaluate(() => dragProbe.emit("touchstart", "source", 2));
   await page.clock.runFor(500);
-  await expect.poll(() => page.evaluate(() => dragProbe.state.events)).toEqual(["click"]);
+  expect(await page.evaluate(() => dragProbe.state.events)).toEqual(["mouseup", "click"]);
   await page.clock.runFor(400);
-  await expect.poll(() => page.evaluate(() => dragProbe.state.events)).toEqual(["click", "contextmenu"]);
+  expect(await page.evaluate(() => dragProbe.state.events)).toEqual(["mouseup", "click", "contextmenu"]);
 });

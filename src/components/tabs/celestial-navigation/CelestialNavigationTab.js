@@ -83,14 +83,14 @@ export default {
   },
   mounted() {
     // eslint-disable-next-line no-unused-vars
-    const panLimiter = function(oldPan, newPan) {
+    const panLimiter = function(oldPan, newPan, approvedRealZoom) {
       // In the callback context, "this" is the svgPanZoom object.
       // eslint-disable-next-line no-invalid-this
       const sizes = this.getSizes();
-      const leftLimit = sizes.width - ((sizes.viewBox.x + sizes.viewBox.width) * sizes.realZoom);
-      const rightLimit = -sizes.viewBox.x * sizes.realZoom;
-      const topLimit = sizes.height - ((sizes.viewBox.y + sizes.viewBox.height) * sizes.realZoom);
-      const bottomLimit = -sizes.viewBox.y * sizes.realZoom;
+      const leftLimit = sizes.width - ((sizes.viewBox.x + sizes.viewBox.width) * approvedRealZoom);
+      const rightLimit = -sizes.viewBox.x * approvedRealZoom;
+      const topLimit = sizes.height - ((sizes.viewBox.y + sizes.viewBox.height) * approvedRealZoom);
+      const bottomLimit = -sizes.viewBox.y * approvedRealZoom;
       return {
         x: Math.max(leftLimit, Math.min(rightLimit, newPan.x)),
         y: Math.max(topLimit, Math.min(bottomLimit, newPan.y))

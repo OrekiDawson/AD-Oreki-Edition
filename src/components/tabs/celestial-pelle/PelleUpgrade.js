@@ -37,7 +37,6 @@ export default {
       isCapped: false,
       hovering: false,
       hasRemnants: false,
-      galaxyCap: 0,
       notAffordable: false
     };
   },
@@ -92,13 +91,13 @@ export default {
         .fromSeconds(this.secondsUntilCost(Pelle.nextRealityShardGain).toNumber())
         .toTimeEstimate();
       this.hasRemnants = Pelle.cel.remnants > 0;
-      this.galaxyCap = GalaxyGenerator.generationCap;
       const genDB = GameDatabase.celestials.pelle.galaxyGeneratorUpgrades;
+      const remainingProduction = Math.max(0, GalaxyGenerator.generationCap - GalaxyGenerator.generatedGalaxies);
       this.notAffordable = (this.config === genDB.additive || this.config === genDB.multiplicative) &&
-        (Decimal.gt(this.upgrade.cost, this.galaxyCap - GalaxyGenerator.generatedGalaxies + player.galaxies));
+        Decimal.gt(this.upgrade.cost, Currency.galaxyGeneratorGalaxies.value + remainingProduction);
     },
     secondsUntilCost(rate) {
-      const value = this.galaxyGenerator ? player.galaxies + GalaxyGenerator.galaxies : Currency.realityShards.value;
+      const value = this.galaxyGenerator ? Currency.galaxyGeneratorGalaxies.value : Currency.realityShards.value;
       return Decimal.sub(this.upgrade.cost, value).div(rate);
     },
   },

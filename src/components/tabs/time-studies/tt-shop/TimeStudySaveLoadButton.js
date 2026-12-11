@@ -86,8 +86,8 @@ export default {
         Modal.message.show(EMPTY_PRESET_MESSAGE);
         return;
       }
-      player.respec = true;
-      animateAndEternity(() => TimeStudyTree.commitToGameState(newTree.purchasedStudies, false, newTree.startEC));
+      animateAndEternity(() => TimeStudyTree.commitToGameState(newTree.purchasedStudies, false, newTree.startEC),
+        { respecStudies: true });
     },
     deletePreset() {
       this.hideContextMenu();

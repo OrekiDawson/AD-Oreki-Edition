@@ -1,4 +1,4 @@
-import { compile } from "./compiler.js";
+import { blockifyTextAutomator, compile } from "./compiler.js";
 
 export const AUTOMATOR_COMMAND_STATUS = Object.freeze({
   NEXT_INSTRUCTION: 0,
@@ -914,6 +914,7 @@ export const AutomatorBackend = {
   },
 
   initializeFromSave() {
+    AutomatorData.clearUndoData();
     const scriptIds = Object.keys(player.reality.automator.scripts).map(id => parseInt(id, 10));
     if (scriptIds.length === 0) {
       scriptIds.push(this._createDefaultScript());
@@ -1057,20 +1058,27 @@ export const AutomatorBackend = {
   },
 
   changeModes(scriptID) {
-    Tutorial.moveOn(TUTORIAL_STATE.AUTOMATOR);
     if (player.reality.automator.type === AUTOMATOR_TYPE.BLOCK) {
+      Tutorial.moveOn(TUTORIAL_STATE.AUTOMATOR);
       // This saves the script after converting it.
       BlockAutomator.parseTextFromBlocks();
       player.reality.automator.type = AUTOMATOR_TYPE.TEXT;
     } else {
       const toConvert = AutomatorTextUI.editor.getDoc().getValue();
-      // Needs to be called to update the lines prop in the BlockAutomator object
-      BlockAutomator.updateEditor(toConvert);
+      const { blocks, hasSyntaxErrors } = blockifyTextAutomator(toConvert);
+      if (hasSyntaxErrors) {
+        GameUI.notify.error("脚本无法转换，已保留原文本。");
+        return false;
+      }
+      Tutorial.moveOn(TUTORIAL_STATE.AUTOMATOR);
+      BlockAutomator.lines = blocks;
       AutomatorBackend.saveScript(scriptID, toConvert);
       player.reality.automator.type = AUTOMATOR_TYPE.BLOCK;
     }
+    AutomatorData.clearUndoData();
     AutomatorHighlighter.clearAllHighlightedLines();
     EventHub.ui.dispatch(GAME_EVENT.AUTOMATOR_TYPE_CHANGED);
+    return true;
   },
 
   clearEditor() {

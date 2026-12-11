@@ -1,20 +1,17 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 
-// 真实 WebView 从 Tauri 内嵌资源读取模块，并确认实际使用 WASM 后端。
 export async function verifyAndroidWebViewWasm(page, expectedSha256) {
-  assert.match(expectedSha256 ?? "", /^[a-f0-9]{64}$/);
   assert.equal(new URL(page.url()).hostname, "tauri.localhost");
+  return verifyLoadedHostingWasm(page, expectedSha256);
+}
+
+export async function verifyLoadedHostingWasm(page, expectedSha256) {
+  assert.match(expectedSha256 ?? "", /^[a-f0-9]{64}$/);
   await page.waitForFunction(() => window.OrekiSmartExecutor?.debugState()?.hosting?.backend === "wasm",
     null, { timeout: 30_000 });
-  const bytes = await page.evaluate(async () => {
-    const url = new URL("public/oreki-core.wasm", document.baseURI);
-    if (url.origin !== location.origin) throw new Error("Android WASM 资源不属于本应用");
-    const response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000) });
-    if (!response.ok) throw new Error(`Android WASM 读取失败：HTTP ${response.status}`);
-    return Array.from(new Uint8Array(await response.arrayBuffer()));
-  });
-  const actualSha256 = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
-  assert.equal(actualSha256, expectedSha256, "Android WebView 中的 WASM 与同次构建不符");
-  return actualSha256;
+  const hosting = await page.evaluate(() => window.OrekiSmartExecutor.debugState().hosting);
+  assert.equal(hosting.backend, "wasm", "核验时 WASM 后端已回退");
+  assert.match(hosting.wasmSha256 ?? "", /^[a-f0-9]{64}$/, "缺少实际加载的 WASM 摘要");
+  assert.equal(hosting.wasmSha256, expectedSha256, "已加载的 WASM 与同次构建不符");
+  return hosting.wasmSha256;
 }

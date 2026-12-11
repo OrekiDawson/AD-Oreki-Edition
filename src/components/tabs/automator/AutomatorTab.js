@@ -1,8 +1,7 @@
-import SplitPane from "../../../../modules/vue-split-pane.js";
-
 import AutomatorDocs from "./AutomatorDocs.js";
 import AutomatorEditor from "./AutomatorEditor.js";
 import AutomatorPointsList from "./AutomatorPointsList.js";
+import SplitPane from "./AutomatorSplitPane.js";
 
 export default {
   name: "AutomatorTab",

@@ -212,10 +212,11 @@ export const GameStorage = {
       return false;
     }
     if (!this.recoverCarryoverBeforeLoad()) return false;
-    if (tryImportSecret(saveData) || Theme.tryUnlock(saveData)) {
+    const newPlayer = GameSaveSerializer.deserialize(saveData);
+    if (newPlayer === undefined && typeof saveData === "string" &&
+        (tryImportSecret(saveData) || Theme.tryUnlock(saveData))) {
       return false;
     }
-    const newPlayer = GameSaveSerializer.deserialize(saveData);
     this.lastImportError = this.glyphInventoryCapacityError(newPlayer);
     if (this.lastImportError) {
       Modal.message.show(this.lastImportError);

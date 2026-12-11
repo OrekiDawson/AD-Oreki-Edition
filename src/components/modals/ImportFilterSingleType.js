@@ -61,7 +61,7 @@ export default {
       const oldStr = fullStr(effectEntry.oldReq, effectEntry.oldScore);
       const newStr = fullStr(effectEntry.newReq, effectEntry.newScore);
 
-      if (effectEntry.oldScore === effectEntry.newScore) return oldStr;
+      if (effectEntry.oldReq === effectEntry.newReq && effectEntry.oldScore === effectEntry.newScore) return oldStr;
       return `${oldStr}➜${newStr}`;
     },
     topLevelClassObject(key) {
