@@ -40,8 +40,8 @@ const { GameSpeed, progressionSpeedForState } = await loadSpeed(freshStorage, fr
 
 assert.equal(progressionSpeedForState(false, 0), 50);
 assert.equal(progressionSpeedForState(true, 0), 21);
-assert.equal(progressionSpeedForState(true, 0, true), 46);
-assert.equal(progressionSpeedForState(true, 0, true, 4), 46);
+assert.equal(progressionSpeedForState(true, 0, true), 28);
+assert.equal(progressionSpeedForState(true, 0, true, 4), 28);
 assert.equal(progressionSpeedForState(true, 0, true, 5), 24);
 assert.equal(progressionSpeedForState(true, 0, false, 5), 21);
 assert.equal(progressionSpeedForState(true, { gt: () => true }), 3000);
@@ -57,7 +57,7 @@ freshPlayer.eternities = 3;
 assert.equal(GameSpeed.tickProgressionSpeed(), false, "当前格式以真实结算标记为准");
 freshPlayer.requirementChecks.reality.noEternities = false;
 assert.equal(GameSpeed.tickProgressionSpeed(), true);
-assert.equal(GameSpeed.factor, 46);
+assert.equal(GameSpeed.factor, 28);
 assert.equal(freshStorage.getItem("oreki-game-speed-stage"), "post-eternity");
 freshPlayer.eternities = 0;
 assert.equal(GameSpeed.tickProgressionSpeed(), false);
@@ -108,8 +108,8 @@ assert.equal(manual.GameSpeed.factor, 2400);
 
 const imported = await loadSpeed(new MemoryStorage(), { realities: 0, break: true, eternities: { gt: () => true } });
 assert.equal(imported.GameSpeed.tickProgressionSpeed(), true);
-assert.equal(imported.GameSpeed.factor, 46, "兼容只有永恒次数的旧档");
-assert.equal(imported.GameSpeed.resetDefault().value, 46);
+assert.equal(imported.GameSpeed.factor, 28, "兼容只有永恒次数的旧档");
+assert.equal(imported.GameSpeed.resetDefault().value, 28);
 
-console.log("PASS  Web 阶段速度：50× → 21× → 46× → 24× → 3000×；刷新保留动态升档，手动倍率优先");
+console.log("PASS  Web 阶段速度：50× → 21× → 28× → 24× → 3000×；刷新保留动态升档，手动倍率优先");
 process.exit(0);
