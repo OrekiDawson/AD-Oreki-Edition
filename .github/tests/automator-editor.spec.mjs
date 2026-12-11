@@ -476,3 +476,71 @@ test("仅新增自动机常量时显示额外数据提示并尊重忽略选项",
   await page.getByRole("button", { name: "将忽略常量" }).click();
   await expect(notice).toBeVisible();
 });
+
+test("自动机事件日志正常显示距上次事件的时间", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    AutomatorData.clearEventLog();
+    AutomatorData.logCommandEvent("上一条真实日志", 1);
+    AutomatorData.logCommandEvent("下一条真实日志", 2);
+    const { default: EventLog } = await import("/src/components/tabs/automator/AutomatorEventLog.js");
+    const Log = Vue.extend(EventLog);
+    const widget = new Log().$mount();
+    document.body.append(widget.$el);
+    widget.update();
+  });
+  const log = page.locator(".c-automator-docs-page");
+  await expect(log.getByText("下一条真实日志", { exact: true })).toBeVisible({ timeout: 4000 });
+  await log.locator("button.fa-arrow-left").click();
+  await expect(log.getByText("第一个已记录的事件", { exact: false })).toBeVisible();
+  await expect(log.getByText(/上一事件 .* 后/u)).toBeVisible();
+  await log.locator("button.fa-angle-up").click();
+  await expect(log.locator(".c-automator-docs-page__indented").first()).toHaveText("下一条真实日志");
+  expect(await page.evaluate(() => AutomatorData.eventLog.map(event => event.message)))
+    .toEqual(["上一条真实日志", "下一条真实日志"]);
+});
+
+test("载入同编号脚本的存档后以目标存档文本继续编辑", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: TextEditor, AutomatorTextUI } =
+      await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    const id = AutomatorBackend.newScript().id;
+    player.reality.automator.state.editorScript = id;
+    ui.view.tabs.reality.automator.editorScriptID = id;
+    AutomatorBackend.saveScript(id, 'notify "前一存档"');
+    const target = GameSaveSerializer.deserialize(GameSaveSerializer.serialize(player));
+    target.reality.automator.scripts[id].content = 'notify "目标存档"';
+
+    const Editor = Vue.extend(TextEditor);
+    const widget = new Editor({ propsData: { currentScriptId: id } }).$mount();
+    document.body.append(widget.$el);
+    await Vue.nextTick();
+    const firstDocument = AutomatorTextUI.editor.getDoc();
+    const before = firstDocument.getValue();
+    GameStorage.loadPlayerObject(target, { skipOffline: true });
+    GameIntervals.stop();
+    await GameUI.flushPromise;
+    await Vue.nextTick();
+
+    const doc = AutomatorTextUI.editor.getDoc();
+    const loaded = doc.getValue();
+    const distinctDocument = doc !== firstDocument;
+    const undoAfterLoad = AutomatorData.undoBuffer.length;
+    doc.replaceRange('\nnotify "新编辑"', { line: 0, ch: loaded.length }, undefined, "+input");
+    const saved = player.reality.automator.scripts[id].content;
+    widget.$destroy();
+    return { before, loaded, distinctDocument, undoAfterLoad, saved };
+  });
+  expect(result).toEqual({
+    before: 'notify "前一存档"',
+    loaded: 'notify "目标存档"',
+    distinctDocument: true,
+    undoAfterLoad: 0,
+    saved: 'notify "目标存档"\nnotify "新编辑"',
+  });
+});
