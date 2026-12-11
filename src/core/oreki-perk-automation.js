@@ -315,6 +315,16 @@ export const OrekiPerkAutomation = {
   },
 };
 
+if (typeof EventHub !== "undefined") {
+  EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
+    // 从新档建立基线，载入后第一次手动购买仍应触发让路。
+    OrekiPerkAutomation._lastObservedOwned = player.reality.perks.size;
+    OrekiPerkAutomation._selfBuysSinceObserve = 0;
+    OrekiPerkAutomation._manualHoldUntil = 0;
+    OrekiPerkAutomation._lastBuyMs = 0;
+  });
+}
+
 try {
   globalThis.OrekiPerkAutomation = OrekiPerkAutomation;
 } catch (e) {
