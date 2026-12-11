@@ -317,7 +317,7 @@ export function installOrekiEcProbe(options = {}) {
     try {
       EventHub.logic.offAll(handle);
     } catch (e) { /* ignore */ }
-    w.__orekiEcProbeInstalled = undefined;
+    if (w[INSTALL_FLAG]?.handle === handle) w[INSTALL_FLAG] = undefined;
   };
   w[INSTALL_FLAG] = { handle, eventsInstalled: installed };
   console.log(`[OREKI_EC_PROBE] 已安装，采样间隔 ${cfg.intervalMs} ms`);

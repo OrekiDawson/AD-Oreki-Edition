@@ -340,7 +340,7 @@ export function installOrekiDilatedProbe(options = {}) {
     try {
       EventHub.logic.offAll(handle);
     } catch (e) { /* ignore */ }
-    w.__orekiDilatedProbeInstalled = undefined;
+    if (w[INSTALL_FLAG]?.handle === handle) w[INSTALL_FLAG] = undefined;
   };
   w[INSTALL_FLAG] = { handle };
   console.log(`[OREKI_DIL_PROBE] 已安装，采样间隔 ${cfg.intervalMs} ms`);
