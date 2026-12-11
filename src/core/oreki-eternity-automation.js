@@ -655,6 +655,14 @@ export const OrekiEternityAutomation = {
    */
   buyEcStudiesAndStart() {
     try {
+      // 生效的原版膨胀复兴仍要求末行研究。EC10 首次结算能解锁这条支路。
+      if (player.challenge.eternity.unlocked === 0 && !EternityChallenge.isRunning &&
+          PlayerProgress.realityUnlocked() && Perk.bypassECDilation.canBeApplied &&
+          !PlayerProgress.dilationUnlocked() && EternityChallenge(10).completions === 0) {
+        const dilationPrerequisite = TimeStudy.eternityChallenge(10);
+        if (dilationPrerequisite.canBeBought) dilationPrerequisite.purchase(true);
+      }
+
       // 1) 能买的 EC 研究都买掉（canBeBought 会自己校验：unlocked 为 0 / 主研究已买 / 二级资源达标）
       for (let id = 1; id <= 12; id++) {
         try {

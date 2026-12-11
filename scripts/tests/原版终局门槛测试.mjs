@@ -1803,3 +1803,74 @@ test("原版膨胀复兴只免除其法定挑战前置，保留研究和花费",
   assert.equal(run()?.ds1, true);
   assert.deepEqual(sandbox.stage, { perk: true, prerequisites: true, budget: 0, paid: 5000, bought: true });
 });
+
+test("已购膨胀复兴时优先完成末行研究所需的合法 EC10", () => {
+  const source = readFileSync(new URL("../../src/core/oreki-eternity-automation.js", import.meta.url), "utf8")
+    .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiEternityAutomation/m, "const OrekiEternityAutomation");
+
+  const tryChallenges = overrides => {
+    const state = {
+      current: 0, unlocked: 0, completed10: 0, eligible10: true, perk: true,
+      afterReality: true, dilation: false, balance: 600, allowStart: true, ...overrides,
+    };
+    const actions = [];
+    const challenges = id => ({
+      get isUnlocked() { return state.unlocked === id; },
+      completions: id === 10 ? state.completed10 : 0,
+      maxCompletions: 5,
+      start(auto) {
+        assert.equal(auto, true);
+        actions.push(["进入", id]);
+        state.current = id;
+        return true;
+      },
+    });
+    Object.defineProperty(challenges, "isRunning", { get: () => state.current !== 0 });
+    const TimeStudy = () => ({ isBought: true });
+    TimeStudy.eternityChallenge = id => ({
+      get isBought() { return state.unlocked === id; },
+      get canBeBought() {
+        return state.unlocked === 0 && state.balance >= (id === 10 ? 550 : 100) &&
+          (id === 4 || (id === 10 && state.eligible10));
+      },
+      purchase() {
+        if (!this.canBeBought) return false;
+        state.balance -= id === 10 ? 550 : 100;
+        state.unlocked = id;
+        actions.push(["购买", id]);
+        return true;
+      },
+    });
+    const automation = vm.runInNewContext(`${source}\nOrekiEternityAutomation;`, {
+      player: { challenge: { eternity: state } },
+      TimeStudy,
+      EternityChallenge: challenges,
+      PlayerProgress: { realityUnlocked: () => state.afterReality, dilationUnlocked: () => state.dilation },
+      Perk: { bypassECDilation: { canBeApplied: state.perk } },
+    });
+    automation.realEternityAllowed = () => state.allowStart;
+    return { ok: automation.buyEcStudiesAndStart(), state, actions };
+  };
+
+  const preferred = tryChallenges();
+  assert.equal(preferred.ok, true);
+  assert.deepEqual(preferred.actions, [["购买", 10], ["进入", 10]]);
+  assert.equal(preferred.state.balance, 50);
+  assert.equal(preferred.state.completed10, 0);
+
+  for (const state of [
+    { eligible10: false }, { perk: false }, { afterReality: false },
+    { dilation: true }, { completed10: 1 }, { balance: 549 },
+  ]) {
+    const fallback = tryChallenges(state);
+    assert.deepEqual(fallback.actions, [["购买", 4], ["进入", 4]], JSON.stringify(state));
+  }
+
+  const running = tryChallenges({ current: 4, unlocked: 4 });
+  assert.deepEqual(running.actions, []);
+  const alreadyUnlocked = tryChallenges({ unlocked: 4 });
+  assert.deepEqual(alreadyUnlocked.actions, [["进入", 4]]);
+  const closed = tryChallenges({ allowStart: false });
+  assert.equal(closed.ok, false);
+  assert.deepEqual(closed.actions, [["购买", 10]]);
+});
