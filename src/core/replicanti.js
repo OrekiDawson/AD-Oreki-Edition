@@ -424,7 +424,11 @@ export const ReplicantiUpgrade = {
     }
 
     get cost() {
-      return this.baseCost.dividedByEffectsOf(TimeStudy(233), PelleRifts.vacuum.milestones[1]);
+      return this.discountedCost(this.baseCost);
+    }
+
+    discountedCost(baseCost) {
+      return baseCost.dividedByEffectsOf(TimeStudy(233), PelleRifts.vacuum.milestones[1]);
     }
 
     get baseCost() { return player.replicanti.galCost; }
@@ -463,7 +467,7 @@ export const ReplicantiUpgrade = {
     autobuyerTick() {
       // This isn't a hot enough autobuyer to worry about doing an actual inverse.
       const bulk = bulkBuyBinarySearch(Currency.infinityPoints.value, {
-        costFunction: x => this.baseCostAfterCount(x).dividedByEffectOf(TimeStudy(233)),
+        costFunction: count => this.discountedCost(this.baseCostAfterCount(count)),
         firstCost: this.cost,
         cumulative: true,
       }, this.value);

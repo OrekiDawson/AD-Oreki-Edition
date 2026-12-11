@@ -1,5 +1,44 @@
 import { test, expect } from "@playwright/test";
 
+test("复制器星系容量在真空裂隙折扣下批买和单买使用同价", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const upgrade = ReplicantiUpgrade.galaxies;
+    const vacuum = PelleRifts.vacuum;
+    player.celestials.pelle.doomed = true;
+    function buy(initialIP, bulk) {
+      upgrade.value = 0;
+      upgrade.baseCost = upgrade.baseCostAfterCount(0);
+      Currency.infinityPoints.value = new Decimal(initialIP);
+      if (bulk) upgrade.autobuyerTick();
+      else for (let index = 0; index < 4 && upgrade.canBeBought; index++) upgrade.purchase();
+      return { count: upgrade.value, base: upgrade.baseCost, balance: Currency.infinityPoints.value };
+    }
+    return [false, true].map(discount => {
+      vacuum.totalFill = new Decimal(discount ? "1e130" : 0);
+      const milestoneApplied = vacuum.milestones[1].canBeApplied;
+      const budget = discount ? "1.2e95" : "1.2e225";
+      const single = buy(budget, false);
+      const bulk = buy(budget, true);
+      return {
+        milestoneApplied,
+        single: single.count,
+        bulk: bulk.count,
+        sameNextBaseCost: bulk.base.eq(single.base),
+        balanceRatio: bulk.balance.div(single.balance).toNumber(),
+      };
+    });
+  });
+  for (const [index, result] of results.entries()) {
+    expect(result).toMatchObject({
+      milestoneApplied: index === 1, single: 3, bulk: 3, sameNextBaseCost: true,
+    });
+    expect(result.balanceRatio).toBeCloseTo(1, 12);
+  }
+});
+
 test("虚幻机器余额清零后仍显示已取得的上限记录", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
