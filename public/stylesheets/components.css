@@ -3304,9 +3304,18 @@ perfectly the same. */
 
 .l-socials[data-v-information-modal] {
   display: flex;
-  justify-content: space-evenly;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  font-size: 7.5rem;
+  gap: 0.5rem 1.4rem;
+  font-size: clamp(2.8rem, 5vw, 6rem);
+}
+
+.l-socials[data-v-information-modal] .c-socials--icon__wrapper {
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
 }
 
 .t-s12 .l-socials[data-v-information-modal] {
