@@ -26,7 +26,7 @@ export default {
           name: () => `${name}的现实`,
           isActive: token => token,
           activityToken: () => celestial.isRunning,
-          tabName: () => tab,
+          tab: () => Tab.celestials[tab],
         };
       }
       return [
@@ -39,22 +39,27 @@ export default {
         {
           name: () => "时间膨胀",
           isActive: token => token,
-          activityToken: () => player.dilation.active
+          activityToken: () => player.dilation.active,
+          tab: () => Tab.eternity.dilation
         },
         {
           name: token => `永恒挑战 ${token}`,
           isActive: token => token > 0,
-          activityToken: () => player.challenge.eternity.current
+          activityToken: () => player.challenge.eternity.current,
+          tab: () => Tab.challenges.eternity,
+          isEternityChallenge: true
         },
         {
           name: token => `无限挑战 ${token}`,
           isActive: token => token > 0,
-          activityToken: () => player.challenge.infinity.current
+          activityToken: () => player.challenge.infinity.current,
+          tab: () => Tab.challenges.infinity
         },
         {
           name: token => `普通挑战 ${token}`,
           isActive: token => token > 0,
-          activityToken: () => player.challenge.normal.current
+          activityToken: () => player.challenge.normal.current,
+          tab: () => Tab.challenges.normal
         },
       ];
     },
@@ -64,11 +69,10 @@ export default {
         const token = this.activityTokens[i];
         const part = this.parts[i];
         if (!part.isActive(token)) continue;
-        if (part.name(token).includes("永恒挑战")) {
-          const currEC = player.challenge.eternity.current;
-          const nextCompletion = EternityChallenge(currEC).completions + 1;
+        if (part.isEternityChallenge) {
+          const nextCompletion = EternityChallenge(token).completions + 1;
           let completionText = "";
-          if (Enslaved.isRunning && currEC === 1) {
+          if (Enslaved.isRunning && token === 1) {
             completionText = `（${formatInt(nextCompletion)}/???）`;
           } else if (nextCompletion === 6) {
             completionText = `（已完成）`;
@@ -86,7 +90,8 @@ export default {
       return this.infinityUnlocked || this.activeChallengeNames.length > 0;
     },
     isInFailableEC() {
-      return this.activeChallengeNames.some(str => str.match(/永恒挑战 (4|12)/gu));
+      return this.activityTokens.some((token, index) =>
+        this.parts[index].isEternityChallenge && (token === 4 || token === 12));
     },
     challengeDisplay() {
       if (this.inPelle && this.activeChallengeNames.length > 0) {
@@ -155,25 +160,13 @@ export default {
     },
     // Bring the player to the tab related to the innermost challenge
     textClicked() {
-      if (this.activeChallengeNames.length === 0) return;
-
-      // Iterating back-to-front and breaking ensures we get the innermost restriction
-      let fullName = "", celestial = "";
       for (let i = this.activityTokens.length - 1; i >= 0; i--) {
         const token = this.activityTokens[i];
         const part = this.parts[i];
         if (!part.isActive(token)) continue;
-        fullName = part.name(token);
-        celestial = part.tabName?.();
-        break;
+        part.tab().show(true);
+        return;
       }
-
-      // Normal challenges are matched with an end-of-string metacharacter
-      if (fullName.match("挑战$")) Tab.challenges.normal.show(true);
-      else if (fullName.match("无限挑战")) Tab.challenges.infinity.show(true);
-      else if (fullName.match("永恒挑战")) Tab.challenges.eternity.show(true);
-      else if (player.dilation.active) Tab.eternity.dilation.show(true);
-      else Tab.celestials[celestial].show(true);
     },
     exitDisplay() {
       if (Player.isInAnyChallenge) return player.options.retryChallenge ? "重试挑战" : "放弃挑战";
