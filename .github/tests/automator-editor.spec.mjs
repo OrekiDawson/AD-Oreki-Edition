@@ -710,13 +710,13 @@ test.describe("自动机积木模板拖放", () => {
     });
     const template = page.locator("#template-drop-test .template-container .draggable-blocks");
     const touch = await page.context().newCDPSession(page);
-    const dragBlock = async (block, target, arrivalSelector) => {
+    const dragBlock = async (block, target, arrivalSelector, verticalPosition = 0.75) => {
       const source = await block.boundingBox();
       const destination = await target.boundingBox();
       const from = { x: source.x + 30, y: source.y + 12 };
       const to = {
         x: destination.x + 40,
-        y: destination.y + destination.height - 4,
+        y: destination.y + destination.height * verticalPosition,
       };
       await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
       await touch.send("Input.dispatchTouchEvent", {
@@ -742,8 +742,10 @@ test.describe("自动机积木模板拖放", () => {
 
     const beforeMove = await readScript();
     const target = topLevel.nth(2).locator(".l-automator-nested-block").first();
+    // 固定源区在此次手势中的高度，避免移除拖动项后下面的目标区离开指针位置。
+    await nested.evaluate(list => { list.style.minHeight = `${list.offsetHeight}px`; });
     await dragBlock(nested.locator(":scope > .c-automator-block-row--container").first(),
-      target, ":scope > .sortable-ghost");
+      target, ":scope > .sortable-ghost", 0.55);
     await expect(nested.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
     await expect(target.locator(":scope > .c-automator-block-row--container")).toHaveCount(2);
     await expect(topLevel).toHaveCount(4);
@@ -754,7 +756,7 @@ test.describe("自动机积木模板拖放", () => {
     expect(await page.evaluate(() => window.templateScriptWrites)).toBe(2);
 
     const mainList = page.locator("#template-drop-test .c-automator-blocks");
-    await dragBlock(template, mainList, ":scope > .draggable-blocks");
+    await dragBlock(template, mainList, ":scope > .draggable-blocks", 0.98);
     await expect(topLevel).toHaveCount(6);
     await expect(template).toHaveCount(1);
     const result = await readScript();
