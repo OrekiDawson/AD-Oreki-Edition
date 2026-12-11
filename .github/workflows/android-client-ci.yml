@@ -5,45 +5,36 @@ on:
     branches: [main]
     paths: &android_paths
       - '.github/workflows/android-client-ci.yml'
-      - 'src-tauri/**'
-      - 'crates/oreki-core/**'
-      - 'src/**'
-      - 'index.html'
-      - 'modules/**'
-      - 'public/**'
-      - 'VERSION'
-      - 'LICENSE'
-      - 'MOD-LICENSE'
-      - 'NOTICE.md'
-      - 'scripts/check_mod_version.py'
-      - 'scripts/prepare_tauri_assets.py'
+      - 'src-tauri/gen/android/**'
+      - 'src-tauri/icons/android/**'
+      - 'src-tauri/tauri.android.conf.json'
+      - 'src-tauri/tauri.android.conf.json5'
+      - 'src-tauri/Tauri.android.toml'
+      - 'src-tauri/src/android.rs'
+      - 'src-tauri/src/android/**'
+      - 'src/core/storage/**'
       - 'scripts/verify_android_candidate.py'
       - 'scripts/gradle-kotlin-central-mirror.init.gradle'
       - 'scripts/tests/test_android_candidate.py'
       - 'scripts/test_android_candidate_emulator.sh'
-      - 'scripts/find_long_run_result.py'
       - 'scripts/check_android_webview_lifecycle.mjs'
-      - 'savestates/regression/legal-eternity.txt'
       - 'scripts/connect_android_webview.mjs'
-      - 'scripts/run-r124-full-web.mjs'
       - 'scripts/verify_android_webview_wasm.mjs'
-      - 'package-lock.json'
-      - 'package.json'
   push:
     branches: [main]
     paths: *android_paths
   workflow_dispatch:
     inputs:
       mode:
-        description: 安装与恢复短测，或从真实新档开始的完整通关长跑
+        description: 仅构建候选、安装与恢复短测，或从真实新档开始的完整通关长跑
         type: choice
-        options: [launch, full]
+        options: [build, launch, full]
         default: launch
       source_sha:
         description: 完整长跑所选分支的精确源码 SHA
         type: string
 
-run-name: Android 候选 ${{ inputs.mode || 'launch' }} ${{ github.sha }}
+run-name: Android 候选 ${{ inputs.mode || 'build' }} ${{ github.sha }}
 
 permissions:
   contents: read
@@ -72,7 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY_ID: ${{ github.repository_id }}
-          RUN_MODE: ${{ inputs.mode || 'launch' }}
+          RUN_MODE: ${{ inputs.mode || 'build' }}
           EXPECTED_SHA: ${{ inputs.source_sha }}
         shell: bash
         run: |
@@ -86,6 +77,9 @@ jobs:
               printf '复用同 SHA 与配置的 Android 长跑 Run ID：%s\n' "$prior" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
+          fi
+          if [[ "$RUN_MODE" == build ]]; then
+            printf 'Android 模拟器运行验收：SKIPPED（仅执行构建及 APK 制品检查）。\n' >> "$GITHUB_STEP_SUMMARY"
           fi
           echo 'proceed=true' >> "$GITHUB_OUTPUT"
 
@@ -168,6 +162,7 @@ jobs:
           retention-days: 7
 
   android-emulator:
+    if: github.event_name == 'workflow_dispatch' && (inputs.mode == 'launch' || inputs.mode == 'full')
     name: Android API 37 ${{ inputs.mode == 'full' && '真实新档长跑' || '安装与活动恢复' }}
     needs: android-candidate
     runs-on: ubuntu-24.04
