@@ -683,14 +683,14 @@ export default {
     moveStart(e, index = 0, isProcess) {
       const isTouch = e.type === 'touchstart'
       const touch = isTouch ? e.changedTouches[0] : null
-      if (this.flag && (isTouch || this.dragTouchId !== null)) return false
-      if (isTouch && !touch) return false
       if (this.disabledArray[index]) {
         return false
       }
       if (this.stopPropagation) {
         e.stopPropagation()
       }
+      if (this.flag && (isTouch || this.dragTouchId !== null)) return false
+      if (isTouch && !touch) return false
       if (this.isRange) {
         this.currentSlider = index
         if (isProcess) {
