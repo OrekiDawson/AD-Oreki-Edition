@@ -150,6 +150,9 @@ function makeHarness(over = {}) {
         thisEternity: {
           get maxAM() { throwIf("maxAM"); return dec(cfg.maxAMExponent); },
         },
+        get thisInfinity() {
+          return cfg.infinityRealTimeMs === undefined ? undefined : { realTime: cfg.infinityRealTimeMs };
+        },
       },
     },
     PlayerProgress: {
@@ -263,9 +266,6 @@ export function runCrunchPolicyChecks(check) {
     !POLICY_SRC.includes('"post-eternity"') &&
     POLICY_SRC.includes('"eternity-ip-jump"') && POLICY_SRC.includes('"eternity-grow"'));
 
-  check("静态：EC2 保留 10 分钟成长兜底上限（600000 ms）",
-    /EC2_GROW_WAIT_LIMIT_MS\s*=\s*600000/.test(POLICY_SRC) &&
-    POLICY_SRC.includes('this.waitWithin("eternity-grow", EC2_GROW_WAIT_LIMIT_MS)'));
 
   check("静态：永恒层没有 canEternity 放行（全文件仅首次永恒前一处），eternity-ready 只属于首次永恒前",
     POLICY_SRC.split("if (Player.canEternity) return").length - 1 === 1 &&
@@ -363,6 +363,56 @@ export function runCrunchPolicyChecks(check) {
     stalled.clock.t = 600000;
     const fallback = stalled.decide();
     check("EC2：到既有停滞上限仍保留结算兜底", fallback.reason === "stall-eternity-grow", d(fallback));
+    const growing = makeHarness({ ...checkpoint, gainedExponent: 473 });
+    growing.decide();
+    growing.clock.t = 550000;
+    growing.cfg.gainedExponent = 700;
+    growing.decide();
+    growing.clock.t = 600000;
+    growing.cfg.gainedExponent = 795;
+    const protectedGrowth = growing.decide();
+    check("EC2：持续增长至原窗口边界时保护真实进度",
+      !protectedGrowth.allow && protectedGrowth.reason === "eternity-grow", d(protectedGrowth));
+
+    growing.clock.t = 660000;
+    const stoppedGrowing = growing.decide();
+    check("EC2：延长期间持续一分钟无增长就放行兜底",
+      stoppedGrowing.allow && stoppedGrowing.reason === "stall-eternity-grow", d(stoppedGrowing));
+
+    const hardCap = makeHarness({ ...checkpoint, gainedExponent: 473 });
+    hardCap.decide();
+    hardCap.clock.t = 890000;
+    hardCap.cfg.gainedExponent = 974;
+    hardCap.decide();
+    hardCap.clock.t = 900000;
+    hardCap.cfg.gainedExponent = 980;
+    const finalDeadline = hardCap.decide();
+    check("EC2：近期仍增长也不越过十五分钟总上限",
+      finalDeadline.allow && finalDeadline.reason === "stall-eternity-grow", d(finalDeadline));
+
+    const payout = makeHarness({ ...checkpoint, gainedExponent: 473 });
+    payout.decide();
+    payout.clock.t = 600000;
+    payout.cfg.gainedExponent = 795;
+    payout.decide();
+    payout.clock.t = 730000;
+    payout.cfg.gainedExponent = 1150;
+    const authorized = payout.decide();
+    check("EC2：延长后的实际收益达标即放行原版坍缩",
+      authorized.allow && authorized.reason === "eternity-challenge-goal", d(authorized));
+
+    const resetRun = makeHarness({ ...checkpoint, gainedExponent: 473, infinityRealTimeMs: 500_000 });
+    resetRun.decide();
+    resetRun.clock.t = 570_000;
+    resetRun.cfg.infinityRealTimeMs = 0;
+    resetRun.cfg.gainedExponent = 120;
+    resetRun.decide();
+    resetRun.clock.t = 601_000;
+    resetRun.cfg.infinityRealTimeMs = 31_000;
+    const afterManualCrunch = resetRun.decide();
+    check("EC2：真实大坍缩后不继承上一无限运行的等待时间",
+      !afterManualCrunch.allow && afterManualCrunch.reason === "eternity-grow", d(afterManualCrunch));
+
     const other = makeHarness({ ...checkpoint, eternityChallenge: { ...ec2, id: 3 } }).decide();
     check("其他永恒挑战保持现有倍数放行规则", other.reason === "eternity-ip-jump", d(other));
   }

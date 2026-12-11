@@ -13,7 +13,7 @@
 //      a. 一次坍缩至少让 IP 涨 10 倍 → 放行 eternity-ip-jump
 //      b. 自适应成长窗口到期         → 放行 eternity-cycle（保证 IP→ID 购买链不断）
 //      c. 其余                       → 等待 eternity-grow（自适应窗口最多 30 分钟）
-//      EC2 优先等待实际收益达到挑战目标，单独保留 10 分钟兜底。
+//      EC2 优先等待实际收益达到挑战目标，十分钟后只为近期仍增长的候选继续等待。
 //      **刻意不用 canEternity 放行**：永恒层里 maxIP 长期 ≥ 1.797e308、canEternity
 //      几乎恒真，用它放行等价于回到无条件坍缩（实测 maxIP 平台 1e593 依旧）；
 //      能否结算永恒由 `OrekiEternity` 自己的收益门槛判断，与坍缩无关。
@@ -44,8 +44,8 @@
 // 为什么等待必须带上限：目标驱动策略在「等峰值 / 等收益」时会暂停坍缩，
 // 判据一旦误判（门槛读错、阶段判断错），无限等待会把通关永久卡死
 // （R96 实测 Android 端 IP 冻结 46 分钟）。上限用真实墙钟累计，不用帧数或
-// 游戏内时间（帧率与倍速都会变）。ID 峰值、EC2 目标及普通收益等待分别为 15 / 10 / 3 分钟，
-// 普通永恒层由 1 至 30 分钟的自适应周期给出有界放行。
+// 游戏内时间（帧率与倍速都会变）。ID 峰值、EC2 基础窗口及普通收益等待分别为 15 / 10 / 3 分钟。
+// 仍在增长的 EC2 最多等待 15 分钟，普通永恒层由 1 至 30 分钟的自适应周期给出有界放行。
 //
 // 只读，不修改玩家设置、不写存档字段；节奏仍由原版自动器执行。
 // ---------------------------------------------------------------------------
@@ -58,11 +58,11 @@ const PEAK_WAIT_LIMIT_MS = 900000;
 /** 收益等待上限：3 分钟（与 Android `GAIN_WAIT_LIMIT_NS` 的 180000 ms 一致）。 */
 const GAIN_WAIT_LIMIT_MS = 180000;
 
-/**
- * EC2 禁用无限维度时的成长等待上限：10 分钟。
- * 到点仍放行一次，避免判据误判或真的卡住时把 IP / EP 循环永久按住。
- */
-const EC2_GROW_WAIT_LIMIT_MS = 600000;
+// EC2 禁用无限维度。十分钟后只有实际坍缩收益近期仍在增长，才有界延长。
+const EC2_BASE_WAIT_MS = 600_000;
+const EC2_MAX_WAIT_MS = 900_000;
+const EC2_RECENT_GROWTH_MS = 60_000;
+let ec2Growth = null;
 
 /**
  * [R99] 永恒层「成长窗口」自适应起点（毫秒），与 Android
@@ -204,6 +204,7 @@ function clearPolicyState() {
   lastCycleIpLog10 = null;
   epHighGrowStartedAt = null;
   epHighGrowBaseMaxAMLog10 = null;
+  ec2Growth = null;
 }
 
 function synchronizeSave() {
@@ -367,21 +368,21 @@ export class OrekiCrunchPolicy {
     //    1e593 依旧、galaxies/dimensionBoosts 依旧不涨）。真正决定能否结算永恒的是
     //    `OrekiEternity` 的「gainedEP ≥ 10×EP」门槛，与坍缩无关，交给它自己判断。
     if (this.isInEternityLayer()) {
-      // 挑战已能靠实际坍缩收益达到目标时，优先交给原版坍缩入口。
-      // 有次数或限时约束的挑战继续用原来的策略，避免多一次重置导致失败。
       const challenge = globalThis.EternityChallenge?.current;
-      if (challenge && challenge.config.restriction === undefined &&
-        !challenge.isFullyCompleted && !challenge.isGoalReached &&
-        Player.canCrunch && Currency.infinityPoints.value.plus(gainedInfinityPoints()).gte(challenge.currentGoal)) {
+      const eligibleChallenge = challenge && challenge.config.restriction === undefined &&
+        !challenge.isFullyCompleted && !challenge.isGoalReached;
+      if (!eligibleChallenge || challenge.id !== 2) ec2Growth = null;
+      // 有次数或限时约束的挑战保留既有判据。其他挑战先比较原版实际结算收益。
+      const challengeGain = eligibleChallenge && Player.canCrunch ? gainedInfinityPoints() : null;
+      if (challengeGain && Currency.infinityPoints.value.plus(challengeGain).gte(challenge.currentGoal)) {
         epHighGrowStartedAt = null;
         epHighGrowBaseMaxAMLog10 = null;
         return { allow: true, reason: "eternity-challenge-goal" };
       }
       // EC2 禁用无限维度。过早坍缩会重置反物质维度，打断最主要的增长来源。
-      // 等真实收益将 IP 推到挑战目标，保留既有停滞上限和原版结算入口。
-      if (challenge?.id === 2 && challenge.config.restriction === undefined &&
-        !challenge.isFullyCompleted && !challenge.isGoalReached) {
-        return this.waitWithin("eternity-grow", EC2_GROW_WAIT_LIMIT_MS);
+      // 等真实收益将 IP 推到挑战目标。区分有增长的窗口与停滞，保留原版结算入口。
+      if (eligibleChallenge && challenge.id === 2) {
+        return this.waitForEc2Growth(challenge.completions, challengeGain);
       }
       // [R104 P1] EP 高位 + 无法永恒：先压住坍缩让反物质峰值长大（见文件模块状态注释）。
       const epLog10 = Currency.eternityPoints.value.log10();
@@ -433,6 +434,8 @@ export class OrekiCrunchPolicy {
       return { allow: false, reason: "eternity-grow" };
     }
 
+    ec2Growth = null;
+
     // 5) 首次永恒前：本永恒 maxIP 已达到 `Player.eternityGoal`（= Player.canEternity）
     //    → 立刻放行，让原版 canEternity + 自动永恒结算接手。
     if (Player.canEternity) return { allow: true, reason: "eternity-ready" };
@@ -481,6 +484,35 @@ export class OrekiCrunchPolicy {
     if (player.eternities.gt(0)) return true;
     if (player.eternityPoints.gt(0)) return true;
     return player.eternityUpgrades.size > 0;
+  }
+
+  /**
+   * 仅保留当前无限运行的估值。超过基础窗口后，用最近一分钟内的实际收益增长
+   * 区分还有希望的爬升与停滞，绝不跨过最大窗口，或直接写入挑战结果。
+   */
+  static waitForEc2Growth(completions, gain) {
+    const now = monotonicNowMs();
+    const marker = readCrunchMarker();
+    const gainExponent = gain?.log10();
+    if (!ec2Growth || ec2Growth.completions !== completions || crunchConsumedSince(ec2Growth.marker, marker)) {
+      ec2Growth = { completions, startedAt: now, improvedAt: null, gainExponent, marker };
+    } else {
+      ec2Growth.marker = marker;
+      if (Number.isFinite(gainExponent) &&
+        (!Number.isFinite(ec2Growth.gainExponent) || gainExponent >= ec2Growth.gainExponent + 1)) {
+        ec2Growth.gainExponent = gainExponent;
+        ec2Growth.improvedAt = now;
+      }
+    }
+
+    const elapsed = now - ec2Growth.startedAt;
+    const growing = Number.isFinite(gainExponent) && ec2Growth.improvedAt !== null &&
+      now - ec2Growth.improvedAt < EC2_RECENT_GROWTH_MS;
+    if (elapsed >= EC2_MAX_WAIT_MS || (elapsed >= EC2_BASE_WAIT_MS && !growing)) {
+      ec2Growth = null;
+      return { allow: true, reason: "stall-eternity-grow" };
+    }
+    return { allow: false, reason: "eternity-grow" };
   }
 
   /**
