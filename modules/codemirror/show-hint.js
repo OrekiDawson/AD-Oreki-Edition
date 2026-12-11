@@ -8,6 +8,7 @@ import CodeMirror from "./codemirror.js";
 
   var HINT_ELEMENT_CLASS        = "CodeMirror-hint";
   var ACTIVE_HINT_ELEMENT_CLASS = "CodeMirror-hint-active";
+  var nextWidgetId = 0;
 
   // This is the old interface, kept around for now to stay
   // backwards-compatible.
@@ -217,12 +218,14 @@ import CodeMirror from "./codemirror.js";
   }
 
   function Widget(completion, data) {
-    this.id = "cm-complete-" + Math.floor(Math.random(1e6))
     this.completion = completion;
     this.data = data;
     this.picked = false;
     var widget = this, cm = completion.cm;
     var ownerDocument = cm.getInputField().ownerDocument;
+    do {
+      this.id = "cm-complete-" + ++nextWidgetId;
+    } while (ownerDocument.getElementById(this.id));
     var parentWindow = ownerDocument.defaultView || ownerDocument.parentWindow;
 
     var hints = this.hints = ownerDocument.createElement("ul");
