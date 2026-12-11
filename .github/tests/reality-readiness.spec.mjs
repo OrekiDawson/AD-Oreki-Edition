@@ -1,5 +1,25 @@
 import { test, expect } from "@playwright/test";
 
+test("虚幻机器余额清零后仍显示已取得的上限记录", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const expected = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: GlyphRecords } = await import("/src/components/tabs/glyph-set-records/GlyphSetRecordsTab.js");
+    player.reality.iMCap = 1234;
+    Currency.imaginaryMachines.value = 0;
+    const Records = Vue.extend(GlyphRecords);
+    const records = new Records().$mount();
+    records.update();
+    records.$el.id = "glyph-record-test";
+    document.body.append(records.$el);
+    return `${format(1234, 2, 2)} 虚幻机器`;
+  });
+  const row = page.locator("#glyph-record-test .l-glyph-set-entry").filter({ hasText: "虚幻机器数量上限的最大值" });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(expected);
+});
+
 test("下一轮现实重新开始膨胀准备窗口", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
