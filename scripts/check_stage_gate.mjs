@@ -192,11 +192,11 @@ function runEternityVerbOnce(env) {
 // ---------------------------------------------------------------------------
 {
   check("game.js 的 eternity 任务走 orekiEternityTick 包装",
-    /\[\s*"eternity"\s*,\s*30\s*,\s*orekiEternityTick\s*,/.test(GAME_SRC),
-    "未找到 [\"eternity\", 30, orekiEternityTick, ...]");
+    /\[\s*"eternity"\s*,\s*30\s*,\s*orekiEternityTick\s*\]/.test(GAME_SRC),
+    "未找到 [\"eternity\", 30, orekiEternityTick]");
   check("game.js 的 eternityReset 任务走 orekiEternityResetTick 包装",
-    /\[\s*"eternityReset"\s*,\s*31\s*,\s*orekiEternityResetTick\s*,/.test(GAME_SRC),
-    "未找到 [\"eternityReset\", 31, orekiEternityResetTick, ...]");
+    /\[\s*"eternityReset"\s*,\s*31\s*,\s*orekiEternityResetTick\s*\]/.test(GAME_SRC),
+    "未找到 [\"eternityReset\", 31, orekiEternityResetTick]");
 
   const tickCalls = GAME_SRC.match(/OrekiEternityAutomation\.tick\(\)/g) ?? [];
   const resetCalls = GAME_SRC.match(/OrekiEternityAutomation\.tickEternity\(\)/g) ?? [];

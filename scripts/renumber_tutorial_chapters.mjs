@@ -138,7 +138,8 @@ if (SELF_TEST) {
 const pad = n => String(n).padStart(2, "0");
 const idOf = index => `ch${pad(index)}`;
 
-const raw = fs.readFileSync(JSON_PATH);
+const target = fs.realpathSync(JSON_PATH);
+const raw = fs.readFileSync(target);
 const data = JSON.parse(raw.toString("utf8"));
 const chapters = data.chapters;
 const appendices = Array.isArray(data.appendices) ? data.appendices : [];
@@ -327,25 +328,40 @@ if (APPLY && simulateAfter) {
 if (APPLY) {
   data.chapters = mapping.map(row => row.chapter);
   const output = `${JSON.stringify(data, null, 2)}\n`;
-  const backupPath = `${JSON_PATH}.bak`;
-  const target = fs.realpathSync(JSON_PATH);
-  const mode = fs.statSync(target).mode & 0o777;
+  const backupPath = target + ".bak";
+  const lockPath = target + ".oreki-renumber.lock";
+  try {
+    fs.mkdirSync(lockPath);
+  } catch (error) {
+    if (error.code === "EEXIST") {
+      console.error("拒绝并发写入：" + lockPath + "。若上次进程异常退出，请确认无写入进程后移除残留锁。");
+    } else {
+      console.error("无法锁定教程写入：" + error.message);
+    }
+    process.exit(1);
+  }
   // 两份临时文件均与各自目标同目录，保证最终重命名不会跨文件系统。
   const stagedTarget = path.join(path.dirname(target), ".oreki-renumber-" + crypto.randomUUID());
   const stagedBackup = path.join(path.dirname(backupPath), ".oreki-renumber-" + crypto.randomUUID());
   let failed = false;
   try {
+    const mode = fs.statSync(target).mode & 0o777;
     fs.writeFileSync(stagedTarget, output, { encoding: "utf8", flag: "wx", mode });
     fs.writeFileSync(stagedBackup, raw, { flag: "wx", mode });
     if (!fs.readFileSync(target).equals(raw)) throw new Error("源文件在处理期间被修改");
+    if (fs.realpathSync(JSON_PATH) !== target) throw new Error("源路径在处理期间改指其他文件");
     fs.renameSync(stagedBackup, backupPath);
     fs.renameSync(stagedTarget, target);
   } catch (error) {
     console.error('重编号写入失败，未替换原文件：' + error.message);
     failed = true;
   } finally {
-    fs.rmSync(stagedTarget, { force: true });
-    fs.rmSync(stagedBackup, { force: true });
+    try {
+      fs.rmSync(stagedTarget, { force: true });
+      fs.rmSync(stagedBackup, { force: true });
+    } finally {
+      fs.rmdirSync(lockPath);
+    }
   }
   if (failed) process.exit(1);
   console.log(`\n已写入。原文件 md5 ${md5(raw)} → 新文件 md5 ${md5(output)}`);

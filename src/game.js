@@ -1139,17 +1139,13 @@ export function gameLoop(passDiff, options = {}) {
     : false);
   // 托管配置已在当前有效 tick 对齐。只让阶段购买和重置在手动保护期间让路。
   const manualHold = OrekiSmartStrategy.evaluate()?.manualHold;
-  const orekiCycle = OrekiSmartExecutor.runCycle([    // id            priority  action                                  类别
-    // 顺序即优先级（数字越小越先）。
-    // `"cont"` = 连续购买路径（原版自动购买器等价物）：默认档不受节拍约束（否则首无限前停摆，
-    // 三次实测见任务单 §八），严格模式下同样受限。其余任务一律走节拍。
-    ["routine", 10, () => tryOrekiEarlyRoutine(), "cont"],
-    ["early", 20, () => OrekiEarlyAutomation.tick(), "cont"],
-    // 离散决策：守节拍（两种模式都受限）
+  const orekiCycle = OrekiSmartExecutor.runCycle([
+    ["routine", 10, () => tryOrekiEarlyRoutine()],
+    ["early", 20, () => OrekiEarlyAutomation.tick()],
     ["breakUpgrades", 5, () => tryBuyBreakInfinityUpgrades()],
     ["breakGate", 6, () => tryOpenBreakInfinityGate()],
-    ["eternity", 30, orekiEternityTick, "cont"],
-    ["eternityReset", 31, orekiEternityResetTick, "cont"],
+    ["eternity", 30, orekiEternityTick],
+    ["eternityReset", 31, orekiEternityResetTick],
     ["reality", 40, () => OrekiRealityAutomation.tick()],
     ["celestial", 50, () => OrekiCelestialAutomation.tick()],
     ["perk", 60, () => OrekiPerkAutomation.tick()],

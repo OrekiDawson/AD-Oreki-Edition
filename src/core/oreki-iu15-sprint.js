@@ -219,15 +219,13 @@ export const OrekiIu15Sprint = {
             this._fail("maxID1-nonzero", now);
             return;
           }
-          if (amE >= OREKI_IU15_AM_EXP) {
-            if (this._tryBuy()) {
-              this._boughtAmE = amE;
-              this._boughtMaxID1 = String(player.requirementChecks.reality.maxID1);
-              this._boughtAtMs = now;
-              console.log(`[R38-IU15] 冲刺成功：IU15 已买入 amE=1e${amE.toExponential(2)} ` +
-                `maxID1=${this._boughtMaxID1} 用时 ${Math.round((now - this._startMs) / 1000)}s`);
-              this._phase = "done";
-            }
+          if (amE >= OREKI_IU15_AM_EXP && this._tryBuy()) {
+            this._boughtAmE = amE;
+            this._boughtMaxID1 = String(player.requirementChecks.reality.maxID1);
+            this._boughtAtMs = now;
+            console.log(`[R38-IU15] 冲刺成功：IU15 已买入 amE=1e${amE.toExponential(2)} ` +
+              `maxID1=${this._boughtMaxID1} 用时 ${Math.round((now - this._startMs) / 1000)}s`);
+            this._phase = "done";
             return;
           }
           if (now - this._startMs > OREKI_IU15_SPRINT_MAX_MS) {

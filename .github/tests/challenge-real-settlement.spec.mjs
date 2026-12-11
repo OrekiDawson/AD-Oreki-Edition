@@ -262,6 +262,14 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
     player.reality.lastAutoEC = interval + 123;
     autoEC.tick();
     const denied = { current: player.challenge.eternity.current, elapsed: player.reality.lastAutoEC };
+    for (const ec of EternityChallenges.all.slice(0, 6)) ec.completions = ec.maxCompletions;
+    player.challenge.eternity.unlocked = 8;
+    player.reality.lastAutoEC = interval;
+    const lockForOtherChallenge = autoEC.upgradeLock?.id ?? null;
+    autoEC.tick();
+    const unrelated = player.challenge.eternity.current;
+    player.challenge.eternity.current = 0;
+    player.challenge.eternity.unlocked = 7;
 
     ImaginaryUpgrade(15).hasPlayerLock = false;
     player.reality.lastAutoEC = interval - 1;
@@ -274,6 +282,8 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
       restrictionActive,
       interval,
       denied,
+      lockForOtherChallenge,
+      unrelated,
       notDue,
       started: player.challenge.eternity.current,
       left: player.reality.lastAutoEC,
@@ -283,6 +293,8 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
 
   expect(result.restrictionActive).toBe(true);
   expect(result.denied).toEqual({ current: 0, elapsed: result.interval + 123 });
+  expect(result.lockForOtherChallenge).toBeNull();
+  expect(result.unrelated).toBe(8);
   expect(result.notDue).toEqual({ current: 0, elapsed: result.interval - 1 });
   expect(result.started).toBe(7);
   expect(result.left).toBe(0);
@@ -294,4 +306,58 @@ test("周期永恒挑战在期限到达时选择已解锁挑战并且只在成�
   });
   await expect(page.getByRole("button", { name: "自动启动永恒挑战： 开启" })).toBeVisible();
   await expect(page.getByText("自动启动状态：等待当前挑战结束")).toBeVisible();
+});
+
+test("普通挑战 9 批量购买计数频率接受等额余额并遵守挑战目标", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.challenge.normal.current = 9;
+    AntimatterDimension(2).bought = 1;
+    const cost = Tickspeed.cost;
+    Currency.antimatter.value = cost.minus(1);
+    buyMaxTickSpeed();
+    const below = player.totalTickBought;
+    Currency.antimatter.value = cost;
+    buyMaxTickSpeed();
+    const exact = { bought: player.totalTickBought, spent: Currency.antimatter.value.eq(0) };
+    player.break = true;
+    player.totalTickBought = 500;
+    Currency.antimatter.value = Tickspeed.cost;
+    const pricedBeyondGoal = Tickspeed.cost.gte(Player.infinityGoal);
+    buyMaxTickSpeed();
+    return { below, exact, pricedBeyondGoal, atGoal: player.totalTickBought };
+  });
+  expect(result).toEqual({ below: 0, exact: { bought: 1, spent: true }, pricedBeyondGoal: true, atGoal: 500 });
+});
+
+test("永恒挑战入场不可绕过被拒绝的永恒结算", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.challenge.eternity.unlocked = 2;
+    player.requirementChecks.reality.noEternities = true;
+    RealityUpgrade(10).hasPlayerLock = true;
+    Currency.infinityPoints.value = new Decimal("1e350");
+    player.records.thisEternity.maxIP = Currency.infinityPoints.value;
+    let resets = 0;
+    EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => resets++);
+    const challenge = EternityChallenge(2);
+    const readyAndLocked = Player.canEternity && RealityUpgrade(10).isLockingMechanics;
+    const denied = challenge.start(true);
+    const blocked = {
+      entered: denied, current: player.challenge.eternity.current, resets,
+      pointsKept: Currency.infinityPoints.value.eq("1e350"),
+    };
+    RealityUpgrade(10).hasPlayerLock = false;
+    const entered = challenge.start(true);
+    return { readyAndLocked, blocked, allowed: { entered, active: challenge.isRunning, resets } };
+  });
+  expect(result).toEqual({
+    readyAndLocked: true,
+    blocked: { entered: false, current: 0, resets: 0, pointsKept: true },
+    allowed: { entered: true, active: true, resets: 1 },
+  });
 });

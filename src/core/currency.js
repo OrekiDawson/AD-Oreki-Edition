@@ -360,11 +360,6 @@ Currency.timeTheorems = new class extends DecimalCurrency {
 
   get max() { return player.timestudy.maxTheorem; }
 
-  add(amount) {
-    super.add(amount);
-    player.timestudy.maxTheorem = player.timestudy.maxTheorem.plus(amount);
-  }
-
   reset() {
     respecTimeStudies(true);
     super.reset();

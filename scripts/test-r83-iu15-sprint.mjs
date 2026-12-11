@@ -125,6 +125,28 @@ function boot(overrides) {
   return sandbox;
 }
 
+check("指数已达标但余额不足时，到期退出冲刺并解除 EC7 保护", () => {
+  const upgrade = {
+    isBought: false,
+    isAvailableForPurchase: true,
+    canBeBought: false,
+    cost: 1e9,
+    purchase() { assert.fail("余额不足时不得购买"); },
+  };
+  const sandbox = boot({ imaginary15: upgrade });
+  const sprint = sandbox.OrekiIu15Sprint;
+  const initialTime = 1000;
+  sandbox.Date.now = () => initialTime;
+  sprint.tick();
+  sprint.tick();
+  assert.equal(sprint.active, true);
+  sandbox.player.antimatter.exponent = target;
+  sandbox.Date.now = () => initialTime + 24 * 60 * 60 * 1000;
+  sprint.tick();
+  assert.equal(sprint.active, false);
+  assert.equal(sprint.skipEc7, false);
+});
+
 console.log("R83 Web IU15 冲刺生产代码行为自测");
 
 // ------------------------------------------------------------------ 1 新档保护

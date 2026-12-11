@@ -4,7 +4,7 @@ import { DEV } from "../../env.js";
 import { devMigrations } from "./dev-migrations.js";
 import { migrations } from "./migrations.js";
 import { OrekiManagedCrunchInterval } from "../oreki-managed-crunch-interval.js";
-import { captureReleasedAutobuyersSave, releaseAll } from "../oreki-managed-autobuyer-state.js";
+import * as ManagedAutobuyers from "../oreki-managed-autobuyer-state.js";
 import { OFFLINE_SIMULATION_MODE, offlineSimulationMode, offlineTickLimit } from "./oreki-offline-simulation-policy.js";
 
 import { deepmergeAll } from "../../utility/deepmerge.js";
@@ -380,23 +380,42 @@ export const GameStorage = {
       current: this.currentSlot,
       saves: this.saves
     };
-    const savedAutobuyers = root.saves[root.current]?.auto;
-    const confirmAutobuyers = captureReleasedAutobuyersSave(savedAutobuyers);
-    const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(savedAutobuyers?.bigCrunch);
-    const confirmRelease = confirmAutobuyers || confirmCrunch ? () => {
-      confirmAutobuyers?.();
+    const save = root.saves[root.current];
+    let settleAutobuyers;
+    let mirroredSave;
+    const confirmCrunch = OrekiManagedCrunchInterval.captureReleasedSave(save?.auto?.bigCrunch);
+    const confirmRelease = () => {
+      settleAutobuyers?.(true);
       confirmCrunch?.();
-    } : undefined;
-    const encoded = GameSaveSerializer.serialize(root);
-    localStorage.setItem(this.localStorageKey, encoded);
-    if (this.clientSaveJournal) {
-      this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);
-      this.clientSaveCommit.then(confirmRelease, error => {
-        console.error("Android 存档持久化失败", error);
-        GameUI.notify.error("存档未写入设备，请重试保存");
-      });
-    } else {
-      confirmRelease?.();
+    };
+    const rejectRelease = () => {
+      if (!settleAutobuyers) return;
+      let mirrorRetained = mirroredSave !== undefined;
+      if (mirrorRetained) {
+        try {
+          mirrorRetained = localStorage.getItem(this.localStorageKey) === mirroredSave;
+        } catch { /* 无法读取时保留可能仍可启动的镜像恢复记录。 */ }
+      }
+      settleAutobuyers(false, mirrorRetained);
+    };
+    try {
+      settleAutobuyers = ManagedAutobuyers.captureManagedAutobuyersSave(save);
+      const encoded = GameSaveSerializer.serialize(root);
+      localStorage.setItem(this.localStorageKey, encoded);
+      mirroredSave = encoded;
+      if (this.clientSaveJournal) {
+        this.clientSaveCommit = this.clientSaveJournal.write(this.localStorageKey, encoded);
+        this.clientSaveCommit.then(confirmRelease, error => {
+          rejectRelease();
+          console.error("Android 存档持久化失败", error);
+          GameUI.notify.error("存档未写入设备，请重试保存");
+        });
+      } else {
+        confirmRelease();
+      }
+    } catch (error) {
+      rejectRelease();
+      throw error;
     }
     const pending = this.pendingImportSteamSync;
     if (pending && !pending.inFlight && pending.player === player && pending.slot === this.currentSlot &&
@@ -683,6 +702,7 @@ export const GameStorage = {
     this.pendingImportSteamSync = undefined;
     this.saved = 0;
 
+    const savedAutobuyerRollback = ManagedAutobuyers.readSavedAutobuyerRollback(playerObject, this.currentSlot);
     const checkString = this.checkPlayerObject(playerObject);
     if (playerObject === Player.defaultStart || checkString !== "") {
       if (DEV && checkString !== "") {
@@ -746,11 +766,12 @@ export const GameStorage = {
     ADNotations.Settings.exponentCommas.min = 10 ** player.options.notationDigits.comma;
     ADNotations.Settings.exponentCommas.max = 10 ** player.options.notationDigits.notation;
 
+    ManagedAutobuyers.restoreSavedAutobuyerRollback(savedAutobuyerRollback);
     EventHub.dispatch(GAME_EVENT.GAME_LOAD);
     // 恢复关闭托管前的玩家设置，确保后续离线微步不读取已经释放的配置。
     if (globalThis.OrekiSmartExecutor?.enabled === false) {
       OrekiManagedCrunchInterval.releaseToPlayer();
-      releaseAll();
+      ManagedAutobuyers.releaseAll();
     }
     AutomatorBackend.initializeFromSave();
     Lazy.invalidateAll();

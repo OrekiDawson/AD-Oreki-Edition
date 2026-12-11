@@ -32,7 +32,7 @@ assert.deepEqual(devices.map(device => device.serial()), [serial]);
 const [device] = devices;
 const receipt = {
   sourceSha: sha, apkSha256, background: "NOT RUN", offlineProgress: "NOT RUN", processRestart: "NOT RUN",
-  portableSaveImport: "NOT RUN",
+  portableSaveImport: "NOT RUN", managedAutobuyerRollback: "NOT RUN",
 };
 
 async function gamePage(pid) {
@@ -110,7 +110,8 @@ async function checkPortableSaveImport(page, previousPid) {
   start();
   const pid = readAndroidApplicationPid(device, app);
   assert.notEqual(pid, previousPid, "导入后必须由新进程读取持久化结果");
-  const restored = await (await gamePage(pid)).evaluate(() => ({
+  const importedPage = await gamePage(pid);
+  const restored = await importedPage.evaluate(() => ({
     slot: GameStorage.currentSlot,
     id: player.records.gameCreatedTime,
     infinities: String(player.infinities),
@@ -122,6 +123,89 @@ async function checkPortableSaveImport(page, previousPid) {
   });
   receipt.portableSaveImport = "PASS";
   receipt.portableSaveSha256 = createHash("sha256").update(fixtureBytes).digest("hex");
+  return { page: importedPage, pid };
+}
+
+async function checkManagedRollbackAfterRestart(page, previousPid) {
+  const staged = await page.evaluate(async () => {
+    const emptySlot = [0, 1, 2].find(slot => !GameStorage.saves[slot]);
+    if (emptySlot === undefined) throw new Error("托管恢复测试需要独立空槽");
+    GameStorage.loadSlot(emptySlot);
+    GameIntervals.stop();
+    await GameStorage.clientSaveCommit;
+    const executor = OrekiSmartExecutor;
+    const manager = OrekiManagedAutobuyerState;
+    const [first, second] = [1, 2].map(tier => Autobuyer.antimatterDimension(tier));
+    const journal = GameStorage.clientSaveJournal;
+    const key = GameStorage.localStorageKey;
+    const activeSave = encoded => {
+      const root = GameSaveSerializer.deserialize(encoded);
+      return root.saves[root.current];
+    };
+    const takeOverAndSave = () => {
+      executor.setEnabled(true);
+      player.auto.autobuyersOn = true;
+      manager.applyAll({ tick: manager.debugState().lastTick + 1 });
+      if (!GameStorage.save(true)) throw new Error("无法保存托管测试档");
+    };
+    first.isActive = false;
+    first.mode = AUTOBUYER_MODE.BUY_SINGLE;
+    second.isActive = true;
+    second.mode = AUTOBUYER_MODE.BUY_10;
+    takeOverAndSave();
+    await GameStorage.clientSaveCommit;
+    const committed = await journal.read(key);
+    const stored = activeSave(committed);
+    executor.setEnabled(false);
+
+    first.isActive = true;
+    first.mode = AUTOBUYER_MODE.BUY_10;
+    second.isActive = false;
+    second.mode = AUTOBUYER_MODE.BUY_SINGLE;
+    let uncommitted;
+    // 模拟进程在把第二份快照送入持久事务前被终止，第一份真实写入 IndexedDB。
+    journal.write = (_key, encoded) => {
+      uncommitted = encoded;
+      return new Promise(() => {});
+    };
+    takeOverAndSave();
+    executor.setEnabled(false);
+    const pending = activeSave(uncommitted);
+    return {
+      slot: GameStorage.currentSlot,
+      id: stored.records.gameCreatedTime,
+      committedId: stored.records.orekiAutobuyerRollbackId,
+      pendingId: pending.records.orekiAutobuyerRollbackId,
+      sameGameState: stored.lastUpdate === pending.lastUpdate &&
+        JSON.stringify(stored.auto) === JSON.stringify(pending.auto),
+      firstStillOnDevice: (await journal.read(key)) === committed,
+      pendingDiffersFromDevice: localStorage.getItem(key) === uncommitted && uncommitted !== committed,
+    };
+  });
+  assert.equal(staged.sameGameState, true, "两份快照需要具有同样的原指纹");
+  assert.equal(staged.firstStillOnDevice, true, "设备仍应持有第一份已确认存档");
+  assert.equal(staged.pendingDiffersFromDevice, true, "浏览器缓存与设备记录应处于不同提交");
+  assert.match(staged.committedId, /^[a-f0-9]{32}$/);
+  assert.match(staged.pendingId, /^[a-f0-9]{32}$/);
+  assert.notEqual(staged.pendingId, staged.committedId);
+
+  adb("am", "force-stop", app);
+  start();
+  const restartedPid = readAndroidApplicationPid(device, app);
+  assert.notEqual(restartedPid, previousPid, "需要在新进程检查设备真实落盘结果");
+  const restored = await (await gamePage(restartedPid)).evaluate(() => ({
+    slot: GameStorage.currentSlot,
+    id: player.records.gameCreatedTime,
+    commitId: player.records.orekiAutobuyerRollbackId,
+    settings: [1, 2].map(tier => {
+      const autobuyer = Autobuyer.antimatterDimension(tier);
+      return [autobuyer.isActive, autobuyer.mode];
+    }),
+  }));
+  assert.deepEqual(restored, {
+    slot: staged.slot, id: staged.id, commitId: staged.committedId, settings: [[false, 1], [true, 10]],
+  });
+  receipt.managedAutobuyerRollback = "PASS";
 }
 
 try {
@@ -173,7 +257,9 @@ try {
   receipt.checkpoint = { slot: latest.slot, savedUpdate: latest.savedUpdate, loadedUpdate: restored.loadedUpdate };
   receipt.processRestart = "PASS";
   receipt.portableSaveImport = "FAIL";
-  await checkPortableSaveImport(restartedPage, restartedPid);
+  const imported = await checkPortableSaveImport(restartedPage, restartedPid);
+  receipt.managedAutobuyerRollback = "FAIL";
+  await checkManagedRollbackAfterRestart(imported.page, imported.pid);
 } catch (error) {
   receipt.failure = String(error.message);
   throw error;

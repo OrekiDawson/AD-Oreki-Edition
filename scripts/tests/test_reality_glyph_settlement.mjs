@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../../src/core/reality.js", import.meta.url), "utf8");
+const eventHubSource = readFileSync(new URL("../../src/core/event-hub.js", import.meta.url), "utf8");
 const production = [
   source.slice(source.indexOf("function processAutoGlyph"), source.indexOf("export function getRealityProps")),
   source.slice(source.indexOf("export function beginProcessReality"), source.indexOf("export function finishProcessReality"))
@@ -21,8 +22,7 @@ function setup() {
     finalize() { savedSeed = this.seed; },
   };
   const sandbox = {
-    EventHub: { dispatch() {} },
-    GAME_EVENT: { REALITY_RESET_BEFORE: "before" },
+    GameUI: { dispatch() {} },
     GlyphGenerator: { getRNG: () => rng },
     finishProcessReality: () => events.push("reset"),
     gainedGlyphLevel: () => 25,
@@ -66,12 +66,19 @@ function setup() {
     },
     normalDistribution() { throw new Error("取消快速模式后不应发放推算收益"); },
   };
-  vm.runInNewContext(production, sandbox);
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(eventHubSource, sandbox);
+  vm.runInContext(production, sandbox);
   return {
     begin: sandbox.beginProcessReality, events, retained, raritySacrifice,
     savedSeed: () => savedSeed,
     complete: () => complete(),
-    switchSave: () => { sandbox.player = { reality: { glyphs: { sac: { time: 34 } } } }; },
+    switchSave: () => {
+      sandbox.player = { reality: { glyphs: { sac: { time: 34 } } } };
+      sandbox.EventHub.dispatch(sandbox.GAME_EVENT.GAME_LOAD);
+    },
+    progressBar: () => sandbox.ui.$viewModel.modal.progressBar,
   };
 }
 
@@ -98,7 +105,8 @@ test("存档更换后不会提交前一个槽的待处理随机状态和排序",
   const game = setup();
   game.begin({ simulatedRealities: 20000, alreadyGotGlyph: false, gainedGlyphLevel: 25 });
   game.switchSave();
+  assert.equal(game.progressBar(), undefined);
   game.complete();
-  assert.deepEqual(game.events, ["reset", "stop", "start"]);
+  assert.deepEqual(game.events, ["reset", "stop"]);
   assert.equal(game.savedSeed(), 7);
 });

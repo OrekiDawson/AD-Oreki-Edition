@@ -189,16 +189,22 @@ export class EternityChallengeState extends GameMechanicState {
     if (this.isUnlocked) Modal.startEternityChallenge.show(this.id);
   }
 
-  start(auto) {
-    if (EternityChallenge.isRunning) return false;
-    if (!this.isUnlocked) return false;
-    const maxInversion = player.requirementChecks.reality.slowestBH <= 1e-300;
-    if (this.id === 12 && ImaginaryUpgrade(24).isLockingMechanics && Ra.isRunning && maxInversion) {
-      if (!auto) ImaginaryUpgrade(24).tryShowWarningModal("进入永恒挑战12");
-      return false;
-    }
+  get entryUpgradeLock() {
     if (this.id === 7 && ImaginaryUpgrade(15).isLockingMechanics && TimeDimension(1).amount.gt(0)) {
-      if (!auto) ImaginaryUpgrade(15).tryShowWarningModal("进入永恒挑战7");
+      return ImaginaryUpgrade(15);
+    }
+    if (this.id === 12 && ImaginaryUpgrade(24).isLockingMechanics && Ra.isRunning &&
+        player.requirementChecks.reality.slowestBH <= 1e-300) {
+      return ImaginaryUpgrade(24);
+    }
+    return null;
+  }
+
+  start(auto) {
+    if (EternityChallenge.isRunning || !this.isUnlocked) return false;
+    const lock = this.entryUpgradeLock;
+    if (lock) {
+      if (!auto) lock.tryShowWarningModal("进入永恒挑战" + this.id);
       return false;
     }
 
@@ -206,7 +212,7 @@ export class EternityChallengeState extends GameMechanicState {
     // dilation to not be disabled. We still don't force-eternity, though;
     // this causes TP to still be gained.
     const enteringGamespeed = getGameSpeedupFactor();
-    if (Player.canEternity) eternity(false, auto, { enteringEC: true });
+    if (Player.canEternity && !eternity(false, auto, { enteringEC: true })) return false;
     player.challenge.eternity.current = this.id;
     if (this.id === 12) {
       if (enteringGamespeed < 0.001) SecretAchievement(42).unlock();
@@ -323,7 +329,7 @@ export const EternityChallenges = {
 
   autoComplete: {
     tick() {
-      if (!player.reality.autoEC || Pelle.isDisabled("autoec") || this.hasUpgradeLock) {
+      if (!player.reality.autoEC || Pelle.isDisabled("autoec") || RealityUpgrade(12).isLockingMechanics) {
         player.reality.lastAutoEC = Math.clampMax(player.reality.lastAutoEC, this.interval);
         return;
       }
@@ -351,10 +357,9 @@ export const EternityChallenges = {
       return Ra.unlocks.instantECAndRealityUpgradeAutobuyers.canBeApplied;
     },
 
-    get hasUpgradeLock() {
-      return RealityUpgrade(12).isLockingMechanics ||
-        (ImaginaryUpgrade(15).isLockingMechanics && TimeDimension(1).amount.gt(0) &&
-          !Array.range(1, 6).some(ec => !EternityChallenge(ec).isFullyCompleted));
+    get upgradeLock() {
+      const globalLock = RealityUpgrade(12);
+      return globalLock.isLockingMechanics ? globalLock : this.nextChallenge?.entryUpgradeLock;
     },
 
     get interval() {

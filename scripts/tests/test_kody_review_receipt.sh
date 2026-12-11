@@ -83,7 +83,8 @@ gh() {
           pull_requests: [{number: 1, head: {sha: $sha}, base: {ref: "main", repo: {id: $repo_id}}}]
         }]}]'
       ;;
-    *'/annotations?'*|*'/issues/1/comments?'*) printf '%s\n' '[[]]' ;;
+    *'/annotations?'*) printf '%s\n' '[[]]' ;;
+    *'/issues/1/comments?'*) printf '%s\n' "${TEST_PR_COMMENTS:-[[]]}" ;;
     *' graphql '*) jq -nc --arg sha "$TEST_REVIEW_SHA" '
       [{data: {repository: {pullRequest: {headRefOid: $sha, reviewThreads: {nodes: []}}}}}]' ;;
     *) echo "Unexpected GitHub API call: $*" >&2; return 1 ;;
@@ -102,3 +103,22 @@ if [[ "$output" != *'官方 Kody 回执与当前 PR、受审 HEAD 或目标仓�
   exit 1
 fi
 echo "PASS: receipt associated with another repository is rejected"
+
+finding=$(jq -nc '{id: 19, user: {login: "kody-ai[bot]"}, body: "severity_level-high-"}')
+dispositions() {
+  jq -nc --argjson finding "$finding" --arg role "$1" --arg sha "$2" --arg decoration "$3" '
+    [[$finding], [{author_association: $role, body: ("说明\n" + $decoration + "Kody disposition 19 " + $sha)}]]
+  '
+}
+export TEST_RECEIPT_REPO_ID=12345
+TEST_PR_COMMENTS="$(dispositions OWNER "$sha" '')" bash "$root/scripts/check_kody_review.sh" "$sha" 1
+for entries in "$(dispositions MEMBER "$sha" '')" \
+  "$(dispositions OWNER ffffffffffffffffffffffffffffffffffffffff '')" \
+  "$(dispositions OWNER "$sha" '> ')"; do
+  if output="$(TEST_PR_COMMENTS="$entries" bash "$root/scripts/check_kody_review.sh" "$sha" 1 2>&1)"; then
+    echo 'FAIL: ineligible disposition satisfied the gate' >&2
+    exit 1
+  fi
+  [[ "$output" == *'Kody 主评论中有未处置的阻断发现'* ]]
+done
+echo 'PASS: current-head owner dispositions are indexed with exact-line semantics'

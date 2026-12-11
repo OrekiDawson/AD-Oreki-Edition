@@ -285,3 +285,29 @@ test("automator editor views preserve execution until the running script changes
     invalidNeverStarted: true,
   });
 });
+
+test("自动机等待条件保留大写科学记数法的完整指数", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile } = await import("/src/core/automator/compiler.js");
+    player.reality.automator.constants.RealityTarget = "1E400";
+    return ["1e400", "1E400", "RealityTarget"].map(target => {
+      const { compiled, errors } = compile("wait ip >= " + target);
+      if (errors.length) return { target, errors };
+      Currency.infinityPoints.value = new Decimal("9e399");
+      AutomatorBackend.clearWaitingState();
+      compiled[0].run();
+      const waitsBelow = AutomatorData.isWaiting;
+      Currency.infinityPoints.value = new Decimal("1e400");
+      compiled[0].run();
+      return { target, waitsBelow, waitsAt: AutomatorData.isWaiting };
+    });
+  });
+  expect(result).toEqual([
+    { target: "1e400", waitsBelow: true, waitsAt: false },
+    { target: "1E400", waitsBelow: true, waitsAt: false },
+    { target: "RealityTarget", waitsBelow: true, waitsAt: false },
+  ]);
+});

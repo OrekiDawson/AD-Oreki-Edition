@@ -50,6 +50,13 @@ gradle.beforeProject { project ->
                     includeVersion("org.ow2", "ow2", "1.5.1")
                     includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugin-api", "2.2.10")
                     includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugins-bom", "2.2.10")
+                    // AGP 9.5.2 的其余 Kotlin 编译依赖及 native-utils 的同版本直接依赖。
+                    includeVersion("org.jetbrains.kotlin", "kotlin-gradle-plugin-annotations", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-build-tools-api", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-tooling-core", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-native-utils", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-util-io", "2.2.10")
+                    includeVersion("org.jetbrains.kotlin", "kotlin-util-klib", "2.2.10")
                 }
             }
         }

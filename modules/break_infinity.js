@@ -639,8 +639,8 @@ export default (function () { 'use strict';
     };
 
     Decimal.prototype.fromString = function (value) {
-      if (value.indexOf("e") !== -1) {
-        var parts = value.split("e");
+      if (/[eE]/.test(value)) {
+        var parts = value.split(/[eE]/);
         this.m = parseFloat(parts[0]);
         this.e = parseFloat(parts[1]); // Non-normalized mantissas can easily get here, so this is mandatory.
 

@@ -404,6 +404,14 @@ export function beginProcessReality(realityProps) {
 
   // We need these variables in this scope in order to modify the behavior of the Async loop while it's running
   const progress = {};
+  let glyphProgressBar;
+  const ownsProgressBar = () => glyphProgressBar !== undefined &&
+    ui.$viewModel.modal.progressBar === glyphProgressBar;
+  const clearProgressBar = () => {
+    if (!ownsProgressBar()) return false;
+    ui.$viewModel.modal.progressBar = undefined;
+    return true;
+  };
   let fastToggle = false;
   // There's a potential rabbit hole of making the sample ever more accurate to the situation of actually generating
   // all the glyphs, but here we make some compromises which are probably mostly accurate in most cases by considering
@@ -479,6 +487,7 @@ export function beginProcessReality(realityProps) {
       batchSize: 100,
       maxTime: 33,
       sleepTime: 1,
+      shouldCancel: () => player !== realityOwner,
       asyncEntry: doneSoFar => {
         GameIntervals.stop();
         ui.$viewModel.modal.progressBar = {
@@ -515,14 +524,21 @@ export function beginProcessReality(realityProps) {
             }
           }]
         };
+        glyphProgressBar = ui.$viewModel.modal.progressBar;
+        EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
+          // 旧批次的进度层不能阻止新存档首次落盘。
+          if (player !== realityOwner) clearProgressBar();
+        }, progress);
       },
       asyncProgress: doneSoFar => {
-        ui.$viewModel.modal.progressBar.current = doneSoFar;
+        if (ownsProgressBar()) glyphProgressBar.current = doneSoFar;
       },
       asyncExit: () => {
-        ui.$viewModel.modal.progressBar = undefined;
-        GameIntervals.start();
-        if (player === realityOwner) rng.finalize();
+        EventHub.logic.offAll(progress);
+        const clearedProgress = clearProgressBar();
+        if (player !== realityOwner) return;
+        if (clearedProgress) GameIntervals.start();
+        rng.finalize();
       },
       then: () => {
         if (player !== realityOwner) return;
