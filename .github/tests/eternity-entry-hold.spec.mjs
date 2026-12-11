@@ -144,3 +144,37 @@ test("challenge entry waiting preserves autobuyer settings and cannot carry them
     sourceWasUnchanged: true,
   });
 });
+
+test("首次购买膨胀研究在真实扣费和解锁后才自动切页", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.eternities = new Decimal(1);
+    player.timestudy.studies = [231];
+    GameCache.timeStudies.invalidate();
+    player.eternityChalls.eterc11 = 5;
+    player.eternityChalls.eterc12 = 5;
+    Currency.timeTheorems.value = new Decimal(13000);
+    const study = TimeStudy.dilation;
+    const price = study.cost;
+    const states = [];
+    for (const [automatic, quiet] of [[true, false], [false, false], [true, true]]) {
+      player.dilation.studies = [];
+      player.options.automaticTabSwitching = automatic;
+      Tab.eternity.studies.show(true);
+      const before = Currency.timeTheorems.value;
+      const purchased = study.purchase(quiet);
+      states.push({
+        purchased, unlocked: study.isBought, subtab: ui.view.subtab,
+        paid: before.minus(Currency.timeTheorems.value).eq(price),
+      });
+    }
+    return states;
+  });
+  expect(results).toEqual([
+    { purchased: true, unlocked: true, subtab: "dilation", paid: true },
+    { purchased: true, unlocked: true, subtab: "studies", paid: true },
+    { purchased: true, unlocked: true, subtab: "studies", paid: true },
+  ]);
+});
