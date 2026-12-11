@@ -25,13 +25,23 @@ export default {
     this.releaseResizePointer();
   },
   methods: {
+    onMouseDown(event) {
+      if (this.resizePointerId === null) SplitPane.methods.onMouseDown.call(this, event);
+    },
+    onMouseMove(event) {
+      if (this.resizePointerId === null) SplitPane.methods.onMouseMove.call(this, event);
+    },
+    onMouseUp(event) {
+      if (this.resizePointerId === null) SplitPane.methods.onMouseUp.call(this, event);
+    },
     startPointerResize(event) {
-      // 鼠标沿用上游分栏行为，触控和触控笔使用指针捕获。
-      if (event.pointerType === "mouse" || !event.isPrimary || this.resizePointerId !== null) return;
+      if (event.pointerType === "mouse" || !event.isPrimary) return;
       event.preventDefault();
+      // active 已由鼠标或另一支指针持有，当前触摸不可接管。
+      if (this.active) return;
       this.splitHandle.setPointerCapture(event.pointerId);
-      this.resizePointerId = event.pointerId;
       this.onMouseDown();
+      this.resizePointerId = event.pointerId;
     },
     movePointerResize(event) {
       if (event.pointerId !== this.resizePointerId) return;

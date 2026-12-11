@@ -399,6 +399,24 @@ test("触屏能够拖动自动机分栏，系统取消后可以重新拖动", as
   await page.mouse.move(bounds.x + bounds.width * 0.54, bounds.y + 50, { steps: 3 });
   await page.mouse.up();
   await expect.poll(getPercentage).toBeGreaterThan(53);
+
+  // 让第二个输入可命中分隔条，即使上游鼠标遮罩已经显示。
+  await page.addStyleTag({ content: "#split-test .vue-splitter-container-mask { pointer-events: none; }" });
+  for (const finish of ["touchEnd", "touchCancel"]) {
+    const grip = await handle.boundingBox();
+    const leftBefore = await getPercentage();
+    const gripX = grip.x + grip.width / 2;
+    await page.mouse.move(gripX, bounds.y + 50);
+    await page.mouse.down();
+    await send("touchStart", gripX);
+    await send("touchMove", bounds.x + bounds.width * (leftBefore > 50 ? 0.46 : 0.54));
+    await send(finish);
+    expect(await getPercentage()).toBe(leftBefore);
+    const mouseTarget = leftBefore > 50 ? 46 : 54;
+    await page.mouse.move(bounds.x + bounds.width * mouseTarget / 100, bounds.y + 50, { steps: 3 });
+    await expect.poll(getPercentage).toBeCloseTo(mouseTarget, 0);
+    await page.mouse.up();
+  }
 });
 
 test("积木索引重建按 DOM 顺序映射，并保留过渡与页脚语义", async ({ page }) => {
@@ -438,4 +456,23 @@ test("积木索引重建按 DOM 顺序映射，并保留过渡与页脚语义", 
   expect(observed.plain).toEqual([-1, ...mapped, 385]);
   expect(observed.transition).toEqual([...mapped, 385]);
   expect(observed.scans).toBe(0);
+});
+
+test("仅新增自动机常量时显示额外数据提示并尊重忽略选项", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const encoded = await page.evaluate(() => {
+    AutomatorBackend.modifyConstant("legacyDelay", "2");
+    const data = AutomatorBackend.serializeAutomatorData(["附带常量", "", "newDelay:4", 'notify "已运行"']);
+    Modal.importScriptData.show();
+    return GameSaveSerializer.encodeText(data, "automator data");
+  });
+  await page.locator(".c-modal-import__input").fill(encoded);
+  await expect(page.getByText("脚本名称：附带常量", { exact: false })).toBeVisible();
+  const notice = page.getByText("这将导入与该自动机脚本相关的额外数据。", { exact: true });
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "将导入常量" }).click();
+  await expect(notice).toBeHidden();
+  await page.getByRole("button", { name: "将忽略常量" }).click();
+  await expect(notice).toBeVisible();
 });
