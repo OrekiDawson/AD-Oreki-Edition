@@ -129,7 +129,7 @@ async function verifyBackupRestore(page) {
   const reserveRow = page.locator(".c-modal .c-bordered-entry")
     .filter({ has: page.getByRole("heading", { name: "槽位 #8:", exact: true }) });
   await reserveRow.getByRole("button", { name: "加载", exact: true }).click({ timeout: 10_000 });
-  const result = await page.evaluate(async () => {
+  const result = await withTimeout(() => page.evaluate(async () => {
     const commit = GameStorage.clientSaveCommit;
     if (!commit) throw new Error("设备没有备份写入回执");
     await commit;
@@ -140,7 +140,7 @@ async function verifyBackupRestore(page) {
       sameSlot: root.current === GameStorage.currentSlot,
       confirmed: GameStorage.pendingBackupRestore === undefined,
     };
-  });
+  }), 15_000, "等待备份恢复写入并从设备读回");
   assert.deepEqual(result, { loaded: expectedName, persisted: expectedName, sameSlot: true, confirmed: true });
   receipt.backupRestore = "PASS";
 }
