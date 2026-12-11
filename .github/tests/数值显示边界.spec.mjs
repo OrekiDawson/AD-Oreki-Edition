@@ -62,3 +62,49 @@ test("研究 82 的公式弹窗使用实际无限维度倍率上限", async ({ p
   expect(atLimit).toBe(limit);
   await expect(page.getByText(/公式：min/)).toContainText("1e" + limit);
 });
+
+test("公式图表在同一次更新内只用更新后的参数重绘一次", async ({ page }) => {
+  const redraws = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: FormulaGraphModal } = await import("/src/components/modals/FormulaGraphModal.js");
+    let first = 1;
+    let second = 2;
+    const config = {
+      description: "公式重绘回归",
+      formatEffect: String,
+      formula: {
+        text: "x + a + b",
+        xAxis: "x",
+        rangeX: [0, 5],
+        x: () => 1,
+        formatX: String,
+        params: [
+          { name: "a", value: () => first, format: String },
+          { name: "b", value: () => second, format: String },
+        ],
+        formula: x => Number(x) + first + second,
+      },
+    };
+    const modal = new (Vue.extend(FormulaGraphModal))({ propsData: { config } }).$mount();
+    document.body.append(modal.$el);
+    modal.update();
+    const initSample = modal.initSample;
+    const samples = [];
+    modal.initSample = function() {
+      samples.push([...this.params]);
+      return initSample();
+    };
+    try {
+      first = 3;
+      second = 4;
+      modal.update();
+      modal.update();
+      return samples;
+    } finally {
+      modal.u?.destroy();
+      modal.$destroy();
+      modal.$el.remove();
+    }
+  });
+  expect(redraws).toEqual([[3, 4]]);
+});
