@@ -3064,9 +3064,10 @@ perfectly the same. */
 }
 
 .l-button-container[data-v-modern-antimatter-dimensions-tab] {
-  width: 120px;
-  height: 30px;
-  padding: 0;
+  min-width: 12rem;
+  min-height: 3rem;
+  padding: 0.3rem 0.8rem;
+  white-space: normal;
 }
 
 #page[data-v-s12-ui] {
