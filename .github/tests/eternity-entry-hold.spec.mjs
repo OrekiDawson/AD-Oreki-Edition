@@ -270,3 +270,47 @@ test("批量购买末行研究为前置和目标保留足额时间之理", async
     { budget: 1400, spendBeforePair: true, remaining: 1250, prerequisite: false, target: false },
   ]);
 });
+
+test("研究树导入只有有效目标才允许重新分配并永恒", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => {
+    GameIntervals.stop();
+    player.break = true;
+    player.eternities = new Decimal(1);
+    player.options.animations.eternity = false;
+    Currency.infinityPoints.value = new Decimal("1e500");
+    player.records.thisEternity.maxIP = Currency.infinityPoints.value;
+    Currency.timeTheorems.value = new Decimal(100);
+    TimeStudy(11).purchase();
+    TimeStudy(21).purchase();
+    if (!Player.canEternity || !TimeStudy(21).isBought) throw new Error("测试存档未具备真实永恒和研究条件");
+    Modal.studyString.show({ id: -1 });
+  });
+  const modal = page.locator(".c-modal-import-tree");
+  const input = modal.locator(".c-modal-import-tree__input");
+  await modal.locator(".c-modal__confirmation-toggle").click();
+  const state = () => page.evaluate(() => ({
+    studies: [...player.timestudy.studies],
+    eternities: Currency.eternities.value.toString(),
+    respec: player.respec,
+    secret: SecretAchievement(37).isUnlocked,
+  }));
+  const original = await state();
+  for (const value of ["", "错误研究树", "999", "22", "|0"]) {
+    await input.fill(value);
+    await input.press("Enter");
+    expect(await state()).toEqual(original);
+  }
+  await input.fill("时间研究树");
+  await input.press("Enter");
+  expect(await state()).toEqual({ ...original, secret: true });
+  await page.evaluate(() => Modal.studyString.show({ id: -1 }));
+  await modal.locator(".c-modal__confirmation-toggle").click();
+  await input.fill("011,022");
+  await input.press("Enter");
+  const final = await state();
+  expect(final.studies).toEqual([11, 22]);
+  expect(Number(final.eternities)).toBeGreaterThan(Number(original.eternities));
+  expect(final.respec).toBe(false);
+});

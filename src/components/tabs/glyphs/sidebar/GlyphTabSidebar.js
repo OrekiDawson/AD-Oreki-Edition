@@ -13,8 +13,8 @@ export default {
   },
   data() {
     return {
-      type: 0,
-      sidebarEnum: {},
+      selectedPanel: GLYPH_SIDEBAR_MODE.INVENTORY_MANAGEMENT,
+      sidebarEnum: GLYPH_SIDEBAR_MODE,
       unlockedFilter: false,
       unlockedSets: false,
       unlockedAlchemy: false,
@@ -25,12 +25,19 @@ export default {
   computed: {
     isDoomed() {
       return Pelle.isDoomed;
+    },
+    activePanel() {
+      const { INVENTORY_MANAGEMENT, FILTER_SETTINGS, SAVED_SETS, SACRIFICE_TYPE } = this.sidebarEnum;
+      const selection = this.selectedPanel;
+      if (selection === FILTER_SETTINGS && this.unlockedFilter) return selection;
+      if (selection === SAVED_SETS && this.unlockedSets) return selection;
+      if (selection === SACRIFICE_TYPE && this.unlockedAlchemy) return selection;
+      return INVENTORY_MANAGEMENT;
     }
   },
   methods: {
     update() {
-      this.type = player.reality.showSidebarPanel;
-      this.sidebarEnum = GLYPH_SIDEBAR_MODE;
+      this.selectedPanel = player.reality.showSidebarPanel;
       this.unlockedFilter = EffarigUnlock.glyphFilter.isUnlocked;
       this.unlockedSets = EffarigUnlock.setSaves.isUnlocked;
       this.unlockedAlchemy = Ra.unlocks.unlockGlyphAlchemy.canBeApplied;
@@ -45,7 +52,7 @@ export default {
       return {
         "l-glyph-sidebar-button": true,
         "c-glyph-sidebar-button": true,
-        "c-glyph-sidebar-button--active": index === player.reality.showSidebarPanel,
+        "c-glyph-sidebar-button--active": index === this.activePanel,
         "l-glyph-sidebar-button--attention": index === this.sidebarEnum.SACRIFICE_TYPE &&
           !this.hasRefined && !this.isDoomed
       };
@@ -86,12 +93,12 @@ export default {
       </button>
     </div>
     <GlyphInventoryManagementPanel
-      v-if="type === sidebarEnum.INVENTORY_MANAGEMENT"
+      v-if="activePanel === sidebarEnum.INVENTORY_MANAGEMENT"
       :has-more-options="hasMoreOptions"
     />
-    <GlyphFilterPanel v-else-if="type === sidebarEnum.FILTER_SETTINGS && unlockedFilter" />
-    <GlyphSetSavePanel v-else-if="type === sidebarEnum.SAVED_SETS && unlockedSets" />
-    <GlyphRejectionPanel v-else-if="type === sidebarEnum.SACRIFICE_TYPE && unlockedAlchemy" />
+    <GlyphFilterPanel v-else-if="activePanel === sidebarEnum.FILTER_SETTINGS" />
+    <GlyphSetSavePanel v-else-if="activePanel === sidebarEnum.SAVED_SETS" />
+    <GlyphRejectionPanel v-else-if="activePanel === sidebarEnum.SACRIFICE_TYPE" />
   </div>
   `
 };

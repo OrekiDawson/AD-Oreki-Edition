@@ -190,6 +190,24 @@ test("无名氏的真实时间储存遵守解锁条件和精确上限", () => {
   assert.equal(storage.isStoring, true);
 });
 
+test("Decimal 符文软上限保留超大幅度并按数值标记截断", () => {
+  const source = readFileSync(new URL("../../src/core/glyph-effects.js", import.meta.url), "utf8");
+  const start = source.indexOf("class GlyphEffectConfig");
+  const end = source.indexOf("export const realityGlyphEffectLevelThresholds", start);
+  assert.ok(start >= 0 && end > start);
+  const setupCombine = vm.runInNewContext(`${source.slice(start, end)}\nGlyphEffectConfig.setupCombine;`, { Decimal });
+  const ceiling = new Decimal("1e500");
+  const combine = setupCombine({
+    combine: values => values.reduce((total, value) => total.times(value), new Decimal(1)),
+    softcap: value => new Decimal(Decimal.min(value, ceiling)),
+  });
+  for (const [exponent, capped] of [[450, false], [500, false], [550, true]]) {
+    const result = combine([new Decimal(`1e${exponent - 100}`), new Decimal("1e100")]);
+    assert.ok(result.value.eq(`1e${Math.min(exponent, 500)}`));
+    assert.equal(result.capped, capped);
+  }
+});
+
 test("读取旧档最高位掩码时只统计 32 位并及时结束", () => {
   const source = readFileSync(new URL("../../src/core/glyphs/glyph-effects.js", import.meta.url), "utf8");
   const start = source.indexOf("export function countValuesFromBitmask");

@@ -263,9 +263,9 @@ export function runCrunchPolicyChecks(check) {
     !POLICY_SRC.includes('"post-eternity"') &&
     POLICY_SRC.includes('"eternity-ip-jump"') && POLICY_SRC.includes('"eternity-grow"'));
 
-  check("静态：保留 10 分钟 eternity-grow 兜底上限（600000 ms；在自适应窗口持续等待时兜底）",
-    /ETERNITY_GROW_WAIT_LIMIT_MS\s*=\s*600000/.test(POLICY_SRC) &&
-    POLICY_SRC.includes('this.waitWithin("eternity-grow", ETERNITY_GROW_WAIT_LIMIT_MS)'));
+  check("静态：EC2 保留 10 分钟成长兜底上限（600000 ms）",
+    /EC2_GROW_WAIT_LIMIT_MS\s*=\s*600000/.test(POLICY_SRC) &&
+    POLICY_SRC.includes('this.waitWithin("eternity-grow", EC2_GROW_WAIT_LIMIT_MS)'));
 
   check("静态：永恒层没有 canEternity 放行（全文件仅首次永恒前一处），eternity-ready 只属于首次永恒前",
     POLICY_SRC.split("if (Player.canEternity) return").length - 1 === 1 &&
@@ -410,6 +410,19 @@ export function runCrunchPolicyChecks(check) {
     check("周期：首次等待 60 秒，无足够收益时下一窗口扩为 120 秒",
       timeline.join(",") === [
         "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
+        "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
+      ].join(","), timeline.join(" / "));
+  }
+  {
+    const h = makeHarness({ eternityPointsExponent: 1, gainedExponent: 5, ipExponent: 5 });
+    const timeline = [0, 60, 180, 420, 900, 901, 1501, 1860, 1861, 2461, 3660].map(seconds => {
+      h.clock.t = 1000 * seconds;
+      return d(h.decide());
+    });
+    check("周期：低收益时等待完整的 16 和 30 分钟，并在各自截止点放行",
+      timeline.join(",") === [
+        "false:eternity-grow", "true:eternity-cycle", "true:eternity-cycle", "true:eternity-cycle",
+        "true:eternity-cycle", "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
         "false:eternity-grow", "false:eternity-grow", "true:eternity-cycle",
       ].join(","), timeline.join(" / "));
   }
