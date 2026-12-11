@@ -348,3 +348,55 @@ test("积木移动检查可处理没有 Vue 实例的目标容器", async ({ pag
   });
   expect(found).toBe("undefined");
 });
+
+test("触屏能够拖动自动机分栏，系统取消后可以重新拖动", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    const { default: AutomatorTab } = await import("/src/components/tabs/automator/AutomatorTab.js");
+    const panel = new Vue({
+      render(create) {
+        return create(AutomatorTab.components.SplitPane, {
+          props: { split: "vertical", minPercent: 44, defaultPercent: 50 },
+        });
+      },
+    }).$mount();
+    const wrapper = document.createElement("div");
+    wrapper.className = "c-automator-split-pane";
+    wrapper.id = "split-test";
+    Object.assign(wrapper.style, {
+      position: "fixed", left: "20px", top: "80px", width: "360px", height: "120px", zIndex: 10000,
+    });
+    wrapper.append(panel.$el);
+    document.body.append(wrapper);
+  });
+  const handle = page.locator("#split-test .splitter-pane-resizer");
+  const leftPane = page.locator("#split-test .splitter-paneL");
+  const getPercentage = () => leftPane.evaluate(pane => Number.parseFloat(pane.style.width));
+  const touch = await page.context().newCDPSession(page);
+  const bounds = await page.locator("#split-test").boundingBox();
+
+  async function send(type, x) {
+    const touchPoints = x === undefined ? [] : [{ x, y: bounds.y + 50, id: 1 }];
+    await touch.send("Input.dispatchTouchEvent", { type, touchPoints });
+  }
+
+  expect(await getPercentage()).toBe(50);
+  await send("touchStart", bounds.x + bounds.width * 0.5);
+  await send("touchMove", bounds.x + bounds.width * 0.55);
+  await expect.poll(getPercentage).toBeGreaterThan(53);
+  await send("touchCancel");
+  await expect(handle).toBeVisible();
+  const position = await handle.boundingBox();
+  await send("touchStart", position.x + position.width / 2);
+  await send("touchMove", bounds.x + bounds.width * 0.45);
+  await send("touchEnd");
+  await expect.poll(getPercentage).toBeLessThan(47);
+
+  const positionAfterTouch = await handle.boundingBox();
+  await page.mouse.move(positionAfterTouch.x + positionAfterTouch.width / 2, bounds.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width * 0.54, bounds.y + 50, { steps: 3 });
+  await page.mouse.up();
+  await expect.poll(getPercentage).toBeGreaterThan(53);
+});
