@@ -1,5 +1,42 @@
 import { test, expect } from "@playwright/test";
 
+test("系统取消长按特蕾莎进贡时停止扣除现实机器", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    Currency.realityMachines.value = new Decimal(1e6);
+    const { default: TeresaTab } = await import("/src/components/tabs/celestial-teresa/TeresaTab.js");
+    const Widget = Vue.extend(TeresaTab);
+    const widget = new Widget().$mount();
+    widget.$el.id = "teresa-pour-test";
+    widget.$el.style.cssText = "position:fixed;inset:0;z-index:100000;background:white;overflow:auto";
+    document.body.append(widget.$el);
+    window.teresaPourProbe = widget;
+  });
+  const button = page.locator("#teresa-pour-test .c-teresa-pour");
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const session = await page.context().newCDPSession(page);
+  const advance = () => page.evaluate(() => {
+    const widget = window.teresaPourProbe;
+    widget.time -= 500;
+    widget.update();
+    return { balance: Currency.realityMachines.value.toNumber(), poured: Teresa.pouredAmount };
+  });
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  const first = await advance();
+  expect(first.poured).toBeGreaterThan(0);
+  await session.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  expect(await advance()).toEqual(first);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  const second = await advance();
+  expect(second.balance).toBeLessThan(first.balance);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  expect(await advance()).toEqual(second);
+});
+
 test("关闭终局片尾后不能通过按钮或公共入口请求时间膨胀", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
