@@ -858,6 +858,7 @@ export default (function(window, document, undefined) {
 
             // remove an existing match if there is one
             _getMatches(info.key, info.modifiers, {type: info.action}, sequenceName, combination, level);
+            if (callback === _unboundCallback) return;
 
             // add this call back to the array
             // if it is a sequence put it at the beginning
@@ -916,15 +917,13 @@ export default (function(window, document, undefined) {
         return self;
     };
 
+    function _unboundCallback() {}
+
     /**
      * unbinds an event to mousetrap
      *
-     * the unbinding sets the callback function of the specified key combo
-     * to an empty function and deletes the corresponding key in the
-     * _directMap dict.
-     *
-     * TODO: actually remove this from the _callbacks dictionary instead
-     * of binding an empty function
+     * An unbound single key or combination no longer matches key events.
+     * Direct triggering and sequence completion call the empty callback.
      *
      * the keycombo+action has to be exactly the same as
      * it was defined in the bind method
@@ -935,7 +934,7 @@ export default (function(window, document, undefined) {
      */
     Mousetrap.prototype.unbind = function(keys, action) {
         var self = this;
-        return self.bind.call(self, keys, function() {}, action);
+        return self.bind.call(self, keys, _unboundCallback, action);
     };
 
     /**

@@ -45,3 +45,29 @@ test("释放修饰键时优先匹配仍按住的组合，未绑定组合时保�
   await page.keyboard.press("Shift");
   expect(await page.evaluate(() => window.events)).toEqual(["Ctrl+Shift", "单独 Shift", "单独 Shift"]);
 });
+
+test("解绑组合键后恢复独立修饰键释放，重新绑定后组合键优先", async ({ page }) => {
+  await page.evaluate(async () => {
+    const { default: Mousetrap } = await import("/modules/mousetrap.js");
+    const trap = new Mousetrap(document.querySelector("#scope"));
+    window.events = [];
+    trap.bind("shift", () => window.events.push("单独 Shift"), "keyup");
+    const bindCombo = () => trap.bind("ctrl+shift", () => window.events.push("Ctrl+Shift"), "keyup");
+    bindCombo();
+    trap.unbind("ctrl+shift", "keyup").trigger("ctrl+shift", "keyup");
+    window.bindCombo = bindCombo;
+  });
+  await page.locator("#scope").focus();
+
+  async function releaseShiftWithControl() {
+    await page.keyboard.down("Control");
+    await page.keyboard.press("Shift");
+    await page.keyboard.up("Control");
+  }
+
+  await releaseShiftWithControl();
+  await page.evaluate(() => window.bindCombo());
+  await releaseShiftWithControl();
+
+  expect(await page.evaluate(() => window.events)).toEqual(["单独 Shift", "Ctrl+Shift"]);
+});
