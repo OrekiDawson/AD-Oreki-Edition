@@ -343,27 +343,24 @@ export const GlyphGenerator = {
     const glyphs = [];
     for (let i = 0; i < 4; ++i) {
       const newGlyph = GlyphGenerator.randomGlyph(level, rng, BASIC_GLYPH_TYPES[typesThisReality[i]]);
-      const newMask = (initSeed + realityCount + i) % 2 === 0
-        ? (1 << uniformEffects[i])
-        : newGlyph.effects | (1 << uniformEffects[i]);
-      const maxEffects = RealityUpgrade(17).isBought ? 3 : 2;
-      if (countValuesFromBitmask(newMask) > maxEffects) {
-        // Turn the old effect bitmask into an array of removable effects and then deterministically remove one
-        // of the non-power effects based on seed and reality count
-        const replacable = getGlyphEffectsFromBitmask(newGlyph.effects)
-          .filter(eff => eff.isGenerated)
-          .map(eff => eff.bitmaskIndex)
-          .filter(eff => ![0, 12, 16].includes(eff));
-        const toRemove = replacable[Math.abs(initSeed + realityCount) % replacable.length];
-        newGlyph.effects = newMask & ~(1 << toRemove);
-      } else {
-        newGlyph.effects = newMask;
-      }
-
-      // Add the power effects on power/infinity/time, since the initial setting of newMask removes them half the time
       const dimPowers = { power: 16, infinity: 12, time: 0 };
-      if (dimPowers[newGlyph.type] !== undefined) {
-        newGlyph.effects |= 1 << dimPowers[newGlyph.type];
+      const primaryEffect = dimPowers[newGlyph.type];
+      const requiredMask = (1 << uniformEffects[i]) | (primaryEffect === undefined ? 0 : 1 << primaryEffect);
+      newGlyph.effects = (initSeed + realityCount + i) % 2 === 0
+        ? requiredMask
+        : newGlyph.effects | requiredMask;
+
+      const maxEffects = RealityUpgrade(17).isBought ? 3 : 2;
+      if (countValuesFromBitmask(newGlyph.effects) > maxEffects) {
+        // 裁剪时保留均匀分布所需词条和类型固有词条，原随机数序列不变。
+        const removable = getGlyphEffectsFromBitmask(newGlyph.effects)
+          .filter(effect => effect.isGenerated && (requiredMask & (1 << effect.bitmaskIndex)) === 0)
+          .map(effect => effect.bitmaskIndex);
+        const offset = Math.abs(initSeed + realityCount);
+        while (removable.length > 0 && countValuesFromBitmask(newGlyph.effects) > maxEffects) {
+          const [effect] = removable.splice(offset % removable.length, 1);
+          newGlyph.effects &= ~(1 << effect);
+        }
       }
 
       glyphs.push(newGlyph);

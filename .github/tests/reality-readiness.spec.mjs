@@ -266,3 +266,35 @@ test("符文预设腾挪共有匹配并只报告实际装备成功", async ({ pa
     blockedAppearsMissing: true, blockedStaysInInventory: true,
   });
 });
+
+test("同组五次现实保留基本符文词条覆盖与数量上限", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const missing = [];
+    const level = { actualLevel: 10000, rawLevel: 10000 };
+    for (const [bought, seed] of [false, true].flatMap(bought =>
+      [7, 19, 43, 97, 271, 1013].map(seed => [bought, seed]))) {
+      player.reality.upgradeBits = bought ? 1 << RealityUpgrade(17).id : 0;
+      player.reality.initialSeed = seed;
+      player.reality.seed = seed;
+      player.reality.secondGaussian = 1e6;
+      const rng = GlyphGenerator.getRNG(false);
+      const coverage = {};
+      for (let reality = 1; reality <= 5; reality++) {
+        for (const glyph of GlyphGenerator.uniformGlyphs(level, rng, reality)) {
+          coverage[glyph.type] = (coverage[glyph.type] ?? 0) | glyph.effects;
+          const count = countValuesFromBitmask(glyph.effects);
+          if (count > (bought ? 3 : 2)) missing.push({ seed, bought, type: glyph.type, count });
+        }
+      }
+      for (const type of BASIC_GLYPH_TYPES) {
+        const required = GlyphTypes[type].effects.reduce((mask, effect) => mask | (1 << effect.bitmaskIndex), 0);
+        if ((coverage[type] & required) !== required) missing.push({ seed, type, required, coverage: coverage[type] });
+      }
+    }
+    return missing;
+  });
+  expect(result).toEqual([]);
+});
