@@ -1013,10 +1013,10 @@ function markExecuted(taskId, now) {
  *     但真正失败的那条由本文件既有的 `noopUntil` 冷却兜住（阶段模块自己的 noop 也是幂等返回）。
  *
  * @param {Array<[string, number, Function]>} tasks [taskId, priority, fn]
- * @param {{ untilMs: number } | null} manualHold 当前目标的手动操作保护
+ * @param {{ ok: boolean, manualHold?: { untilMs: number } | null }} decision 当前游戏循环的阶段决策
  * @returns {Record<string, any>} 本帧真正被执行到的任务结果（供 `tick(observed)` 使用）
  */
-function runCycle(tasks, manualHold = null) {
+function runCycle(tasks, decision = { ok: true }) {
   const out = Object.create(null);
   if (!Array.isArray(tasks) || tasks.length === 0) return out;
   // 4) 关闭：立即停，且不留待执行队列
@@ -1024,7 +1024,7 @@ function runCycle(tasks, manualHold = null) {
   // [R78] 开帧：清掉「本帧已有一个真动作」的名额。
   // 必须放在 enabled 检查之后 —— 关闭时不该留下任何待执行状态。
   STATE.frameActed = false;
-  if (manualHold?.untilMs > Date.now()) return out;
+  if (decision?.ok !== true || decision.manualHold?.untilMs > Date.now()) return out;
   // 所有阶段任务都消耗同一个有效节拍；空操作不会占用它。
   const hint = typeof STATE.priorityHint === "string" ? STATE.priorityHint : "";
   // ID1 首次合法解锁时给 early 一次先尝试机会；资格消失后重置，避免长期独占。

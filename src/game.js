@@ -1137,7 +1137,7 @@ export function gameLoop(passDiff, options = {}) {
     ? OrekiEternityAutomation.tickEternity()
     : false);
   // 托管配置已在当前有效 tick 对齐。只让阶段购买和重置在手动保护期间让路。
-  const manualHold = OrekiSmartStrategy.evaluate()?.manualHold;
+  const decision = OrekiSmartStrategy.evaluate();
   const orekiCycle = OrekiSmartExecutor.runCycle([
     ["routine", 10, () => tryOrekiEarlyRoutine()],
     ["early", 20, () => OrekiEarlyAutomation.tick()],
@@ -1149,7 +1149,7 @@ export function gameLoop(passDiff, options = {}) {
     ["celestial", 50, () => OrekiCelestialAutomation.tick()],
     ["perk", 60, () => OrekiPerkAutomation.tick()],
     ["endgame", 70, () => OrekiEndgameAutomation.tick()],
-  ], manualHold);
+  ], decision);
 
   // [Oreki R40-S2] 智能执行层：购买权边界选 B —— **只在上面各阶段模块本帧无动作时才动手**。
   // 把六个模块本帧的动作摘要喂进去，连续 3 帧都无事可做的那一个 source 才允许补一手，

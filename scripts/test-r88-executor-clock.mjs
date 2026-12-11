@@ -110,6 +110,23 @@ check("1. executor no-op 后阶段队列立即继续，不被纪元时间冻结"
   assert.equal(h.exec.debugState().beat.log.at(-1)?.task, "early");
 });
 
+check("阶段策略降级时阶段队列和兜底均暂停，恢复后继续执行", () => {
+  const { exec, sandbox, executorCalls } = createHarness(true);
+  const decision = sandbox.OrekiSmartStrategy.evaluate();
+  decision.ok = false;
+  decision.degraded = true;
+  let purchases = 0;
+  const tasks = [["early", 20, () => { purchases++; return true; }]];
+  exec.runCycle(tasks, decision);
+  assert.equal(exec.tick({}).ok, false);
+  assert.equal(purchases, 0);
+  assert.equal(executorCalls(), 0);
+  decision.ok = true;
+  decision.degraded = false;
+  exec.runCycle(tasks, decision);
+  assert.equal(purchases, 1);
+});
+
 check("手动保护期间照常推进配置节拍，阶段与兜底不执行购买", () => {
   const { exec, sandbox, advance, executorCalls } = createHarness(true);
   const decision = sandbox.OrekiSmartStrategy.evaluate();
@@ -117,17 +134,17 @@ check("手动保护期间照常推进配置节拍，阶段与兜底不执行购�
   const firstTick = exec.hostingTick();
   let purchases = 0;
   const tasks = [["early", 20, () => { purchases++; return true; }]];
-  exec.runCycle(tasks, decision.manualHold);
+  exec.runCycle(tasks, decision);
   assert.equal(exec.tick({ early: false }).executor.reason, "manual-hold");
   sandbox.player.auto.autobuyersOn = false;
   advance(1000);
   assert.equal(exec.hostingTick(), firstTick + 1);
   assert.equal(sandbox.player.auto.autobuyersOn, true, "手动保护不能延迟有效 tick 的配置恢复");
-  exec.runCycle(tasks, decision.manualHold);
+  exec.runCycle(tasks, decision);
   assert.equal(purchases, 0);
   assert.equal(executorCalls(), 0);
   advance(59000);
-  exec.runCycle(tasks, decision.manualHold);
+  exec.runCycle(tasks, decision);
   assert.equal(purchases, 1);
 });
 
