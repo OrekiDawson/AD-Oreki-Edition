@@ -30,12 +30,18 @@ export default {
       buttonTextStrings: [],
       invalidInputCount: 0,
       templateProps: null,
-      currentPreset: "",
       isBlock: false,
     };
   },
   computed: {
     presets: () => player.timestudy.presets,
+    currentPreset() {
+      const match = /^(?:NAME (.{1,4})|ID ([1-6]))$/u.exec(this.templateInputs.treeStudies ?? "");
+      if (!match) return "";
+      const [, name, id] = match;
+      if (name !== undefined) return this.presets.some(preset => preset.name === name) ? name : "";
+      return this.presets[Number(id) - 1] ? id : "";
+    },
     params: () => GameDatabase.reality.automator.templates.paramTypes,
     validWarnings() {
       return this.invalidInputCount === 0
@@ -100,19 +106,7 @@ export default {
         if (!this.isValid(input)) this.invalidInputCount++;
       }
 
-      // We treat treeStudies as a special prop which will set treePreset if it matches the format "NAME [name]"
-      const nameMatch = this.templateProps.treeStudies.match(/^NAME (.{1,4})$/u);
-      const idMatch = this.templateProps.treeStudies.match(/^ID (\d)$/u);
-
-      if (nameMatch) {
-        const nameStr = nameMatch ? nameMatch[1] : "";
-        this.currentPreset = this.presets.find(x => x.name === nameStr).name;
-      } else if (idMatch) {
-        const idStr = idMatch ? idMatch[1] : "";
-        this.currentPreset = this.presets.some((x, y) => y === idStr - 1) ? idStr : "";
-      }
-
-      this.templateProps.treePreset = this.currentPreset === "" ? null : this.currentPreset;
+      this.templateProps.treePreset = this.currentPreset || null;
     },
     updateButton(input) {
       this.templateInputs[input.name] = !this.templateInputs[input.name];

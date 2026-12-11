@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { _android, chromium } from "@playwright/test";
 import { connectAndroidWebView, readAndroidApplicationPid, withTimeout } from "./connect_android_webview.mjs";
-import { verifyAndroidWebViewWasm } from "./verify_android_webview_wasm.mjs";
+import { verifyAndroidWebViewWasm, verifyLoadedHostingWasm } from "./verify_android_webview_wasm.mjs";
 import {
   buildGateSummary,
   CHECKPOINT_INTERVAL_SECONDS,
@@ -706,6 +706,9 @@ async function main() {
     summary.runConfiguration.wasmSha256 = await withTimeout(
       () => verifyAndroidWebViewWasm(page, summary.android.wasmSha256), 60_000, "核验 Android WASM 制品");
     log("Android 新档探针与 WASM 制品已就绪");
+  } else if (HOSTING_BACKEND === "wasm") {
+    summary.runConfiguration.wasmSha256 = await withTimeout(
+      () => verifyLoadedHostingWasm(page, summary.runConfiguration.wasmSha256), 60_000, "核验浏览器已加载的 WASM 制品");
   }
   if (context) {
     const cdp = await context.newCDPSession(page);

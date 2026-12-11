@@ -1,9 +1,14 @@
+import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 
 const INTEROP_SAVES = [
-  "/savestates/original/new-save.txt",
-  "/savestates/regression/legal-eternity.txt",
+  "../../savestates/original/new-save.txt",
+  "../../savestates/regression/legal-eternity.txt",
 ];
+
+async function readInteropSave(path) {
+  return (await readFile(new URL(path, import.meta.url), "utf8")).trim();
+}
 
 // R121-01: the Web build no longer ships a reachable STD/IAP store.  Keep old
 // save fields readable, but prove on the running game that stale purchases
@@ -151,8 +156,8 @@ test("original saves round-trip through the storeless build without schema loss"
       timeout: 60_000,
       message: "GameUI 未初始化",
     }).toBe(true);
-    imported.push(await page.evaluate(async path => {
-      const encoded = (await (await fetch(path)).text()).trim();
+    const encoded = await readInteropSave(path);
+    imported.push(await page.evaluate(({ path, encoded }) => {
       const source = window.GameSaveSerializer.deserialize(encoded);
       const expected = {
         gameCreatedTime: source.records?.gameCreatedTime,
@@ -160,7 +165,11 @@ test("original saves round-trip through the storeless build without schema loss"
         eternities: String(source.eternities),
         realities: Number(source.realities),
       };
-      window.GameStorage.import(encoded);
+      // 验证存档格式和进度往返，沿用导入界面中的不计算离线进度选项。
+      window.GameStorage.offlineEnabled = false;
+      if (!window.GameStorage.import(encoded)) {
+        throw new Error(window.GameStorage.lastImportError ?? "无法导入冻结上游存档夹具");
+      }
       const exported = window.GameStorage.exportModifiedSave();
       const decoded = window.GameSaveSerializer.deserialize(exported);
       const validation = window.GameStorage.checkPlayerObject(decoded);
@@ -190,7 +199,7 @@ test("original saves round-trip through the storeless build without schema loss"
         reimportedIAPEnabled: window.player.IAP?.enabled,
         storeEffectCurrentMult: window.ShopPurchase.dimPurchases.currentMult,
       };
-    }, path));
+    }, { path, encoded }));
     await context.close();
   }
 
@@ -223,11 +232,14 @@ test("storeless export round-trips through the frozen upstream original", async 
       timeout: 60_000,
       message: "GameUI 未初始化",
     }).toBe(true);
-    modExports.push(await page.evaluate(async path => {
-      const originalSave = (await (await fetch(path)).text()).trim();
-      window.GameStorage.import(originalSave);
+    const fixture = await readInteropSave(path);
+    modExports.push(await page.evaluate(originalSave => {
+      window.GameStorage.offlineEnabled = false;
+      if (!window.GameStorage.import(originalSave)) {
+        throw new Error(window.GameStorage.lastImportError ?? "无法导入冻结上游存档夹具");
+      }
       return window.GameStorage.exportModifiedSave();
-    }, path));
+    }, fixture));
     await context.close();
   }
 
@@ -328,12 +340,15 @@ test("storeless export round-trips through the frozen upstream original", async 
       timeout: 45_000,
       message: "GameUI 未初始化",
     }).toBe(true);
-    historyExport = await historyPage.evaluate(async () => {
-      const original = (await (await fetch("/savestates/original/new-save.txt")).text()).trim();
-      window.GameStorage.import(original);
+    const originalFixture = await readInteropSave(INTEROP_SAVES[0]);
+    historyExport = await historyPage.evaluate(original => {
+      window.GameStorage.offlineEnabled = false;
+      if (!window.GameStorage.import(original)) {
+        throw new Error(window.GameStorage.lastImportError ?? "无法导入冻结上游存档夹具");
+      }
       window.player.IAP.enabled = true;
       return window.GameStorage.exportModifiedSave();
-    });
+    }, originalFixture);
   } finally {
     await historyContext.close();
   }

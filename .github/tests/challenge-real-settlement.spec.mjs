@@ -1,5 +1,42 @@
 import { test, expect } from "@playwright/test";
 
+test("表情记数法的累计星系数等于实际购买量", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { requestGalaxyReset } = await import("/src/core/galaxy.js");
+    player.eternities = new Decimal(9);
+    player.break = true;
+    const buy = (bulk, limit, amount) => {
+      AntimatterDimension(Galaxy.requiredTier).amount = new Decimal(amount);
+      const before = player.galaxies;
+      const recordedBefore = player.requirementChecks.permanent.emojiGalaxies;
+      const purchased = requestGalaxyReset(bulk, limit);
+      return {
+        purchased,
+        gained: player.galaxies - before,
+        recorded: player.requirementChecks.permanent.emojiGalaxies - recordedBefore,
+      };
+    };
+    Notation.emoji.setAsCurrent(true);
+    const single = buy(false, 1, 1000);
+    const cappedBulk = buy(true, 2, 1000);
+    const multi = buy(true, 5, 1000);
+    const insufficient = buy(true, 8, 0);
+    Notation.scientific.setAsCurrent(true);
+    const scientific = buy(true, 7, 1000);
+    return { single, cappedBulk, multi, insufficient, scientific };
+  });
+  expect(results).toEqual({
+    single: { purchased: true, gained: 1, recorded: 1 },
+    cappedBulk: { purchased: true, gained: 1, recorded: 1 },
+    multi: { purchased: true, gained: 3, recorded: 3 },
+    insufficient: { purchased: false, gained: 0, recorded: 0 },
+    scientific: { purchased: true, gained: 2, recorded: 0 },
+  });
+});
+
 test("running challenge is not completed without reaching its goal", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));

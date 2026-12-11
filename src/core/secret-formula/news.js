@@ -1,3 +1,4 @@
+import { openExternalLink } from "../../utility/open-external-link.js";
 import { DC } from "../constants.js";
 
 // A = always there
@@ -3336,7 +3337,7 @@ export const news = [
   {
     id: "ai11",
     text: "\"click here to buy a stack of paperclips\" (when clicked you get Rickroll)",
-    onClick() { window.open("https://www.youtube.com/watch?v=dQw4w9WgXcQ"); }
+    onClick() { openExternalLink("https://www.youtube.com/watch?v=dQw4w9WgXcQ"); }
   },
   {
     id: "ai12",
@@ -5261,7 +5262,7 @@ export const news = [
   {
     id: "ai486",
     text: "\"Click here to unlock a secret achievement.\" (when clicked you get Rick rolled)",
-    onClick() { window.open("https://www.youtube.com/watch?v=dQw4w9WgXcQ"); }
+    onClick() { openExternalLink("https://www.youtube.com/watch?v=dQw4w9WgXcQ"); }
   },
   {
     id: "ai487",

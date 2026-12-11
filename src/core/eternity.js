@@ -75,6 +75,7 @@ export function eternityResetRequest() {
 }
 
 export function eternity(force, auto, specialConditions = {}) {
+  if (specialConditions.switchingDilation && GameEnd.creditsEverClosed) return false;
   if (specialConditions.switchingDilation && !Player.canEternity) {
     // eslint-disable-next-line no-param-reassign
     force = true;
@@ -125,7 +126,7 @@ export function eternity(force, auto, specialConditions = {}) {
   resetChallengeStuff();
   AntimatterDimensions.reset();
 
-  if (!specialConditions.enteringEC && player.respec) {
+  if (!specialConditions.enteringEC && (player.respec || specialConditions.respecStudies)) {
     if (noStudies) {
       SecretAchievement(34).unlock();
     }
@@ -157,8 +158,13 @@ export function eternity(force, auto, specialConditions = {}) {
 }
 
 // eslint-disable-next-line no-empty-function
-export function animateAndEternity(callback) {
-  if (!Player.canEternity) return false;
+export function animateAndEternity(callback, { respecStudies = false } = {}) {
+  if (!Player.canEternity || GameEnd.creditsEverClosed) return false;
+  const requestedPlayer = player;
+  const finishEternity = () => {
+    if (player !== requestedPlayer || GameEnd.creditsEverClosed) return;
+    if (eternity(false, false, { respecStudies }) && player === requestedPlayer) callback?.();
+  };
   const hasAnimation = !FullScreenAnimationHandler.isDisplaying &&
     !RealityUpgrade(10).isLockingMechanics &&
     !(RealityUpgrade(12).isLockingMechanics && EternityChallenge(1).isRunning) &&
@@ -167,17 +173,13 @@ export function animateAndEternity(callback) {
 
   if (hasAnimation) {
     if (player.dilation.active) {
-      animateAndUndilate(callback);
+      animateAndUndilate(callback, { respecStudies });
     } else {
       eternityAnimation();
-      setTimeout(() => {
-        eternity();
-        if (callback) callback();
-      }, 2250);
+      setTimeout(finishEternity, 2250);
     }
   } else {
-    eternity();
-    if (callback) callback();
+    finishEternity();
   }
   return hasAnimation;
 }

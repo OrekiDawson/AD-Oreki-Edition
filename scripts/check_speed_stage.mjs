@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
+import { GameIntervals } from "../src/core/intervals.js";
 
 class MemoryStorage {
   constructor(entries = []) {
@@ -81,6 +82,31 @@ const manualStorage = new MemoryStorage([
 const manual = await loadSpeed(manualStorage, { realities: 1, break: true });
 assert.equal(manual.GameSpeed.tickProgressionSpeed(), false);
 assert.equal(manual.GameSpeed.factor, 2400);
+
+const running = await loadSpeed(reloadStorage, {
+  realities: 1,
+  break: true,
+  records: {},
+  options: { updateRate: 50 },
+});
+globalThis.player = window.player;
+const dynamicSpeed = running.GameSpeed;
+GameIntervals.gameLoop.start();
+try {
+  for (const now of [1000, 2000, 3000, 4000]) assert.equal(dynamicSpeed.tickDynamic(now), false);
+  GameIntervals.suspendForBackground();
+  assert.equal(dynamicSpeed.tickDynamic(5000), false, "暂停期间不得使用仍存活的倍率定时器升档");
+  GameIntervals.resumeFromBackground();
+  for (const now of [6000, 7000, 8000, 9000]) assert.equal(dynamicSpeed.tickDynamic(now), false);
+  assert.equal(dynamicSpeed.tickDynamic(10000), true, "恢复后确实停滞四秒仍应升档");
+  assert.equal(dynamicSpeed.tickDynamic(22000), false, "休眠造成的定时器中断不得累计为停滞");
+  for (const now of [23000, 24000, 25000]) assert.equal(dynamicSpeed.tickDynamic(now), false);
+  GameIntervals.gameLoop.restart();
+  for (const now of [26000, 27000, 28000, 29000]) assert.equal(dynamicSpeed.tickDynamic(now), false);
+  assert.equal(dynamicSpeed.tickDynamic(30000), true, "主循环重启后重新累计停滞");
+} finally {
+  GameIntervals.gameLoop.stop();
+}
 
 console.log("PASS  Web 阶段速度：50× → 60× → 3000×；刷新保留动态升档，手动倍率优先");
 process.exit(0);

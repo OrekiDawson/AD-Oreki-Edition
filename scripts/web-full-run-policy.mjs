@@ -73,17 +73,21 @@ export function recordOfflineProgress(summary, snapshot) {
  * 因此同时检查页面心跳、页面/Node 墙钟偏差和离线弹窗，捕获渲染进程单独冻结。
  */
 export function recordPageContinuity(summary, snapshot, nodeWallSeconds) {
-  const heartbeatGapSeconds = Number(snapshot?.maxHeartbeatGapMs) / 1000;
-  if (Number.isFinite(heartbeatGapSeconds)
-      && heartbeatGapSeconds > MAX_CONTINUITY_GAP_SECONDS) {
+  const heartbeatGapMs = snapshot?.maxHeartbeatGapMs;
+  if (!Number.isFinite(heartbeatGapMs) || heartbeatGapMs < 0) {
+    pushRuntimeError(summary, "page-heartbeat:", "page-heartbeat: 页面心跳读数缺失或无效");
+  } else if (heartbeatGapMs > MAX_CONTINUITY_GAP_SECONDS * 1000) {
     pushRuntimeError(
       summary,
       "page-heartbeat:",
-      `page-heartbeat: 页面心跳中断 ${Math.round(heartbeatGapSeconds)} 秒`,
+      `page-heartbeat: 页面心跳中断 ${Math.round(heartbeatGapMs / 1000)} 秒`,
     );
   }
-  const pageWallSeconds = Number(snapshot?.pageWallSeconds);
-  if (Number.isFinite(pageWallSeconds) && Number.isFinite(nodeWallSeconds)) {
+  const pageWallSeconds = snapshot?.pageWallSeconds;
+  if (!Number.isFinite(pageWallSeconds) || pageWallSeconds < 0
+      || !Number.isFinite(nodeWallSeconds) || nodeWallSeconds < 0) {
+    pushRuntimeError(summary, "page-clock:", "page-clock: 页面或 Node 墙钟读数缺失或无效");
+  } else {
     const divergence = Math.max(0, pageWallSeconds - nodeWallSeconds);
     if (divergence > MAX_CONTINUITY_GAP_SECONDS) {
       pushRuntimeError(
