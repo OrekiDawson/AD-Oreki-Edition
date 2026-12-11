@@ -212,7 +212,7 @@ export class EternityChallengeState extends GameMechanicState {
     // dilation to not be disabled. We still don't force-eternity, though;
     // this causes TP to still be gained.
     const enteringGamespeed = getGameSpeedupFactor();
-    if (Player.canEternity) eternity(false, auto, { enteringEC: true });
+    if (Player.canEternity && !eternity(false, auto, { enteringEC: true })) return false;
     player.challenge.eternity.current = this.id;
     if (this.id === 12) {
       if (enteringGamespeed < 0.001) SecretAchievement(42).unlock();

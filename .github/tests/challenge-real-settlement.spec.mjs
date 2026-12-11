@@ -331,3 +331,33 @@ test("普通挑战 9 批量购买计数频率接受等额余额并遵守挑战�
   });
   expect(result).toEqual({ below: 0, exact: { bought: 1, spent: true }, pricedBeyondGoal: true, atGoal: 500 });
 });
+
+test("永恒挑战入场不可绕过被拒绝的永恒结算", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.challenge.eternity.unlocked = 2;
+    player.requirementChecks.reality.noEternities = true;
+    RealityUpgrade(10).hasPlayerLock = true;
+    Currency.infinityPoints.value = new Decimal("1e350");
+    player.records.thisEternity.maxIP = Currency.infinityPoints.value;
+    let resets = 0;
+    EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => resets++);
+    const challenge = EternityChallenge(2);
+    const readyAndLocked = Player.canEternity && RealityUpgrade(10).isLockingMechanics;
+    const denied = challenge.start(true);
+    const blocked = {
+      entered: denied, current: player.challenge.eternity.current, resets,
+      pointsKept: Currency.infinityPoints.value.eq("1e350"),
+    };
+    RealityUpgrade(10).hasPlayerLock = false;
+    const entered = challenge.start(true);
+    return { readyAndLocked, blocked, allowed: { entered, active: challenge.isRunning, resets } };
+  });
+  expect(result).toEqual({
+    readyAndLocked: true,
+    blocked: { entered: false, current: 0, resets: 0, pointsKept: true },
+    allowed: { entered: true, active: true, resets: 1 },
+  });
+});
