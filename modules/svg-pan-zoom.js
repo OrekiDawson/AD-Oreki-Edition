@@ -832,10 +832,7 @@ SvgPanZoom.prototype.handleMouseWheel = function(evt) {
       ? delta
       : ((delta > 0 ? 1 : -1) * Math.log(Math.abs(delta) + 10)) / divider;
 
-  var inversedScreenCTM = this.svg.getScreenCTM().inverse(),
-    relativeMousePoint = SvgUtils.getEventPoint(evt, this.svg).matrixTransform(
-      inversedScreenCTM
-    ),
+  var relativeMousePoint = SvgUtils.getEventPoint(evt, this.svg),
     zoom = Math.pow(1 + this.options.zoomScaleSensitivity, -1 * delta); // multiplying by neg. 1 so as to make zoom in/out behavior match Google maps behavior
 
   this.zoomAtPoint(zoom, relativeMousePoint);
@@ -1025,9 +1022,7 @@ SvgPanZoom.prototype.handleDblClick = function(evt) {
     zoomFactor = (1 + this.options.zoomScaleSensitivity) * 2;
   }
 
-  var point = SvgUtils.getEventPoint(evt, this.svg).matrixTransform(
-    this.svg.getScreenCTM().inverse()
-  );
+  var point = SvgUtils.getEventPoint(evt, this.svg);
   this.zoomAtPoint(zoomFactor, point);
 };
 
@@ -1722,7 +1717,7 @@ module.exports = {
   },
 
   /**
-   * Instantiate an SVGPoint object with given event coordinates
+   * Convert the event coordinates to the root SVG coordinate space
    *
    * @param {Event} evt
    * @param  {SVGSVGElement} svg
@@ -1736,7 +1731,7 @@ module.exports = {
     point.x = evt.clientX;
     point.y = evt.clientY;
 
-    return point;
+    return point.matrixTransform(svg.getScreenCTM().inverse());
   },
 
   /**

@@ -94,3 +94,27 @@ test("贴边缩小时按获准的新倍率应用数值限位", async ({ page }) 
   expect(observation.callback.requested.x).toBeLessThan(observation.expected.x);
   expect(observation.final).toEqual(observation.expected);
 });
+
+test("地图外层经过 CSS 缩放时仍跟随指针的屏幕位移", async ({ page }) => {
+  const start = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const svg = document.querySelector("#map");
+    const wrapper = document.createElement("div");
+    wrapper.style.transform = "scale(1.5)";
+    wrapper.style.transformOrigin = "0 0";
+    svg.before(wrapper);
+    wrapper.append(svg);
+    const map = createMap(svg, { fit: false, center: false, dblClickZoomEnabled: false });
+    map.zoom(1.2);
+    window.readPan = () => map.getPan();
+    const bounds = svg.getBoundingClientRect();
+    return { x: bounds.left + 70, y: bounds.top + 70, pan: map.getPan() };
+  });
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 60, start.y + 30, { steps: 3 });
+  await page.mouse.up();
+  const end = await page.evaluate(() => window.readPan());
+  expect(end.x - start.pan.x).toBeCloseTo(40);
+  expect(end.y - start.pan.y).toBeCloseTo(20);
+});
