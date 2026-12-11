@@ -30,6 +30,40 @@ for (const scenario of ["片尾关闭", "门槛失效", "结算成功"]) {
   });
 }
 
+for (const scenario of ["普通永恒", "退出膨胀", "进入膨胀"]) {
+  test(`切换存档后原档的${scenario}动画不结算到新档`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    const result = await page.evaluate(async scenario => {
+      GameIntervals.stop();
+      player.dilation.studies = [1];
+      player.dilation.active = scenario === "退出膨胀";
+      player.options.animations.dilation = true;
+      player.options.animations.eternity = true;
+      Currency.infinityPoints.value = new Decimal("1e350");
+      const target = GameSaveSerializer.deserialize(GameSaveSerializer.serialize(player));
+      target.options.saveFileName = "目标存档";
+      let resets = 0;
+      let followups = 0;
+      EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => resets++);
+      if (scenario === "进入膨胀") animateAndDilate();
+      else animateAndEternity(() => { followups++; }, { respecStudies: true });
+      GameStorage.loadPlayerObject(target, { skipOffline: true });
+      GameIntervals.stop();
+      const before = Currency.infinityPoints.value.toString();
+      await new Promise(resolve => setTimeout(resolve, scenario === "普通永恒" ? 2400 : 1150));
+      return {
+        before, after: Currency.infinityPoints.value.toString(), resets, followups,
+        name: player.options.saveFileName, dilated: player.dilation.active,
+      };
+    }, scenario);
+    expect(result).toEqual({
+      before: "1e+350", after: "1e+350", resets: 0, followups: 0,
+      name: "目标存档", dilated: scenario === "退出膨胀",
+    });
+  });
+}
+
 test("a failed eternity challenge study purchase leaves the challenge locked", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();

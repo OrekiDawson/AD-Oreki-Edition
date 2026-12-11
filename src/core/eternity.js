@@ -160,8 +160,10 @@ export function eternity(force, auto, specialConditions = {}) {
 // eslint-disable-next-line no-empty-function
 export function animateAndEternity(callback, { respecStudies = false } = {}) {
   if (!Player.canEternity || GameEnd.creditsEverClosed) return false;
+  const requestedPlayer = player;
   const finishEternity = () => {
-    if (!GameEnd.creditsEverClosed && eternity(false, false, { respecStudies })) callback?.();
+    if (player !== requestedPlayer || GameEnd.creditsEverClosed) return;
+    if (eternity(false, false, { respecStudies }) && player === requestedPlayer) callback?.();
   };
   const hasAnimation = !FullScreenAnimationHandler.isDisplaying &&
     !RealityUpgrade(10).isLockingMechanics &&

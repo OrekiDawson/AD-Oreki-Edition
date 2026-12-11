@@ -4,17 +4,20 @@ import FullScreenAnimationHandler from "./full-screen-animation-handler.js";
 import { SpeedrunMilestones } from "./speedrun.js";
 
 export function animateAndDilate() {
+  const requestedPlayer = player;
   FullScreenAnimationHandler.display("a-dilate", 2);
   setTimeout(() => {
-    startDilatedEternity();
+    if (player === requestedPlayer) startDilatedEternity();
   }, 1000);
 }
 
 // eslint-disable-next-line no-empty-function
 export function animateAndUndilate(callback, { respecStudies = false } = {}) {
+  const requestedPlayer = player;
   FullScreenAnimationHandler.display("a-undilate", 2);
   setTimeout(() => {
-    if (eternity(false, false, { switchingDilation: true, respecStudies })) callback?.();
+    if (player !== requestedPlayer) return;
+    if (eternity(false, false, { switchingDilation: true, respecStudies }) && player === requestedPlayer) callback?.();
   }, 1000);
 }
 
