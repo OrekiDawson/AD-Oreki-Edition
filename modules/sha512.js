@@ -89,6 +89,30 @@ const sha512 = (function () {
     };
   }
 
+  function normalizeBinaryInput(value) {
+    if (value === null || typeof value !== 'object') {
+      throw new Error(INPUT_ERROR);
+    }
+    if (Array.isArray(value)) return value;
+    if (ARRAY_BUFFER) {
+      if (value.constructor === ArrayBuffer) return new Uint8Array(value);
+      if (ArrayBuffer.isView(value)) {
+        // DataView has a byte range, but no array length or indexed elements.
+        return typeof value.length === 'number'
+          ? value
+          : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+      }
+    }
+    throw new Error(INPUT_ERROR);
+  }
+
+  function surrogateCodePoint(high, low) {
+    if (high < 0xdc00 && low >= 0xdc00 && low <= 0xdfff) {
+      return 0x10000 + (((high & 0x3ff) << 10) | (low & 0x3ff));
+    }
+    return 0xfffd;
+  }
+
   var createOutputMethod = function (outputType, bits) {
     return function (message) {
       return new Sha512(bits, true).update(message)[outputType]();
@@ -225,23 +249,8 @@ const sha512 = (function () {
     if (this.finalized) {
       throw new Error(FINALIZE_ERROR);
     }
-    var notString, type = typeof message;
-    if (type !== 'string') {
-      if (type === 'object') {
-        if (message === null) {
-          throw new Error(INPUT_ERROR);
-        } else if (ARRAY_BUFFER && message.constructor === ArrayBuffer) {
-          message = new Uint8Array(message);
-        } else if (!Array.isArray(message)) {
-          if (!ARRAY_BUFFER || !ArrayBuffer.isView(message)) {
-            throw new Error(INPUT_ERROR);
-          }
-        }
-      } else {
-        throw new Error(INPUT_ERROR);
-      }
-      notString = true;
-    }
+    var notString = typeof message !== 'string';
+    if (notString) message = normalizeBinaryInput(message);
     var code, index = 0, i, length = message.length, blocks = this.blocks;
 
     while (index < length) {
@@ -265,17 +274,20 @@ const sha512 = (function () {
       } else {
         for (i = this.start; index < length && i < 128; ++index) {
           code = message.charCodeAt(index);
+          if (code >= 0xd800 && code < 0xe000) {
+            code = surrogateCodePoint(code, message.charCodeAt(index + 1));
+            if (code > 0xffff) ++index;
+          }
           if (code < 0x80) {
             blocks[i >> 2] |= code << SHIFT[i++ & 3];
           } else if (code < 0x800) {
             blocks[i >> 2] |= (0xc0 | (code >> 6)) << SHIFT[i++ & 3];
             blocks[i >> 2] |= (0x80 | (code & 0x3f)) << SHIFT[i++ & 3];
-          } else if (code < 0xd800 || code >= 0xe000) {
+          } else if (code <= 0xffff) {
             blocks[i >> 2] |= (0xe0 | (code >> 12)) << SHIFT[i++ & 3];
             blocks[i >> 2] |= (0x80 | ((code >> 6) & 0x3f)) << SHIFT[i++ & 3];
             blocks[i >> 2] |= (0x80 | (code & 0x3f)) << SHIFT[i++ & 3];
           } else {
-            code = 0x10000 + (((code & 0x3ff) << 10) | (message.charCodeAt(++index) & 0x3ff));
             blocks[i >> 2] |= (0xf0 | (code >> 18)) << SHIFT[i++ & 3];
             blocks[i >> 2] |= (0x80 | ((code >> 12) & 0x3f)) << SHIFT[i++ & 3];
             blocks[i >> 2] |= (0x80 | ((code >> 6) & 0x3f)) << SHIFT[i++ & 3];
@@ -806,7 +818,7 @@ const sha512 = (function () {
   Sha512.prototype.copyTo = function (hash) {
     var i = 0, attrs = [
       'h0h', 'h0l', 'h1h', 'h1l', 'h2h', 'h2l', 'h3h', 'h3l', 'h4h', 'h4l', 'h5h', 'h5l', 'h6h', 'h6l', 'h7h', 'h7l',
-      'start', 'bytes', 'hBytes', 'finalized', 'hashed', 'lastByteIndex'
+      'block', 'start', 'bytes', 'hBytes', 'finalized', 'hashed', 'lastByteIndex'
     ];
     for (i = 0; i < attrs.length; ++i) {
       hash[attrs[i]] = this[attrs[i]];
@@ -817,39 +829,26 @@ const sha512 = (function () {
   };
 
   function HmacSha512(key, bits, sharedMemory) {
-    var notString, type = typeof key;
-    if (type !== 'string') {
-      if (type === 'object') {
-        if (key === null) {
-          throw new Error(INPUT_ERROR);
-        } else if (ARRAY_BUFFER && key.constructor === ArrayBuffer) {
-          key = new Uint8Array(key);
-        } else if (!Array.isArray(key)) {
-          if (!ARRAY_BUFFER || !ArrayBuffer.isView(key)) {
-            throw new Error(INPUT_ERROR);
-          }
-        }
-      } else {
-        throw new Error(INPUT_ERROR);
-      }
-      notString = true;
-    }
-    var length = key.length;
-    if (!notString) {
+    if (typeof key !== 'string') {
+      key = normalizeBinaryInput(key);
+    } else {
       var bytes = [], length = key.length, index = 0, code;
       for (var i = 0; i < length; ++i) {
         code = key.charCodeAt(i);
+        if (code >= 0xd800 && code < 0xe000) {
+          code = surrogateCodePoint(code, key.charCodeAt(i + 1));
+          if (code > 0xffff) ++i;
+        }
         if (code < 0x80) {
           bytes[index++] = code;
         } else if (code < 0x800) {
           bytes[index++] = (0xc0 | (code >> 6));
           bytes[index++] = (0x80 | (code & 0x3f));
-        } else if (code < 0xd800 || code >= 0xe000) {
+        } else if (code <= 0xffff) {
           bytes[index++] = (0xe0 | (code >> 12));
           bytes[index++] = (0x80 | ((code >> 6) & 0x3f));
           bytes[index++] = (0x80 | (code & 0x3f));
         } else {
-          code = 0x10000 + (((code & 0x3ff) << 10) | (key.charCodeAt(++i) & 0x3ff));
           bytes[index++] = (0xf0 | (code >> 18));
           bytes[index++] = (0x80 | ((code >> 12) & 0x3f));
           bytes[index++] = (0x80 | ((code >> 6) & 0x3f));

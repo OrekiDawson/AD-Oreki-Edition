@@ -179,6 +179,36 @@ test("符文筛选导入拒绝不完整的词条预览并保留玩家设置", as
   expect(errors).toEqual([]);
 });
 
+test("存档选择未解锁的符文面板时仍可管理仓库", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const savedSelection = await page.evaluate(() => {
+    player.realities = 1;
+    player.reality.showSidebarPanel = GLYPH_SIDEBAR_MODE.FILTER_SETTINGS;
+    Tab.reality.glyphs.show(true);
+    return player.reality.showSidebarPanel;
+  });
+
+  const inventory = page.locator(".l-glyph-inventory-management");
+  const filterTab = page.getByRole("button", { name: "符文筛选", exact: true });
+  const inventoryTab = page.getByRole("button", { name: "仓库管理", exact: true });
+  await expect(inventory).toBeVisible();
+  await expect(filterTab).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => player.reality.showSidebarPanel)).toBe(savedSelection);
+
+  await page.evaluate(selection => {
+    EffarigUnlock.setSaves.unlock();
+    player.reality.showSidebarPanel = selection;
+  }, savedSelection);
+  await expect(inventoryTab).toHaveClass(/c-glyph-sidebar-button--active/);
+  await expect(inventory).toBeVisible();
+
+  await page.evaluate(() => EffarigUnlock.glyphFilter.unlock());
+  await expect(filterTab).toHaveClass(/c-glyph-sidebar-button--active/);
+  await expect(inventory).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => player.reality.showSidebarPanel)).toBe(savedSelection);
+});
+
 test("符文筛选从界面导出后可重新导入小数词条阈值", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
@@ -265,4 +295,36 @@ test("符文预设腾挪共有匹配并只报告实际装备成功", async ({ pa
     equipped: [true, true, true], firstSuccess: true,
     blockedAppearsMissing: true, blockedStaysInInventory: true,
   });
+});
+
+test("同组五次现实保留基本符文词条覆盖与数量上限", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    const missing = [];
+    const level = { actualLevel: 10000, rawLevel: 10000 };
+    for (const [bought, seed] of [false, true].flatMap(bought =>
+      [7, 19, 43, 97, 271, 1013].map(seed => [bought, seed]))) {
+      player.reality.upgradeBits = bought ? 1 << RealityUpgrade(17).id : 0;
+      player.reality.initialSeed = seed;
+      player.reality.seed = seed;
+      player.reality.secondGaussian = 1e6;
+      const rng = GlyphGenerator.getRNG(false);
+      const coverage = {};
+      for (let reality = 1; reality <= 5; reality++) {
+        for (const glyph of GlyphGenerator.uniformGlyphs(level, rng, reality)) {
+          coverage[glyph.type] = (coverage[glyph.type] ?? 0) | glyph.effects;
+          const count = countValuesFromBitmask(glyph.effects);
+          if (count > (bought ? 3 : 2)) missing.push({ seed, bought, type: glyph.type, count });
+        }
+      }
+      for (const type of BASIC_GLYPH_TYPES) {
+        const required = GlyphTypes[type].effects.reduce((mask, effect) => mask | (1 << effect.bitmaskIndex), 0);
+        if ((coverage[type] & required) !== required) missing.push({ seed, type, required, coverage: coverage[type] });
+      }
+    }
+    return missing;
+  });
+  expect(result).toEqual([]);
 });

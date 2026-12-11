@@ -152,17 +152,19 @@ class AlchemyReaction {
 
   // Check each reagent for if a full reaction would drop it below the product amount.  If so, reduce reaction yield
   get actualYield() {
+    const 理论反应量 = this.reactionYield;
+    if (理论反应量 <= 0) return 0;
     // Assume a full reaction to see what the maximum possible product is
-    const maxFromReaction = this.baseProduction * this.reactionYield * this.reactionEfficiency;
+    const maxFromReaction = 理论反应量 * this.reactionProduction;
     const prodBefore = this._product.amount;
     const prodAfter = prodBefore + maxFromReaction;
-    let cappedYield = this.reactionYield;
+    let cappedYield = 理论反应量;
     for (const reagent of this._reagents) {
       const reagentBefore = reagent.resource.amount;
-      const reagentAfter = reagent.resource.amount - this.reactionYield * reagent.cost;
+      const reagentAfter = reagentBefore - 理论反应量 * reagent.cost;
       const diffBefore = reagentBefore - prodBefore;
       const diffAfter = reagentAfter - prodAfter;
-      cappedYield = Math.min(cappedYield, this.reactionYield * diffBefore / (diffBefore - diffAfter));
+      cappedYield = Math.min(cappedYield, 理论反应量 * diffBefore / (diffBefore - diffAfter));
     }
     return Math.clampMin(cappedYield, 0);
   }
@@ -214,6 +216,7 @@ class AlchemyReaction {
     const cap = this._product.cap;
     for (let i = 0; i < times; i++) {
       const reactionYield = this.actualYield;
+      if (!(reactionYield > 0)) break;
       for (const reagent of this._reagents) {
         reagent.resource.amount -= reactionYield * reagent.cost;
       }
