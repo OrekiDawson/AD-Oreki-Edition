@@ -5,6 +5,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { aggregateAutomation } from "../../scripts/gen_tutorial_module.mjs";
 import Decimal from "../../modules/break_infinity.js";
+import { eternityPointExponent } from "../../src/core/oreki-bootstrap.js";
 import { preBreakInfinityReward } from "../../src/core/oreki-pre-break-reward.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -15,6 +16,20 @@ test("首次 Break 前按真实无限次数增长 IP，不直接补资源", () =
   assert.match(game, /let ip = player\.break[\s\S]*?: preBreakInfinityReward\(div, player,/);
   assert.doesNotMatch(game, /firstInfinityDimensionBoostActive/);
   assert.doesNotMatch(game, /ip\.max\(DC\.E8\)/);
+});
+
+test("首次现实前的永恒点数兑换连续增长并收敛高指数收益", () => {
+  const previous = input => input / 30 - 0.7;
+  for (const input of [Math.log10(Number.MAX_VALUE), 974, 975]) {
+    assert.equal(eternityPointExponent(input, true, true, 0), previous(input));
+  }
+  const atPivot = eternityPointExponent(975, true, true, 0);
+  assert.ok(eternityPointExponent(976, true, true, 0) > atPivot);
+  assert.equal(eternityPointExponent(1283, true, true, 0), atPivot + 1);
+  assert.ok(eternityPointExponent(200000, true, true, 0) < previous(200000));
+  assert.ok(eternityPointExponent(3000000, true, true, 0) > eternityPointExponent(200000, true, true, 0));
+  assert.equal(eternityPointExponent(200000, true, false, 1), 200000 / 29 - 0.7);
+  assert.equal(eternityPointExponent(200000, false, false, 1), 200000 / 307 - 0.7);
 });
 
 const firstRun = { bootstrapRun: true, inChallenge: false, doomed: false };

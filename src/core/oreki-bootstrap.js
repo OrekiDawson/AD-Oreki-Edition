@@ -45,3 +45,20 @@ export function isOrekiBootstrapRun() {
     return true;
   }
 }
+
+
+// 首次现实前保留初期永恒收益。以首轮 EC2 的指数门槛作收益曲线拐点，超出部分使用原版斜率。
+const FIRST_REALITY_EP_PIVOT = 975;
+const BOOTSTRAP_EP_DIVISOR = 30;
+const ORIGINAL_EP_DIVISOR = 308;
+
+export function eternityPointExponent(infinityPointExponent, bootstrapRun, firstRealityPending, recursionDiscount) {
+  const originalDivisor = ORIGINAL_EP_DIVISOR - recursionDiscount;
+  if (!bootstrapRun) return infinityPointExponent / originalDivisor - 0.7;
+  const bootstrapDivisor = BOOTSTRAP_EP_DIVISOR - recursionDiscount;
+  if (!firstRealityPending || infinityPointExponent <= FIRST_REALITY_EP_PIVOT) {
+    return infinityPointExponent / bootstrapDivisor - 0.7;
+  }
+  return FIRST_REALITY_EP_PIVOT / bootstrapDivisor +
+    (infinityPointExponent - FIRST_REALITY_EP_PIVOT) / originalDivisor - 0.7;
+}

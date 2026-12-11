@@ -17,7 +17,7 @@ import { OrekiEndgameAutomation } from "./core/oreki-endgame-automation.js";
 import { OrekiPerkAutomation } from "./core/oreki-perk-automation.js";
 import { OrekiSmartStrategy } from "./core/oreki-smart-strategy.js";
 import { OrekiSmartExecutor } from "./core/oreki-smart-executor.js";
-import { isOrekiBootstrapRun } from "./core/oreki-bootstrap.js";
+import { eternityPointExponent, isOrekiBootstrapRun } from "./core/oreki-bootstrap.js";
 import { deepmergeAll } from "./utility/deepmerge.js";
 import { DEV } from "./env.js";
 import { SpeedrunMilestones } from "./core/speedrun.js";
@@ -120,9 +120,6 @@ export function breakInfinity() {
  * 原版是 308；详见 `gainedInfinityPoints()` 里的实测与推导。
  */
 const OREKI_PRE_ETERNITY_IP_DIVISOR = 30;
-
-/** [Oreki AD9] Reality 之前 `gainedEternityPoints()` 使用的指数换算尺度。原版是 308。 */
-const OREKI_PRE_REALITY_EP_DIVISOR = 30;
 
 /**
  * [Oreki R26] 「当前现实运行是否仍处于开局爬坡期」。
@@ -556,17 +553,12 @@ function totalEPMult() {
 }
 
 export function gainedEternityPoints() {
-  // [Oreki AD9] Reality 之前的 EP 兑换尺度
-  //
-  // 原版：EP = 5^(maxIP.log10()/308 - 0.7) × totalEPMult。
-  // Reality 的第 7 时间研究需要 1e4000 EP，反解需要 maxIP ≈ 1e1.76e6 ——
-  // R21 实测永久恒后 maxIP 只有 1e~440（div=308 时），EP 永远停在个位数，
-  // 现实阶段在这条曲线上不可达。
-  // 做法：现实解锁之前把换算尺度从 308 收到 30（与 AD8 的 IP 尺度一致），
-  // 现实之后恢复原版 308。同样是数值平衡改动，不伪造解锁标志。
-  const epDivisor = isOrekiBootstrapRun() ? OREKI_PRE_REALITY_EP_DIVISOR : 308;
-  let ep = DC.D5.pow(player.records.thisEternity.maxIP.plus(
-    gainedInfinityPoints()).log10() / (epDivisor - PelleRifts.recursion.effectValue.toNumber()) - 0.7).times(totalEPMult());
+  const infinityPointExponent = player.records.thisEternity.maxIP.plus(gainedInfinityPoints()).log10();
+  const exponent = eternityPointExponent(
+    infinityPointExponent, isOrekiBootstrapRun(), !PlayerProgress.realityUnlocked(),
+    PelleRifts.recursion.effectValue.toNumber()
+  );
+  let ep = DC.D5.pow(exponent).times(totalEPMult());
 
   if (Teresa.isRunning) {
     ep = ep.pow(0.55);
