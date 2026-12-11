@@ -750,6 +750,37 @@ test.describe("自动机积木模板拖放", () => {
   });
 });
 
+test("自动机拒绝负金额、倍数和时长，保留零阈值和超大金额精度", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile } = await import("/src/core/automator/compiler.js");
+    Object.defineProperty(Autobuyer.bigCrunch, "isUnlocked", { value: true });
+    Object.defineProperty(EternityMilestone.bigCrunchModes, "isReached", { value: true });
+    const buyer = Autobuyer.bigCrunch;
+    const invalid = ["auto infinity -2e5 IP", "auto infinity -1 x highest", "auto infinity -1 seconds"];
+    const settings = () => [buyer.isActive, buyer.mode, buyer.time, buyer.amount.toString(), buyer.xHighest.toString()];
+    const previous = settings();
+    const errors = invalid.map(text => {
+      const attempt = compile(text);
+      attempt.compiled?.[0].run();
+      return { errors: attempt.errors.map(error => error.info), compiled: Boolean(attempt.compiled) };
+    });
+    const afterInvalid = settings();
+    const zero = compile("auto infinity 0 IP");
+    const large = compile("auto infinity 2e500 IP");
+    large.compiled?.[0].run();
+    return { errors, previous, afterInvalid, zero: zero.errors, largeWritten: buyer.amount.eq(new Decimal("2e500")) };
+  });
+  for (const attempt of result.errors) {
+    expect(attempt).toEqual({ errors: ["自动购买器阈值不能为负数"], compiled: false });
+  }
+  expect(result.afterInvalid).toEqual(result.previous);
+  expect(result.zero).toEqual([]);
+  expect(result.largeWritten).toBe(true);
+});
+
 test("同一已编译自动机条件会核对运行时的货币解锁状态", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
