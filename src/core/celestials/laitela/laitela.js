@@ -131,32 +131,37 @@ export const Laitela = {
     // Note that tier is 1-indexed
     const unlockedDimensions = DarkMatterDimensions.all
       .filter(d => d.isUnlocked && d.tier <= maxTier);
-    const upgradeInfo = unlockedDimensions
-      .map(d => [
-        [d.rawIntervalCost, d.intervalCostIncrease, d.maxIntervalPurchases, x => d.buyManyInterval(x)],
-        [d.rawPowerDMCost, d.powerDMCostIncrease, Infinity, x => d.buyManyPowerDM(x)],
-        [d.rawPowerDECost, d.powerDECostIncrease, Infinity, x => d.buyManyPowerDE(x)]])
-      .flat(1);
-    const buy = function(upgrade, purchases) {
-      if (!(purchases > 0) || !upgrade[3](purchases)) return false;
-      upgrade[0] = upgrade[0].times(Decimal.pow(upgrade[1], purchases));
-      upgrade[2] -= purchases;
-      return true;
-    };
-    // Buy everything costing less than 0.02 of initial matter.
-    const darkMatter = Currency.darkMatter.value;
-    for (const upgrade of upgradeInfo) {
-      const purchases = Math.clamp(Math.floor(darkMatter.times(0.02).div(upgrade[0]).log(upgrade[1])), 0, upgrade[2]);
-      buy(upgrade, purchases);
+    const 升级列表 = unlockedDimensions.flatMap(维度 => [
+      {
+        原始费用: 维度.rawIntervalCost, 费用倍率: 维度.intervalCostIncrease,
+        还能购买: () => 维度.maxIntervalPurchases, 报价: () => 维度.intervalCost,
+        购买: 次数 => 维度.buyManyInterval(次数),
+      },
+      {
+        原始费用: 维度.rawPowerDMCost, 费用倍率: 维度.powerDMCostIncrease,
+        还能购买: () => Infinity, 报价: () => 维度.powerDMCost,
+        购买: 次数 => 维度.buyManyPowerDM(次数),
+      },
+      {
+        原始费用: 维度.rawPowerDECost, 费用倍率: 维度.powerDECostIncrease,
+        还能购买: () => Infinity, 报价: () => 维度.powerDECost,
+        购买: 次数 => 维度.buyManyPowerDE(次数),
+      },
+    ]);
+    // 用初始余额的 2% 估算批量购买，再按实际单次报价补购。
+    const 批购预算 = Currency.darkMatter.value.times(0.02);
+    for (const 升级 of 升级列表) {
+      const 次数 = Math.clamp(Math.floor(批购预算.div(升级.原始费用).log(升级.费用倍率)), 0, 升级.还能购买());
+      if (次数 > 0) 升级.购买(次数);
+      升级.费用 = 升级.还能购买() > 0 ? 升级.报价() : null;
     }
-    const 拒绝购买 = new Set();
     while (true) {
-      const 最便宜升级 = upgradeInfo
-        .filter(升级 => 升级[2] > 0 && !拒绝购买.has(升级))
-        .sort((a, b) => a[0].minus(b[0]).sign())[0];
-      // 交易按向下取整的价格扣款，且每次购买后余额都会变化。
-      if (!最便宜升级 || !Currency.darkMatter.gte(最便宜升级[0].floor())) break;
-      if (!buy(最便宜升级, 1)) 拒绝购买.add(最便宜升级);
+      const 最便宜升级 = 升级列表
+        .filter(升级 => 升级.费用 !== null)
+        .sort((a, b) => a.费用.minus(b.费用).sign())[0];
+      if (!最便宜升级 || !Currency.darkMatter.gte(最便宜升级.费用)) break;
+      const 成交 = 最便宜升级.购买(1);
+      最便宜升级.费用 = 成交 && 最便宜升级.还能购买() > 0 ? 最便宜升级.报价() : null;
     }
   },
   reset() {

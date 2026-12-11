@@ -21,6 +21,10 @@ export const POWER_DE_PER_ASCENSION = 500;
 
 const COST_MULT_PER_TIER = 1200;
 
+function upgradeCost(rawCost, costIncrease, purchases) {
+  return rawCost.times(Decimal.pow(costIncrease, purchases).minus(1)).div(costIncrease - 1).floor();
+}
+
 export class DarkMatterDimensionState extends DimensionState {
   constructor(tier) {
     super(() => player.celestials.laitela.dimensions, tier);
@@ -118,7 +122,7 @@ export class DarkMatterDimensionState extends DimensionState {
   }
 
   get intervalCost() {
-    return this.rawIntervalCost.floor();
+    return this.intervalCostFor(1);
   }
 
   get intervalCostIncrease() {
@@ -131,7 +135,7 @@ export class DarkMatterDimensionState extends DimensionState {
   }
 
   get powerDMCost() {
-    return this.rawPowerDMCost.floor();
+    return this.powerDMCostFor(1);
   }
 
   get powerDMCostIncrease() {
@@ -144,7 +148,7 @@ export class DarkMatterDimensionState extends DimensionState {
   }
 
   get powerDECost() {
-    return this.rawPowerDECost.floor();
+    return this.powerDECostFor(1);
   }
 
   get powerDECostIncrease() {
@@ -175,27 +179,33 @@ export class DarkMatterDimensionState extends DimensionState {
     return Math.ceil(Math.log(this.intervalPurchaseCap / this.interval) / Math.log(INTERVAL_PER_UPGRADE));
   }
 
+  intervalCostFor(purchases) {
+    return upgradeCost(this.rawIntervalCost, this.intervalCostIncrease, purchases);
+  }
+
+  powerDMCostFor(purchases) {
+    return upgradeCost(this.rawPowerDMCost, this.powerDMCostIncrease, purchases);
+  }
+
+  powerDECostFor(purchases) {
+    return upgradeCost(this.rawPowerDECost, this.powerDECostIncrease, purchases);
+  }
+
   buyManyInterval(x) {
     if (x > this.maxIntervalPurchases) return false;
-    const cost = this.rawIntervalCost.times(
-      Decimal.pow(this.intervalCostIncrease, x).minus(1)).div(this.intervalCostIncrease - 1).floor();
-    if (!Currency.darkMatter.purchase(cost)) return false;
+    if (!Currency.darkMatter.purchase(this.intervalCostFor(x))) return false;
     this.data.intervalUpgrades += x;
     return true;
   }
 
   buyManyPowerDM(x) {
-    const cost = this.rawPowerDMCost.times(
-      Decimal.pow(this.powerDMCostIncrease, x).minus(1)).div(this.powerDMCostIncrease - 1).floor();
-    if (!Currency.darkMatter.purchase(cost)) return false;
+    if (!Currency.darkMatter.purchase(this.powerDMCostFor(x))) return false;
     this.data.powerDMUpgrades += x;
     return true;
   }
 
   buyManyPowerDE(x) {
-    const cost = this.rawPowerDECost.times(
-      Decimal.pow(this.powerDECostIncrease, x).minus(1)).div(this.powerDECostIncrease - 1).floor();
-    if (!Currency.darkMatter.purchase(cost)) return false;
+    if (!Currency.darkMatter.purchase(this.powerDECostFor(x))) return false;
     this.data.powerDEUpgrades += x;
     return true;
   }
