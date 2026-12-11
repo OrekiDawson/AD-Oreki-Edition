@@ -643,3 +643,76 @@ test("自动机模板拒绝不存在的预设，并在直接输入时清除旧�
   expect(script).not.toContain("load name 旧树");
   expect(errors).toEqual([]);
 });
+
+test("同一已编译自动机条件会核对运行时的货币解锁状态", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const attempts = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile } = await import("/src/core/automator/compiler.js");
+    const pushes = [];
+    const originalPush = AutomatorBackend.push;
+    const originalTheorems = V.spaceTheorems;
+    try {
+      V.spaceTheorems = 0;
+      const script = 'if space theorems > 0 {\n  notify "已可使用空间定理"\n}';
+      const { errors, compiled } = compile(script);
+      if (errors.length !== 0) throw new Error(JSON.stringify(errors));
+      AutomatorBackend.push = commands => pushes.push(commands.length);
+      const run = () => compiled[0].run({ commandState: null });
+      const before = run();
+      V.spaceTheorems = 2;
+      const after = run();
+      V.spaceTheorems = 0;
+      const again = run();
+      return { before, after, again, pushed: pushes, next: AUTOMATOR_COMMAND_STATUS.NEXT_INSTRUCTION,
+        stay: AUTOMATOR_COMMAND_STATUS.SAME_INSTRUCTION };
+    } finally {
+      V.spaceTheorems = originalTheorems;
+      AutomatorBackend.push = originalPush;
+    }
+  });
+  expect(attempts.before).toBe(attempts.next);
+  expect(attempts.after).toBe(attempts.stay);
+  expect(attempts.again).toBe(attempts.next);
+  expect(attempts.pushed).toEqual([1]);
+});
+
+test("孤立右括号不会让积木预检抛错或把损坏脚本当成空白脚本", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const outcomes = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { compile, blockifyTextAutomator } = await import("/src/core/automator/compiler.js");
+    const conversions = ["", "# 仅有注释", "}", '}\nnotify "不能截断保存"', 'notify "可转换"'].map(script => {
+      const blockified = blockifyTextAutomator(script);
+      return {
+        hasErrors: compile(script, true).errors.length > 0,
+        rejected: BlockAutomator.hasUnparsableCommands(script),
+        blocks: blockified.blocks.length,
+      };
+    });
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    AutomatorTextUI.initialize();
+    const script = AutomatorBackend.newScript();
+    const broken = '}\nnotify "不能截断保存"';
+    AutomatorBackend.saveScript(script.id, broken);
+    AutomatorTextUI.editor.setValue(broken);
+    player.reality.automator.type = AUTOMATOR_TYPE.TEXT;
+    AutomatorBackend.changeModes(script.id);
+    return {
+      conversions,
+      modePreserved: player.reality.automator.type === AUTOMATOR_TYPE.TEXT,
+      textPreserved: player.reality.automator.scripts[script.id].content === broken,
+    };
+  });
+  expect(outcomes.modePreserved).toBe(true);
+  expect(outcomes.textPreserved).toBe(true);
+  expect(outcomes.conversions).toEqual([
+    { hasErrors: false, rejected: false, blocks: 0 },
+    { hasErrors: false, rejected: false, blocks: 1 },
+    { hasErrors: true, rejected: true, blocks: 0 },
+    { hasErrors: true, rejected: true, blocks: 0 },
+    { hasErrors: false, rejected: false, blocks: 1 },
+  ]);
+});

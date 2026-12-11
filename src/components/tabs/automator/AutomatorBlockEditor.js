@@ -159,7 +159,7 @@ export const BlockAutomator = {
 
   hasUnparsableCommands(text) {
     const blockified = blockifyTextAutomator(text);
-    return blockified.validatedBlocks !== blockified.visitedBlocks;
+    return blockified.hasSyntaxErrors || blockified.validatedBlocks !== blockified.visitedBlocks;
   },
 
   generateText(block, indentation = 0) {

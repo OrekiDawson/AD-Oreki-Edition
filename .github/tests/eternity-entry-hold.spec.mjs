@@ -314,3 +314,22 @@ test("研究树导入只有有效目标才允许重新分配并永恒", async ({
   expect(Number(final.eternities)).toBeGreaterThan(Number(original.eternities));
   expect(final.respec).toBe(false);
 });
+
+test("可以从确认框删除无法解析的旧研究预设，并保留其他槽位", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => {
+    GameIntervals.stop();
+    player.timestudy.presets[0] = { name: "旧格式", studies: "坏掉的研究树" };
+    player.timestudy.presets[1] = { name: "保留", studies: "11,21" };
+    Modal.studyString.show({ id: 0, deleting: true });
+  });
+  const modal = page.locator(".c-modal-import-tree");
+  await expect(modal.locator(".c-modal-import-tree__input")).toBeDisabled();
+  await expect(modal.getByRole("button", { name: "删除", exact: true })).toBeVisible({ timeout: 4000 });
+  await modal.getByRole("button", { name: "删除", exact: true }).click();
+  await expect(modal).toBeHidden();
+  expect(await page.evaluate(() => player.timestudy.presets.slice(0, 2))).toEqual([
+    { name: "", studies: "" }, { name: "保留", studies: "11,21" },
+  ]);
+});

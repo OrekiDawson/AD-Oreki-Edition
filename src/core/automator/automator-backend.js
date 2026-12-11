@@ -1,4 +1,4 @@
-import { compile } from "./compiler.js";
+import { blockifyTextAutomator, compile } from "./compiler.js";
 
 export const AUTOMATOR_COMMAND_STATUS = Object.freeze({
   NEXT_INSTRUCTION: 0,
@@ -1058,15 +1058,20 @@ export const AutomatorBackend = {
   },
 
   changeModes(scriptID) {
-    Tutorial.moveOn(TUTORIAL_STATE.AUTOMATOR);
     if (player.reality.automator.type === AUTOMATOR_TYPE.BLOCK) {
+      Tutorial.moveOn(TUTORIAL_STATE.AUTOMATOR);
       // This saves the script after converting it.
       BlockAutomator.parseTextFromBlocks();
       player.reality.automator.type = AUTOMATOR_TYPE.TEXT;
     } else {
       const toConvert = AutomatorTextUI.editor.getDoc().getValue();
-      // Needs to be called to update the lines prop in the BlockAutomator object
-      BlockAutomator.updateEditor(toConvert);
+      const { blocks, hasSyntaxErrors } = blockifyTextAutomator(toConvert);
+      if (hasSyntaxErrors && blocks.length === 0) {
+        GameUI.notify.error("脚本无法转换，已保留原文本。");
+        return;
+      }
+      Tutorial.moveOn(TUTORIAL_STATE.AUTOMATOR);
+      BlockAutomator.lines = blocks;
       AutomatorBackend.saveScript(scriptID, toConvert);
       player.reality.automator.type = AUTOMATOR_TYPE.BLOCK;
     }
