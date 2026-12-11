@@ -69,6 +69,42 @@ test("取消惰性滑块的拖动会还原已提交值", async ({ page }) => {
   expect(await page.evaluate(() => window.sliderProbe.value)).toBe(40);
 });
 
+test("第二触点的移动、取消和结束不影响惰性滑块的原拖动", async ({ page }) => {
+  await mountSlider(page, { value: 40, lazy: true });
+  const result = await page.evaluate(() => {
+    const app = window.sliderProbe;
+    const slider = app.$refs.slider;
+    const handle = app.$el.querySelector(".l-ad-slider__dot");
+    const bounds = handle.getBoundingClientRect();
+    const makeTouch = (identifier, offset) => new Touch({
+      identifier, target: handle, clientX: bounds.x + bounds.width / 2 + offset,
+      clientY: bounds.y + bounds.height / 2,
+    });
+    const dispatch = (type, changedTouches, touches) => handle.dispatchEvent(new TouchEvent(type, {
+      bubbles: true, cancelable: true, changedTouches, touches, targetTouches: touches,
+    }));
+    const start = makeTouch(0, 0);
+    const second = makeTouch(1, -30);
+    const dragged = makeTouch(0, 40);
+    dispatch("touchstart", [start], [start]);
+    dispatch("touchmove", [dragged], [dragged]);
+    const draggedValue = slider.getValue();
+    dispatch("touchstart", [second], [dragged, second]);
+    dispatch("touchmove", [second], [second, dragged]);
+    const valueAfterSecondMoved = slider.getValue();
+    dispatch("touchcancel", [second], [dragged]);
+    dispatch("touchstart", [second], [dragged, second]);
+    dispatch("touchend", [second], [dragged]);
+    const beforeOwnerEnd = { displayed: slider.getValue(), committed: app.value };
+    dispatch("touchend", [dragged], []);
+    return { draggedValue, valueAfterSecondMoved, beforeOwnerEnd, committed: app.value };
+  });
+  expect(result.draggedValue).toBeGreaterThan(40);
+  expect(result.valueAfterSecondMoved).toBe(result.draggedValue);
+  expect(result.beforeOwnerEnd).toEqual({ displayed: result.draggedValue, committed: 40 });
+  expect(result.committed).toBe(result.draggedValue);
+});
+
 test("范围滑块销毁时停止合并提示的轮询", async ({ page }) => {
   await mountSlider(page, { value: [10, 70], speed: 1 });
   const result = await page.evaluate(() => {
