@@ -1373,6 +1373,7 @@ function debugState() {
       intervalMs: effectiveBeatMs(),
       anchorAt: hostingTickAnchorAt,
       backend: wasmHostingClock === null ? "javascript" : "wasm",
+      wasmSha256: wasmHostingClock?.wasmSha256 ?? null,
     },
     beat: {
       lastAt: STATE.lastBeatAt,

@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { verifyLoadedHostingWasm } from "../verify_android_webview_wasm.mjs";
 
 test("浏览器通过 HTTP 加载共享 WASM 并隔离时钟实例", async ({ page }) => {
   const errors = [];
@@ -47,10 +49,15 @@ test("Tauri 暂存入口默认启动 WASM 节拍", async ({ page }) => {
   const wasmResponse = page.waitForResponse(response => response.url().endsWith("/.tauri-assets/public/oreki-core.wasm"));
   const response = await page.goto("/.tauri-assets/", { waitUntil: "domcontentloaded" });
   expect(response.status()).toBe(200);
-  expect((await wasmResponse).ok()).toBe(true);
+  const loadedModule = await wasmResponse;
+  expect(loadedModule.ok()).toBe(true);
   await expect(page.locator("#ui button").first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() => OrekiSmartExecutor.debugState().hosting.backend)).toBe("wasm");
   await expect.poll(() => page.evaluate(() => OrekiSmartExecutor.debugState().hosting.tick)).toBeGreaterThan(0);
+  const expectedSha256 = createHash("sha256").update(await loadedModule.body()).digest("hex");
+  await page.route("**/.tauri-assets/public/oreki-core.wasm", route => route.abort("failed"));
+  await expect(verifyLoadedHostingWasm(page, expectedSha256)).resolves.toBe(expectedSha256);
+  await expect(verifyLoadedHostingWasm(page, "0".repeat(64))).rejects.toThrow(/已加载的 WASM 与同次构建不符/u);
   expect(errors).toEqual([]);
 });
 
