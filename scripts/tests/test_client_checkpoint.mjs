@@ -365,3 +365,66 @@ test("实际恢复保留暂停与离线开关，并避让原有离线模拟", ()
     assert.equal(env.player.lastUpdate, blocked === "simulating" ? 470_000 : env.now, blocked);
   }
 });
+
+function saveRestartFixture(outcome = {}) {
+  const source = readFileSync(new URL("../check_android_webview_lifecycle.mjs", import.meta.url), "utf8");
+  const start = source.indexOf("async function checkSaveRestarts(");
+  const end = source.indexOf("\ntry {", start);
+  assert.ok(start >= 0 && end > start, "需要执行 Android 验收脚本的真实复验函数");
+  const staged = {
+    slot: 2, id: 11, committedId: "a".repeat(32), embeddedId: "a".repeat(32), pendingId: "b".repeat(32),
+    sameGameState: true, firstStillOnDevice: true, pendingDiffersFromDevice: true,
+  };
+  const progress = { id: 21, infinities: "40", eternities: "2", realities: 0 };
+  const portableImport = { progress, slot: 1, sha256: "e".repeat(64) };
+  const managed = {
+    slot: staged.slot, id: outcome.managedMismatch ? 12 : staged.id, commitId: staged.committedId,
+    settings: [[false, 1], [true, 10]],
+  };
+  const portable = {
+    persisted: progress, loaded: outcome.portableMismatch ? { ...progress, id: 22 } : progress,
+    slot: portableImport.slot,
+  };
+  const receipt = { portableSaveImport: "FAIL", managedAutobuyerRollback: "FAIL" };
+  let restarts = 0;
+  const check = vm.runInNewContext(`${source.slice(start, end)}\ncheckSaveRestarts;`, {
+    receipt, device: {}, app: "test", adb: () => { restarts++; }, start: () => {},
+    readAndroidApplicationPid: () => "200",
+    gamePage: async () => ({
+      evaluate(_run, slot) {
+        const checkPortableSlot = slot === portableImport.slot;
+        if (checkPortableSlot && outcome.portableReadError) throw new Error("无法读取导入槽位");
+        return checkPortableSlot ? portable : managed;
+      },
+    }),
+    assert: { ...assert, deepEqual: (actual, expected) =>
+      assert.deepEqual(structuredClone(actual), structuredClone(expected)) },
+  });
+  const run = () => check({ evaluate: () => staged }, "100", portableImport);
+  return { receipt, run, restarts: () => restarts };
+}
+
+test("导入档断言或设备读取失败时仍如实记录托管恢复", async () => {
+  for (const outcome of [{ portableMismatch: true }, { portableReadError: true }]) {
+    const result = saveRestartFixture(outcome);
+    await assert.rejects(result.run());
+    assert.equal(result.receipt.portableSaveImport, "FAIL");
+    assert.equal(result.receipt.managedAutobuyerRollback, "PASS");
+    assert.equal(result.restarts(), 1);
+  }
+});
+
+test("托管恢复失败时仍核对导入档，两个失败分别留因", async () => {
+  const result = saveRestartFixture({ managedMismatch: true });
+  await assert.rejects(result.run());
+  assert.equal(result.receipt.portableSaveImport, "PASS");
+  assert.equal(result.receipt.managedAutobuyerRollback, "FAIL");
+  assert.equal(result.restarts(), 1);
+
+  const both = saveRestartFixture({ managedMismatch: true, portableReadError: true });
+  await assert.rejects(both.run(), error => error.errors?.length === 2 &&
+    error.message.includes("托管") && error.message.includes("导入"));
+  assert.equal(both.receipt.portableSaveImport, "FAIL");
+  assert.equal(both.receipt.managedAutobuyerRollback, "FAIL");
+  assert.equal(both.restarts(), 1);
+});

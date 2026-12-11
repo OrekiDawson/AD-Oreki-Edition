@@ -185,50 +185,64 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
   start();
   const restartedPid = readAndroidApplicationPid(device, app);
   assert.notEqual(restartedPid, previousPid, "需要在新进程检查设备真实落盘结果");
-  const restored = await (await gamePage(restartedPid)).evaluate(async portableSlot => {
-    GameIntervals.stop();
-    // 验证真实设备存档能释放托管原值，即使强停前最后一次开关未持久化。
-    OrekiSmartExecutor.setEnabled(false);
-    const managed = {
-      slot: GameStorage.currentSlot,
-      id: player.records.gameCreatedTime,
-      commitId: player.records.orekiAutobuyerRollbackId,
-      settings: [1, 2].map(tier => {
-        const autobuyer = Autobuyer.antimatterDimension(tier);
-        return [autobuyer.isActive, autobuyer.mode];
-      }),
-    };
-
-    // 两个独立槽位共用一次物理重启。回读持久存档后再通过生产入口打开导入槽。
-    const deviceSave = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
-    const importedSlot = GameSaveSerializer.deserialize(deviceSave).saves[portableSlot];
-    const progressOf = save => ({
-      id: save.records.gameCreatedTime,
-      infinities: String(save.infinities),
-      eternities: String(save.eternities),
-      realities: save.realities,
-    });
-    GameStorage.offlineEnabled = false;
-    GameStorage.loadSlot(portableSlot);
-    return {
-      managed,
-      portable: {
-        persisted: progressOf(importedSlot),
-        loaded: progressOf(player),
+  const restartedPage = await gamePage(restartedPid);
+  const failures = [];
+  receipt.managedAutobuyerRollback = "FAIL";
+  try {
+    const managed = await restartedPage.evaluate(() => {
+      GameIntervals.stop();
+      // 从刚启动的托管存档读取原值，然后才切换到另一槽位。
+      OrekiSmartExecutor.setEnabled(false);
+      return {
         slot: GameStorage.currentSlot,
-      },
-    };
-  }, portableImport.slot);
+        id: player.records.gameCreatedTime,
+        commitId: player.records.orekiAutobuyerRollbackId,
+        settings: [1, 2].map(tier => {
+          const autobuyer = Autobuyer.antimatterDimension(tier);
+          return [autobuyer.isActive, autobuyer.mode];
+        }),
+      };
+    });
+    assert.deepEqual(managed, {
+      slot: staged.slot, id: staged.id, commitId: staged.committedId, settings: [[false, 1], [true, 10]],
+    });
+    receipt.managedAutobuyerRollback = "PASS";
+  } catch (error) {
+    failures.push(new Error(`托管恢复：${error.message}`, { cause: error }));
+  }
+
   receipt.portableSaveImport = "FAIL";
-  assert.deepEqual(restored.portable, {
-    persisted: portableImport.progress, loaded: portableImport.progress, slot: portableImport.slot,
-  });
-  receipt.portableSaveImport = "PASS";
-  receipt.portableSaveSha256 = portableImport.sha256;
-  assert.deepEqual(restored.managed, {
-    slot: staged.slot, id: staged.id, commitId: staged.committedId, settings: [[false, 1], [true, 10]],
-  });
-  receipt.managedAutobuyerRollback = "PASS";
+  try {
+    const portable = await restartedPage.evaluate(async portableSlot => {
+      GameIntervals.stop();
+      // 两个独立槽位共用一次物理重启。先读设备存档，再走生产入口切槽。
+      const deviceSave = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
+      const importedSlot = GameSaveSerializer.deserialize(deviceSave).saves[portableSlot];
+      const progressOf = save => ({
+        id: save.records.gameCreatedTime,
+        infinities: String(save.infinities),
+        eternities: String(save.eternities),
+        realities: save.realities,
+      });
+      GameStorage.offlineEnabled = false;
+      GameStorage.loadSlot(portableSlot);
+      return {
+        persisted: progressOf(importedSlot), loaded: progressOf(player), slot: GameStorage.currentSlot,
+      };
+    }, portableImport.slot);
+    assert.deepEqual(portable, {
+      persisted: portableImport.progress, loaded: portableImport.progress, slot: portableImport.slot,
+    });
+    receipt.portableSaveImport = "PASS";
+    receipt.portableSaveSha256 = portableImport.sha256;
+  } catch (error) {
+    failures.push(new Error(`导入槽恢复：${error.message}`, { cause: error }));
+  }
+
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(failures, failures.map(error => error.message).join("\n"));
+  }
 }
 
 try {
@@ -281,6 +295,7 @@ try {
   receipt.processRestart = "PASS";
   receipt.portableSaveImport = "FAIL";
   const portableImport = await stagePortableSaveImport(restartedPage);
+  receipt.portableSaveImport = "NOT RUN";
   receipt.managedAutobuyerRollback = "FAIL";
   await checkSaveRestarts(restartedPage, restartedPid, portableImport);
 } catch (error) {
