@@ -1,6 +1,20 @@
 /* 仅供 Android CI 遇到 Maven Central 限流后的单次重试。 */
 def centralMirror = URI.create("https://maven-central.storage-download.googleapis.com/maven2/")
+
+// 保留原有仓库顺序与过滤配置，只替换实际限流的 Central 入口。
+def replaceCentral = { repositories ->
+    repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
+        if (repository.url in [URI.create("https://repo.maven.apache.org/maven2"),
+                               URI.create("https://repo.maven.apache.org/maven2/")]) {
+            repository.url = centralMirror
+        }
+    }
+}
+
 gradle.beforeSettings { settings ->
+    if (settings.settingsDir.name == "android") {
+        replaceCentral(settings.dependencyResolutionManagement.repositories)
+    }
     settings.pluginManagement.repositories {
         exclusiveContent {
             forRepository {
@@ -27,22 +41,14 @@ gradle.beforeSettings { settings ->
     }
 }
 
-// 保留原有仓库顺序与过滤配置，只替换实际限流的 Central 入口。
-def replaceCentral = { repositories ->
-    repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
-        if (repository.url in [URI.create("https://repo.maven.apache.org/maven2"),
-                               URI.create("https://repo.maven.apache.org/maven2/")]) {
-            repository.url = centralMirror
-        }
-    }
-}
-
 gradle.beforeProject { project ->
-    if (project != project.rootProject) return
-    if (project.projectDir.name == "buildSrc") {
+    if (project.rootProject.projectDir.name == "android") {
+        // 应用依赖可由根 allprojects 块或 app 自身声明，与构建插件仓库分开。
         replaceCentral(project.repositories)
-    } else if (project.projectDir.name == "android") {
-        // Tauri 生成的根 buildscript 声明了 AGP 及其 Kotlin 编译插件依赖。
-        replaceCentral(project.buildscript.repositories)
+        if (project == project.rootProject) {
+            replaceCentral(project.buildscript.repositories)
+        }
+    } else if (project == project.rootProject && project.projectDir.name == "buildSrc") {
+        replaceCentral(project.repositories)
     }
 }
