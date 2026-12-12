@@ -377,6 +377,9 @@ test("终局后稳定性须同时取得持续观察和实际重载的证据", ()
   assert.equal(failedReload.endgame, "PASS");
   assert.equal(overallResult(failedReload, evidence), "POST-ENDGAME-FAIL");
   assert.equal(failedReload.saveCompatibility, "NOT RUN");
+  const lateReload = buildGateSummary({ ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "PASS" });
+  assert.equal(lateReload.endgame, "FAIL");
+  assert.equal(lateReload.postEndgame, "PASS");
 });
 
 test("运行错误必须覆盖 GAMEEND-PASS", () => {
