@@ -53,10 +53,11 @@ export function installCompositionTracking(documentTarget) {
   }, true);
   documentTarget.addEventListener("keyup", event => {
     const key = physicalKey(event);
-    heldKeys.get(key)?.add(event);
+    const owner = heldKeys.get(key);
+    owner?.add(event);
     heldKeys.delete(key);
     // 某些输入法不提供候选按下的物理键标识，释放时才报告 Enter 或 Escape。
-    if (unidentifiedCandidate && ["Enter", "Escape", "Process", "Unidentified"].includes(event.key)) {
+    if (!owner && unidentifiedCandidate && ["Enter", "Escape", "Process", "Unidentified"].includes(event.key)) {
       unidentifiedCandidate = false;
       compositionEvents.add(event);
     }

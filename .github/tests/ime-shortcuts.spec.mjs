@@ -158,6 +158,26 @@ test("没有物理键标识的候选确认和取消各自保留名称窗口", as
   expect(await page.evaluate(() => player.speedrun.name)).toBe("保留预编辑");
 });
 
+test("候选键释放兜底不会吞掉已按住的普通 Enter", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => Modal.changeName.show());
+  const input = page.locator("input.c-modal-import__input");
+  await input.fill("交叠按键");
+  await page.keyboard.down("Enter");
+  await input.evaluate(element => {
+    element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    element.dispatchEvent(new KeyboardEvent("keydown", {
+      key: "Process", keyCode: 229, isComposing: true, bubbles: true,
+    }));
+    element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    element.dispatchEvent(new KeyboardEvent("keyup", { key: "a", code: "KeyA", bubbles: true }));
+  });
+  await page.keyboard.up("Enter");
+  await expect(input).toBeHidden();
+  expect(await page.evaluate(() => player.speedrun.name)).toBe("交叠按键");
+});
+
 test("Shift 状态随真实组合键更新，进入编辑后释放", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
