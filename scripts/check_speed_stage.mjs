@@ -34,6 +34,7 @@ const freshPlayer = {
   eternities: 0,
   break: false,
   eternityChalls: {},
+  challenge: { eternity: { current: 0 } },
   requirementChecks: { reality: { noEternities: true } },
 };
 const { GameSpeed, progressionSpeedForState } = await loadSpeed(freshStorage, freshPlayer);
@@ -42,8 +43,12 @@ assert.equal(progressionSpeedForState(false, 0), 50);
 assert.equal(progressionSpeedForState(true, 0), 21);
 assert.equal(progressionSpeedForState(true, 0, true), 40);
 assert.equal(progressionSpeedForState(true, 0, true, 4), 40);
+assert.equal(progressionSpeedForState(true, 0, true, 4, 2), 80);
+assert.equal(progressionSpeedForState(true, 0, true, 4, 3), 40);
 assert.equal(progressionSpeedForState(true, 0, true, 5), 24);
+assert.equal(progressionSpeedForState(true, 0, true, 5, 2), 24);
 assert.equal(progressionSpeedForState(true, 0, false, 5), 21);
+assert.equal(progressionSpeedForState(true, 1, true, 4, 2), 3000);
 assert.equal(progressionSpeedForState(true, { gt: () => true }), 3000);
 assert.equal(GameSpeed.factor, 50);
 assert.equal(GameSpeed.isStageManaged, true);
@@ -63,6 +68,15 @@ freshPlayer.eternities = 0;
 assert.equal(GameSpeed.tickProgressionSpeed(), false);
 freshPlayer.eternityChalls.eterc2 = 4;
 assert.equal(GameSpeed.tickProgressionSpeed(), false);
+freshPlayer.challenge.eternity.current = 2;
+assert.equal(GameSpeed.tickProgressionSpeed(), true);
+assert.equal(GameSpeed.factor, 80);
+assert.equal(freshStorage.getItem("oreki-game-speed-stage"), "active-ec2");
+freshPlayer.challenge.eternity.current = 0;
+assert.equal(GameSpeed.tickProgressionSpeed(), true);
+assert.equal(GameSpeed.factor, 40);
+freshPlayer.challenge.eternity.current = 2;
+assert.equal(GameSpeed.tickProgressionSpeed(), true);
 freshPlayer.eternityChalls.eterc2 = 5;
 assert.equal(GameSpeed.tickProgressionSpeed(), true);
 assert.equal(GameSpeed.factor, 24);
@@ -75,6 +89,8 @@ assert.equal(GameSpeed.set(2400).ok, true);
 assert.equal(GameSpeed.isStageManaged, false);
 freshPlayer.break = false;
 freshPlayer.realities = 0;
+freshPlayer.challenge.eternity.current = 2;
+freshPlayer.eternityChalls.eterc2 = 1;
 assert.equal(GameSpeed.tickProgressionSpeed(), false);
 assert.equal(GameSpeed.factor, 2400, "玩家手动倍率不得被阶段托管覆盖");
 
@@ -111,5 +127,5 @@ assert.equal(imported.GameSpeed.tickProgressionSpeed(), true);
 assert.equal(imported.GameSpeed.factor, 40, "兼容只有永恒次数的旧档");
 assert.equal(imported.GameSpeed.resetDefault().value, 40);
 
-console.log("PASS  Web 阶段速度：50× → 21× → 40× → 24× → 3000×；刷新保留动态升档，手动倍率优先");
+console.log("PASS  Web 阶段速度：EC2 运行中 80×，退出后恢复；刷新保留阶段倍率，手动倍率优先");
 process.exit(0);
