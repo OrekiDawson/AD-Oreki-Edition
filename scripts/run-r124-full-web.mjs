@@ -22,6 +22,7 @@ import {
   recordContinuityCheck,
   recordOfflineProgress,
   recordPageContinuity,
+  readPersistedEndgameBaseline,
   quarantineRuntimeGates,
   validateRunnerOptions,
 } from "./web-full-run-policy.mjs";
@@ -647,26 +648,7 @@ async function recordMissedReality(checkpoint) {
 async function verifyWebEndgameReload() {
   let saved = null;
   try {
-    saved = await readPage(() => {
-      const { GameStorage, GameSaveSerializer, player, GameEnd, Decimal } = window;
-      const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
-      const stored = root?.saves?.[root.current];
-      if (player.isGameEnd !== true || GameEnd.hasReachedOriginalEnd !== true ||
-          root?.current !== GameStorage.currentSlot || stored?.isGameEnd !== true ||
-          !Number.isFinite(stored.records?.gameCreatedTime) ||
-          stored.records.gameCreatedTime !== player.records.gameCreatedTime) {
-        throw new Error("终局未在当前游戏槽位持久化");
-      }
-      const currentTotal = player.celestials.pelle.records.totalAntimatter;
-      if (!Decimal.gte(stored.celestials.pelle.records.totalAntimatter, currentTotal)) {
-        throw new Error("当前槽位写盘的佩勒累计反物质落后于重载前游戏状态");
-      }
-      return {
-        slot: root.current,
-        createdAt: stored.records.gameCreatedTime,
-        pelleTotalAntimatter: currentTotal.toString(),
-      };
-    });
+    saved = await readPage(readPersistedEndgameBaseline);
     await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
     await page.waitForFunction(() => window.__r124?.birth && window.GameStorage?.saves && window.GameEnd,
       null, { timeout: 30_000 });

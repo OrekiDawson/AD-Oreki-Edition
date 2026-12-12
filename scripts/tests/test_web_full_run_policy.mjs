@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import vm from "node:vm";
+import Decimal from "../../modules/break_infinity.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { observedOutcome } from "../web-long-run-observer.mjs";
 import {
@@ -15,6 +17,7 @@ import {
   recordContinuityCheck,
   recordOfflineProgress,
   recordPageContinuity,
+  readPersistedEndgameBaseline,
   validateRunnerOptions,
 } from "../web-full-run-policy.mjs";
 
@@ -380,6 +383,32 @@ test("终局后稳定性须同时取得持续观察和实际重载的证据", ()
   const lateReload = buildGateSummary({ ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "PASS" });
   assert.equal(lateReload.endgame, "FAIL");
   assert.equal(lateReload.postEndgame, "PASS");
+});
+
+test("终局旧落盘值低于同一存档重载前的真实值时拒绝通过", () => {
+  const currentTotal = new Decimal("2e8999999999999999");
+  const stored = {
+    isGameEnd: true,
+    records: { gameCreatedTime: 42 },
+    celestials: { pelle: { records: { totalAntimatter: "1e8999999999999999" } } },
+  };
+  const probe = new vm.Script(`(${readPersistedEndgameBaseline})()`);
+  const context = {
+    window: {
+      GameStorage: { localStorageKey: "game", currentSlot: 1 },
+      GameSaveSerializer: { deserialize: () => ({ current: 1, saves: { 1: stored } }) },
+      player: { ...stored, celestials: { pelle: { records: { totalAntimatter: currentTotal } } } },
+      GameEnd: { hasReachedOriginalEnd: true },
+      Decimal,
+    },
+    localStorage: { getItem: () => "真实读取入口的单测替身" },
+  };
+  assert.throws(() => probe.runInNewContext(context), /累计反物质落后/);
+  stored.celestials.pelle.records.totalAntimatter = currentTotal.toString();
+  const baseline = probe.runInNewContext(context);
+  assert.equal(baseline.slot, 1);
+  assert.equal(baseline.createdAt, 42);
+  assert.equal(baseline.pelleTotalAntimatter, currentTotal.toString());
 });
 
 test("运行错误必须覆盖 GAMEEND-PASS", () => {

@@ -195,6 +195,27 @@ export function classifyFirstReality(wallSeconds, observation) {
   };
 }
 
+export function readPersistedEndgameBaseline() {
+  const { GameStorage, GameSaveSerializer, player, GameEnd, Decimal } = window;
+  const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
+  const stored = root?.saves?.[root.current];
+  if (player.isGameEnd !== true || GameEnd.hasReachedOriginalEnd !== true ||
+      root?.current !== GameStorage.currentSlot || stored?.isGameEnd !== true ||
+      !Number.isFinite(stored.records?.gameCreatedTime) ||
+      stored.records.gameCreatedTime !== player.records.gameCreatedTime) {
+    throw new Error("终局未在当前游戏槽位持久化");
+  }
+  const currentTotal = player.celestials.pelle.records.totalAntimatter;
+  if (!Decimal.gte(stored.celestials.pelle.records.totalAntimatter, currentTotal)) {
+    throw new Error("当前槽位写盘的佩勒累计反物质落后于重载前游戏状态");
+  }
+  return {
+    slot: root.current,
+    createdAt: stored.records.gameCreatedTime,
+    pelleTotalAntimatter: currentTotal.toString(),
+  };
+}
+
 /**
  * 五项门禁独立汇总。PACING 只有在完整时间线经人工核验后才可另行记 PASS；
  * 本工具可以确定 Reality 过早或阶段截止后仍未取得为 FAIL，终局按自身证据判断。
