@@ -5,7 +5,7 @@ import { devMigrations } from "./dev-migrations.js";
 import { migrations } from "./migrations.js";
 import { OrekiManagedCrunchInterval } from "../oreki-managed-crunch-interval.js";
 import * as ManagedAutobuyers from "../oreki-managed-autobuyer-state.js";
-import { OFFLINE_SIMULATION_MODE, offlineSimulationMode } from "./oreki-offline-simulation-policy.js";
+import { OFFLINE_SIMULATION_MODE, offlineSimulationMode, offlineTickLimit } from "./oreki-offline-simulation-policy.js";
 
 import { deepmergeAll } from "../../utility/deepmerge.js";
 
@@ -92,8 +92,7 @@ export const GameStorage = {
   // - Ticks should never be shorter than 33ms (this would allow offline to exploit tick microstructure)
   // - Count should be limited to 1e6 (the options UI doesn't allow for this to be set above this value)
   maxOfflineTicks(simulatedMs, defaultTicks = this.offlineTicks) {
-    const tickLimit = Math.clampMax(Math.floor(simulatedMs / 33), 1e6);
-    return Math.clampMax(defaultTicks, tickLimit);
+    return offlineTickLimit(simulatedMs, defaultTicks);
   },
 
   get localStorageKey() {
