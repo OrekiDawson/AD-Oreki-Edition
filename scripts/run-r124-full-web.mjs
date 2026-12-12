@@ -518,6 +518,17 @@ async function collect() {
     const route = lateReality ? window.OrekiPerkAutomation?.debugState?.() : null;
     const inventory = lateReality && window.Glyphs?.allGlyphs;
     const upgrade = lateReality ? window.RealityUpgrade?.(19) : null;
+    // 只读取当前实际可结算收益，不调用会推进等待状态的调度策略。
+    const ec2Crunch = sampleEc2 && window.Player?.canCrunch === true ? (() => {
+      try {
+        const gain = window.gainedInfinityPoints();
+        const balance = window.Currency.infinityPoints.value;
+        const goal = window.EternityChallenge(2).currentGoal;
+        return { gainLog10: log10(gain), reachesGoal: balance.plus(gain).gte(goal) };
+      } catch {
+        return null;
+      }
+    })() : null;
     return {
       events: probe.events,
       birth: probe.birth || null,
@@ -543,6 +554,8 @@ async function collect() {
         studies: [...save.timestudy.studies],
         timeDimensionsBought: save.dimensions.time.map(dimension => dimension.bought),
         peakAntimatterLog10: log10(save.records.thisEternity.maxAM),
+        currentInfinityAntimatterLog10: log10(save.records.thisInfinity.maxAM),
+        availableCrunch: ec2Crunch,
         recentCrunches: save.records.recentInfinities
           .filter(([, wallMs]) => wallMs < Number.MAX_VALUE)
           .map(([_time, wallMs, gainedIP, _count, challenge]) => ({ wallMs, gainedIPLog10: log10(gainedIP), challenge })),
