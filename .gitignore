@@ -1,10 +1,36 @@
 # ============================================================
-# 默认忽略一切，只显式允许经过核验的项目管理文件
-# 本仓库不包含：子仓库源码、worktrees、build、test-results、日志、存档、APK、
-# 反混淆大 JSON、AVD 镜像、密钥/凭据、代理/会话数据与任何未核验大文件
+# 主工程源码按目录纳入，其他本机目录继续使用显式白名单。
 # ============================================================
 *
 !.gitignore
+!/.github/
+!/.github/**
+!/src/
+!/src/**
+!/crates/
+!/crates/**
+!/src-tauri/
+!/src-tauri/**
+!/docs/
+!/docs/**
+!/tests/
+!/tests/**
+!/scripts/
+!/scripts/**
+!/public/
+!/public/**
+!/modules/
+!/modules/**
+!/index.html
+!/serve.mjs
+!/package-lock.json
+!/Cargo.toml
+!/VERSION
+!/LICENSE
+!/MOD-LICENSE
+!/NOTICE.md
+!/.nojekyll
+!/任务书.md
 
 # 根目录规则、事实、索引与项目级配置
 !/AGENTS.md
@@ -19,6 +45,9 @@
 # 中文项目管理入口与首批治理记录
 !/项目导航.md
 !/项目管理/
+!/项目管理/Agent规则/
+!/项目管理/Agent规则/*.md
+!/项目管理/Kody规则快照.md
 !/项目管理/Agent调度规范.md
 !/项目管理/Kody-PR-Summary使用规范.md
 !/项目管理/任务与报告模板.md
@@ -104,3 +133,22 @@
 !/reports/R129/scripts/
 !/reports/R129/scripts/*
 !/项目管理/Windows工具链清单.md
+
+target/
+node_modules/
+.tauri-assets/
+.tauri-stage-*/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.jks
+*.keystore
+*.pem
+*.key
+*.p12
+*.pfx
+*.apk
+*.log
+test-results/
+playwright-report/

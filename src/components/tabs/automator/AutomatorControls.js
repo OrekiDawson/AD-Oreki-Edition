@@ -1,0 +1,265 @@
+import AutomatorButton from "./AutomatorButton.js";
+import AutomatorModeSwitch from "./AutomatorModeSwitch.js";
+
+export default {
+  name: "AutomatorControls",
+  components: {
+    AutomatorButton,
+    AutomatorModeSwitch
+  },
+  data() {
+    return {
+      isRunning: false,
+      isPaused: false,
+      isWaiting: false,
+      waitSeconds: 0,
+      waitingFor: "",
+      repeatOn: false,
+      justCompleted: false,
+      forceRestartOn: false,
+      followExecution: false,
+      hasErrors: false,
+      currentLine: 0,
+      statusName: "",
+      editingName: "",
+      editingDifferentScript: false,
+      currentChars: 0,
+      hasUndo: false,
+      hasRedo: false,
+    };
+  },
+  computed: {
+    fullScreen() {
+      return this.$viewModel.tabs.reality.automator.fullScreen;
+    },
+    currentScriptID() {
+      return this.$viewModel.tabs.reality.automator.editorScriptID;
+    },
+    playTooltip() {
+      if (this.isPaused) return "恢复自动机执行";
+      if (!this.isRunning) return "运行自动机";
+      return "暂停自动机执行";
+    },
+    playButtonClass() {
+      return {
+        "c-automator__button--active": this.isRunning,
+        "fa-play": !this.isRunning && !this.isPaused,
+        "fa-pause": this.isRunning,
+        "fa-eject": this.isPaused
+      };
+    },
+    statusText() {
+      // Pad with leading zeroes based on script length to prevent text jitter on fast scripts. This technically fails
+      // for scripts with more than 99999 lines, but scripts that long will be prevented elsewhere
+      const digits = Math.clampMin(Math.ceil(Math.log10(AutomatorBackend.currentScriptLength + 1)), 1);
+      let lineNum = `0000${this.currentLine}`;
+      lineNum = lineNum.slice(lineNum.length - digits);
+
+      if (this.isPaused) return `已暂停：${this.statusName} （于第 ${lineNum} 行恢复）`;
+      // 停在一条 wait 上时，界面原本与「正常推进」完全一样，玩家看不出它其实一动不动。
+      // 这里把等待条件与实际等待时长显示出来，让「卡住」与「在跑」可以直接区分
+      if (this.isRunning && this.isWaiting) {
+        return `等待中：${this.statusName}（第 ${lineNum} 行）｜等待 ${this.waitingFor}，已等待 ${this.waitTimeText}`;
+      }
+      if (this.isRunning) return `运行中：${this.statusName}（第 ${lineNum} 行）`;
+      if (this.hasErrors) return `已停止：${this.statusName} 有错误（无法运行）`;
+      return `已停止：将开始运行 ${this.statusName}`;
+    },
+    maxScriptChars() {
+      return AutomatorData.MAX_ALLOWED_SCRIPT_CHARACTERS;
+    },
+    waitTimeText() {
+      return TimeSpan.fromSeconds(this.waitSeconds).toStringShort();
+    },
+    // 等得过久时把状态文字标黄，提示「这条 wait 可能永远等不到」；只改颜色，不改脚本行为
+    waitWarning() {
+      return this.isWaiting && this.waitSeconds * 1000 >= AutomatorData.WAIT_WARNING_MILLISECONDS;
+    },
+  },
+  methods: {
+    update() {
+      this.isRunning = AutomatorBackend.isRunning;
+      this.isPaused = AutomatorBackend.isOn && !this.isRunning;
+      this.isWaiting = this.isRunning && AutomatorData.isWaiting;
+      // 等待对象也放进响应式字段：AutomatorData 不是响应式的，只靠时长变化触发重渲染会短暂显示上一个条件
+      this.waitingFor = this.isWaiting ? (AutomatorData.waitingFor || "条件") : "";
+      // 时长每帧刷新，保证「已等待」真的在走；暂停/停止时归零，不把暂停时间算进等待。
+      // 取 0.1 秒粒度，避免等待期间每帧都触发一次重渲染；不足 0.1 秒时按 0.1 秒显示，免得出现「0 毫秒」
+      if (this.isWaiting) {
+        const rawSeconds = (Date.now() - AutomatorData.waitStart) / 1000;
+        this.waitSeconds = Math.max(0.1, Math.round(rawSeconds * 10) / 10);
+      } else {
+        this.waitSeconds = 0;
+      }
+      this.repeatOn = AutomatorBackend.state.repeat;
+      this.justCompleted = AutomatorBackend.hasJustCompleted;
+      this.forceRestartOn = AutomatorBackend.state.forceRestart;
+      this.followExecution = AutomatorBackend.state.followExecution;
+      this.hasErrors = AutomatorData.currentErrors().length !== 0;
+      this.currentLine = AutomatorBackend.currentLineNumber;
+
+      // When the automator isn't running, the script name contains the last run script instead of the
+      // to-be-run script, which is the currently displayed one in the editor
+      this.statusName = (this.isPaused || this.isRunning)
+        ? AutomatorBackend.scriptName
+        : AutomatorBackend.currentEditingScript.name;
+      this.duplicateStatus = AutomatorBackend.hasDuplicateName(this.statusName);
+      this.editingDifferentScript = (this.isRunning || this.isPaused) &&
+        AutomatorBackend.currentEditingScript.id !== AutomatorBackend.currentRunningScript.id;
+
+      this.currentChars = AutomatorData.singleScriptCharacters();
+      this.hasUndo = AutomatorData.undoBuffer.length > 0;
+      this.hasRedo = AutomatorData.redoBuffer.length > 0;
+    },
+    rewind: () => AutomatorBackend.restart(),
+    play() {
+      if (AutomatorBackend.isRunning) {
+        AutomatorBackend.pause();
+        return;
+      }
+      if (AutomatorBackend.isOn) {
+        AutomatorBackend.mode = AUTOMATOR_MODE.RUN;
+        return;
+      }
+      if (this.hasErrors) return;
+      if (player.reality.automator.type === AUTOMATOR_TYPE.BLOCK) this.$emit("automatorplay");
+      AutomatorBackend.start(this.currentScriptID);
+    },
+    stop: () => AutomatorBackend.stop(),
+    step() {
+      if (AutomatorBackend.isOn) AutomatorBackend.mode = AUTOMATOR_MODE.SINGLE_STEP;
+      else AutomatorBackend.start(this.currentScriptID, AUTOMATOR_MODE.SINGLE_STEP);
+    },
+    repeat: () => AutomatorBackend.toggleRepeat(),
+    restart: () => AutomatorBackend.toggleForceRestart(),
+    follow: () => AutomatorBackend.toggleFollowExecution(),
+    undo: () => AutomatorData.undoScriptEdit(),
+    redo: () => AutomatorData.redoScriptEdit(),
+  },
+  template: `
+  <div
+    class="c-automator__controls l-automator__controls"
+    data-v-automator-controls
+  >
+    <div
+      class="c-automator-control-row l-automator-button-row"
+      data-v-automator-controls
+    >
+      <div
+        class="c-button-group"
+        data-v-automator-controls
+      >
+        <AutomatorButton
+          v-tooltip="'将自动机回退至第一条命令'"
+          class="fa-fast-backward"
+          @click="rewind"
+          data-v-automator-controls
+        />
+        <AutomatorButton
+          v-tooltip="{
+            content: playTooltip,
+            hideOnTargetClick: false
+          }"
+          :class="playButtonClass"
+          @click="play"
+          data-v-automator-controls
+        />
+        <AutomatorButton
+          v-tooltip="'停止自动机并重置位置'"
+          class="fa-stop"
+          @click="stop"
+          data-v-automator-controls
+        />
+        <AutomatorButton
+          v-tooltip="'向前执行一行'"
+          class="fa-step-forward"
+          @click="step"
+          data-v-automator-controls
+        />
+        <AutomatorButton
+          v-tooltip="'脚本运行至末尾时自动重新启动'"
+          class="fa-sync-alt"
+          :class="{ 'c-automator__button--active' : repeatOn }"
+          @click="repeat"
+          data-v-automator-controls
+        />
+        <AutomatorButton
+          v-tooltip="'在完成或重启现实时自动重新启动当前活动脚本'"
+          class="fa-reply"
+          :class="{ 'c-automator__button--active' : forceRestartOn }"
+          @click="restart"
+          data-v-automator-controls
+        />
+        <AutomatorButton
+          v-tooltip="'滚动自动机以跟随当前行'"
+          class="fa-indent"
+          :class="{ 'c-automator__button--active' : followExecution }"
+          @click="follow"
+          data-v-automator-controls
+        />
+        <span
+          v-if="fullScreen"
+          class="c-automator__status-text c-automator__status-text--small"
+          :class="{ 'c-automator__status-text--error' : currentChars > maxScriptChars }"
+          data-v-automator-controls
+        >
+          此脚本：{{ formatInt(currentChars) }} / {{ formatInt(maxScriptChars) }}
+        </span>
+      </div>
+      <div
+        class="c-button-group"
+        data-v-automator-controls
+      >
+        <AutomatorButton
+          v-tooltip="'撤销'"
+          class="fa-arrow-rotate-left"
+          :class="{ 'c-automator__button--inactive' : !hasUndo }"
+          @click="undo"
+          data-v-automator-controls
+        />
+        <AutomatorButton
+          v-tooltip="'重做'"
+          class="fa-arrow-rotate-right"
+          :class="{ 'c-automator__button--inactive' : !hasRedo }"
+          @click="redo"
+          data-v-automator-controls
+        />
+        <AutomatorModeSwitch />
+      </div>
+    </div>
+    <div
+      class="l-automator-button-row"
+      data-v-automator-controls
+    >
+      <span
+        v-if="duplicateStatus"
+        v-tooltip="'多个脚本具有此名称！'"
+        class="fas fa-exclamation-triangle c-automator__status-text c-automator__status-text--error"
+        data-v-automator-controls
+      />
+      <span
+        v-if="editingDifferentScript"
+        v-tooltip="'自动机当前运行的脚本与编辑器显示的不是同一个'"
+        class="fas fa-circle-exclamation c-automator__status-text c-automator__status-text--warning"
+        data-v-automator-controls
+      />
+      <span
+        v-if="justCompleted"
+        v-tooltip="'自动机已完成上一个脚本的运行'"
+        class="fas fa-circle-check c-automator__status-text"
+        data-v-automator-controls
+      />
+      <span
+        class="c-automator__status-text"
+        :class="{
+          'c-automator__status-text--error' : hasErrors && !(isRunning || isPaused),
+          'c-automator__status-text--warning' : waitWarning
+        }"
+        data-v-automator-controls
+      >
+        {{ statusText }}
+      </span>
+    </div>
+  </div>
+  `
+};

@@ -1,0 +1,63 @@
+# 换行符策略
+#
+# 【硬链接文件：禁止换行转换】
+# docs/AGENTS_GLOBAL.md 与工作区根 AGENTS.md 是同一物理文件（硬链接，inode 相同）。
+# 本机 core.autocrlf=true 时，git 在 checkout 阶段会把工作区里的 LF 改写成 CRLF，
+# 那会改写文件内容、并可能让 git 删除重建该路径从而**断开硬链接**，
+# 造成三处分叉（约束见 docs/AGENTS_GLOBAL.md §0-A）。
+# 因此这两个共享文件必须 `-text`（不做任何换行转换），按字节原样存取。
+#
+# docs/SHARED_GAMEPLAY_STANDARD.md 同理（Web 与 Android 两仓库硬链接共享）。
+# ⚠ 顺序很重要：`* text=auto` 必须写在最前面。
+# gitattributes 是「后面的规则覆盖前面的」，如果把 `* text=auto` 放在末尾，
+# 它会把这几个 `-text` 规则全部盖掉 —— R39 实测 `git check-attr -a docs/FACTS.md`
+# 当时返回的仍是 `text: auto`，等于硬链接保护一直没生效。
+* text=auto
+VERSION text eol=lf
+
+# 【R99 统一 LF】按扩展名的换行声明。必须排在 * text=auto 之后、
+# 下方 -text 硬链接保护之前：gitattributes 后规则覆盖前规则，
+# 这样既强制 LF-only，又不会削弱共享硬链接的 -text 保护。
+*.kt text eol=lf
+*.kts text eol=lf
+*.java text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.rs text eol=lf
+*.py text eol=lf
+*.sh text eol=lf
+*.zsh text eol=lf
+*.gradle text eol=lf
+*.properties text eol=lf
+*.json text eol=lf
+*.xml text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.toml text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.smali text eol=lf
+
+docs/AGENTS_GLOBAL.md -text
+docs/SHARED_GAMEPLAY_STANDARD.md -text
+# docs/FACTS.md 同理（工作区根 FACTS.md 与两仓 docs/FACTS.md 是三处硬链接）。
+docs/FACTS.md -text
+scripts/check_agents_sync.py -text
+
+# 【生成物：行尾必须恒为 LF】
+# src/core/oreki-tutorial-data.json 与它的生成物 .gen.js 之间有一次**字节级比对**
+# （scripts/validate_tutorial.mjs 规则 E1：生成器输出必须与磁盘文件完全相等），
+# 目的是拦住「改了 JSON 忘了重新生成 → 网页继续显示旧正文」这种静默故障。
+# 但本机 core.autocrlf=true：git 在 checkout 阶段会把这些文件改写成 CRLF，
+# 而生成器写的是 LF —— 于是每次新克隆/切换分支后 E1 都会莫名其妙变红，
+# 看起来像内容错误，实际是行尾问题（R40 实测 od -c 确认）。
+# 所以这两个文件钉死 LF，不参与 autocrlf 转换。
+src/core/oreki-tutorial-data.json text eol=lf
+src/core/oreki-tutorial-data.gen.js text eol=lf
+src/core/oreki-smart-strategy.json text eol=lf
+src/core/oreki-route-model.json text eol=lf

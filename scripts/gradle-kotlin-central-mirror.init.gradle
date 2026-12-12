@@ -1,0 +1,54 @@
+/* 仅供 Android CI 遇到 Maven Central 限流后的单次重试。 */
+def centralMirror = URI.create("https://maven-central.storage-download.googleapis.com/maven2/")
+
+// 保留原有仓库顺序与过滤配置，只替换实际限流的 Central 入口。
+def replaceCentral = { repositories ->
+    repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repository ->
+        if (repository.url in [URI.create("https://repo.maven.apache.org/maven2"),
+                               URI.create("https://repo.maven.apache.org/maven2/")]) {
+            repository.url = centralMirror
+        }
+    }
+}
+
+gradle.beforeSettings { settings ->
+    if (settings.settingsDir.name == "android") {
+        replaceCentral(settings.dependencyResolutionManagement.repositories)
+    }
+    settings.pluginManagement.repositories {
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = "OrekiAndroidBuildCentralMirror"
+                    url = centralMirror
+                }
+            }
+            filter {
+                includeVersionByRegex("org[.]jetbrains[.]kotlin", ".*", "2[.]4[.]21")
+                includeVersion("org.jetbrains", "annotations", "13.0")
+                // Kotlin 构建统计的 Gson 依赖及其 Maven 元数据。
+                includeVersion("com.google.code.gson", "gson", "2.11.0")
+                includeVersion("com.google.code.gson", "gson-parent", "2.11.0")
+                includeVersion("com.google.errorprone", "error_prone_annotations", "2.27.0")
+                includeVersion("com.google.errorprone", "error_prone_parent", "2.27.0")
+                // Kotlin 编译器运行时在冷 Runner 上同样会从 Plugin Portal 跳转到 Central。
+                includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-core-jvm", "1.8.0")
+                includeVersion("org.jetbrains.kotlinx", "kotlinx-coroutines-bom", "1.8.0")
+                includeVersion("org.jetbrains", "annotations", "23.0.0")
+            }
+        }
+        gradlePluginPortal()
+    }
+}
+
+gradle.beforeProject { project ->
+    if (project.rootProject.projectDir.name == "android") {
+        // 应用依赖可由根 allprojects 块或 app 自身声明，与构建插件仓库分开。
+        replaceCentral(project.repositories)
+        if (project == project.rootProject) {
+            replaceCentral(project.buildscript.repositories)
+        }
+    } else if (project == project.rootProject && project.projectDir.name == "buildSrc") {
+        replaceCentral(project.repositories)
+    }
+}

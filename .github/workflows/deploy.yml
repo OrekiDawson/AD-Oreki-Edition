@@ -1,0 +1,410 @@
+name: Web 正式交付
+run-name: Web CD ${{ inputs.approved_sha || github.sha }}
+
+'on':
+  workflow_run:
+    workflows: [Web 持续集成, Web 静态制品验证, Web 云端真实新档长跑, 核验 Kody 审查]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      approved_sha:
+        description: 已验收的当前主工程 main SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  gate:
+    name: 验证精确的主干 CI 与发布资格
+    if: >-
+      github.repository_id == '1457557422' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.id == 1457557422 &&
+        ((github.event.workflow_run.event == 'push' && github.event.workflow_run.head_sha == github.sha &&
+          github.event.workflow_run.head_branch == 'main' &&
+          contains(fromJSON('[".github/workflows/ci.yml",".github/workflows/web-static-candidate.yml"]'), github.event.workflow_run.path)) ||
+         (github.event.workflow_run.path == '.github/workflows/gameplay-long-run.yml' &&
+          contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)) ||
+         (github.event.workflow_run.path == '.github/workflows/kody-review-gate.yml' &&
+          github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'schedule'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      sha: ${{ steps.ci.outputs.sha }}
+      ci_run_id: ${{ steps.ci.outputs.ci_run_id }}
+      version: ${{ steps.acceptance.outputs.version }}
+      wasm_sha256: ${{ steps.acceptance.outputs.wasm_sha256 }}
+      ready: ${{ steps.wasm.outputs.ready }}
+      artifact_id: ${{ steps.artifact.outputs.artifact_id }}
+      artifact_digest: ${{ steps.artifact.outputs.artifact_digest }}
+      build_run_id: ${{ steps.artifact.outputs.build_run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.approved_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 验证本次精确 CI Run 和当前主干
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.approved_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$SHA" ]] || {
+            echo '::error::BLOCKED：候选已被更新的主干提交取代'
+            exit 1
+          }
+          TRIGGER_RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")][0].id // empty')"
+          if [[ ! "$TRIGGER_RUN" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::notice::等待同一主线 SHA 的 Web CI 通过'
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRIGGER_RUN" | jq -e --arg sha "$SHA" --arg repo "$GITHUB_REPOSITORY" '
+            .head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and
+            .event == "push" and .path == ".github/workflows/ci.yml" and .conclusion == "success"
+          ' >/dev/null
+          scope="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRIGGER_RUN/jobs?per_page=100" |
+            jq -er -f scripts/web_ci_release_scope.jq)"
+          if [[ "$scope" == non-web ]]; then
+            echo '### Web CD NOT APPLICABLE · 变更与 Web 游戏无关' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$scope" == web ]]
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "ci_run_id=$TRIGGER_RUN" >> "$GITHUB_OUTPUT"
+      - name: 验证五项游戏验收与受测代码一致
+        id: acceptance
+        if: steps.ci.outputs.sha != ''
+        env:
+          TRIGGER_WORKFLOW: ${{ github.event.workflow_run.path }}
+          TRIGGER_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: bash scripts/check_web_release_acceptance.sh
+      - name: 核验实际合并内容对应的 Kody 审查
+        if: steps.acceptance.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          merge="$(git rev-parse HEAD)"
+          pulls="$(gh api "repos/$GITHUB_REPOSITORY/commits/$merge/pulls?per_page=100")"
+          pr="$(jq -cer --arg merge "$merge" '
+            [.[] | select(.base.ref == "main" and .merged_at != null and .merge_commit_sha == $merge)] |
+            select(length == 1) | .[0] | {number, head: .head.sha}
+          ' <<< "$pulls")"
+          reviewed="$(jq -r .head <<< "$pr")"
+          number="$(jq -r .number <<< "$pr")"
+          [[ "$reviewed" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin "$reviewed"
+          [[ "$(git rev-parse "$reviewed^{tree}")" == "$(git rev-parse 'HEAD^{tree}')" ]] || {
+            echo '::error::BLOCKED：实际合并树与已审查 HEAD 不同，需复核审查适用性'
+            exit 1
+          }
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$reviewed/check-runs?check_name=Kody%20Review%20Gate&filter=all&per_page=100" |
+            jq -e --arg sha "$reviewed" '
+              [.[].check_runs[] | select(.app.id == 15368 and .name == "Kody Review Gate" and .head_sha == $sha)] |
+              max_by(.id) | .status == "completed" and .conclusion == "success"
+            ' >/dev/null || {
+              echo '::error::BLOCKED：受审 HEAD 缺少成功的独立 Kody Review Gate'
+              exit 1
+            }
+          bash scripts/check_kody_review.sh "$reviewed" "$number"
+
+      - name: 选定同一主线提交的不可变静态制品
+        id: artifact
+        if: steps.acceptance.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.ci.outputs.sha }}
+        run: |
+          set -euo pipefail
+          runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web-static-candidate.yml/runs?head_sha=$SHA&event=push&branch=main&per_page=50")"
+          run="$(jq -r --arg sha "$SHA" --arg repo "$GITHUB_REPOSITORY" '
+            [.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and
+              .head_repository.full_name == $repo and .event == "push" and
+              .path == ".github/workflows/web-static-candidate.yml" and .conclusion == "success")] |
+            max_by(.id).id // empty
+          ' <<< "$runs")"
+          if [[ ! "$run" =~ ^[1-9][0-9]*$ ]]; then
+            echo '::notice::CD BLOCKED：同一主线 SHA 的静态制品尚未通过构建'
+            exit 0
+          fi
+          artifacts="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100")"
+          metadata="$(jq -cer --arg name "oreki-web-static-$SHA" '
+            [.[].artifacts[] | select(.name == $name and .expired == false)] |
+            select(length == 1) | .[0] | {id, digest}
+          ' <<< "$artifacts")"
+          id="$(jq -r .id <<< "$metadata")"
+          digest="$(jq -r .digest <<< "$metadata")"
+          [[ "$id" =~ ^[1-9][0-9]*$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "artifact_id=$id" "artifact_digest=$digest" "build_run_id=$run" >> "$GITHUB_OUTPUT"
+
+      - name: 核验受测 WASM 与待交付制品的字节一致
+        id: wasm
+        if: steps.artifact.outputs.artifact_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.artifact.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ steps.artifact.outputs.artifact_digest }}
+          TESTED_SHA: ${{ steps.acceptance.outputs.tested_sha }}
+          TESTED_WASM: ${{ steps.acceptance.outputs.wasm_sha256 }}
+          WEB_LONG_RUN_ID: ${{ steps.acceptance.outputs.web_long_run_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/find_long_run_result.py "$TESTED_SHA" web wasm \
+            --release-run-id "$WEB_LONG_RUN_ID" --release-wasm-sha256 "$TESTED_WASM"
+          archive="$RUNNER_TEMP/oreki-web-release.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          actual="$(python3 scripts/verify_web_static_wasm.py "$archive" "$ARTIFACT_DIGEST")"
+          if [[ "$actual" != "$TESTED_WASM" ]]; then
+            echo '::error::BLOCKED：待交付 WASM 与真实新档长跑制品不一致'
+            exit 1
+          fi
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+
+  dispatch:
+    name: 将合格制品交付 Web 发布仓
+    needs: gate
+    if: needs.gate.outputs.ready == 'true'
+    concurrency:
+      group: oreki-web-production-request
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    environment: web-production
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: 生成限于 Web 发布仓的短期凭据
+        id: pages_token
+        if: vars.WEB_PAGES_CD_APP_ID != ''
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.WEB_PAGES_CD_APP_ID }}
+          private-key: ${{ secrets.WEB_PAGES_CD_APP_PRIVATE_KEY }}
+          owner: OrekiDawson
+          repositories: OrekiDawson.github.io
+          permission-contents: write
+          permission-actions: read
+      - name: 提交精确制品的部署请求
+        id: delivery
+        env:
+          GH_TOKEN: ${{ steps.pages_token.outputs.token }}
+          PAGES_REPO: OrekiDawson/OrekiDawson.github.io
+          SOURCE_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.gate.outputs.sha }}
+          CI_RUN: ${{ needs.gate.outputs.ci_run_id }}
+          BUILD_RUN: ${{ needs.gate.outputs.build_run_id }}
+          ARTIFACT_ID: ${{ needs.gate.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.gate.outputs.artifact_digest }}
+          VERSION: ${{ needs.gate.outputs.version }}
+          TESTED_WASM: ${{ needs.gate.outputs.wasm_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ -n "$GH_TOKEN" ]] || { echo '::error::CD BLOCKED：缺少 Web 发布仓安装凭据'; exit 1; }
+          [[ "$(GH_TOKEN="$SOURCE_TOKEN" gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$SHA" ]]
+          delivery_key="$SHA-$ARTIFACT_ID"
+          title_prefix="静态交付 $delivery_key · "
+          intent_name="Pages deployment request $ARTIFACT_ID"
+          lookup_delivery() {
+            local since="${1:-}"
+            local endpoint="repos/$PAGES_REPO/actions/workflows/deploy-static-release.yml/runs?branch=main&event=repository_dispatch&per_page=100"
+            local -a query=()
+            if [[ -n "$since" ]]; then query=(--method GET -f "created=>=$since"); fi
+            gh api --paginate --slurp "${query[@]}" "$endpoint" |
+              jq -c --arg prefix "$title_prefix" '
+                [.[].workflow_runs[] | select(.path == ".github/workflows/deploy-static-release.yml" and
+                  .head_repository.id == 1357167924 and .head_branch == "main" and .event == "repository_dispatch") |
+                  select(.display_title | startswith($prefix))] | unique_by(.id)'
+          }
+          lookup_intents() {
+            GH_TOKEN="$SOURCE_TOKEN" gh api --paginate --slurp --method GET \
+              "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" \
+              -f check_name="$intent_name" -f filter=all -F per_page=100 |
+              jq -ec --arg name "$intent_name" --arg sha "$SHA" '
+                [.[].check_runs[] | select(.app.id == 15368 and .head_sha == $sha and .name == $name) |
+                  {id, request: .external_id, status, conclusion}] |
+                if all(.[]; (.id | tostring | test("^[1-9][0-9]*$")) and
+                  (.request | type == "string" and test("^[1-9][0-9]*-[1-9][0-9]*$")) and
+                  (.status == "queued" or .status == "in_progress" or
+                    (.status == "completed" and (.conclusion == "cancelled" or .conclusion == "neutral" or
+                      .conclusion == "stale"))))
+                  and length == (unique_by(.request) | length) then .
+                else error("同一制品的派发登记重复或格式无效") end'
+          }
+          update_intent() {
+            local id="$1" state="$2" reason="$3" conclusion="${4:-}"
+            jq -n --arg state "$state" --arg reason "$reason" --arg conclusion "$conclusion" '
+              {status:$state,output:{title:"Pages 派发登记",summary:$reason}} +
+              (if $state == "completed" then {conclusion:$conclusion} else {} end)
+            ' | GH_TOKEN="$SOURCE_TOKEN" gh api --method PATCH "repos/$GITHUB_REPOSITORY/check-runs/$id" --input - |
+              jq -e --arg id "$id" --arg state "$state" --arg conclusion "$conclusion" '
+                (.id | tostring) == $id and .app.id == 15368 and .status == $state and
+                ($state != "completed" or .conclusion == $conclusion)
+              ' >/dev/null
+          }
+          verify_unique_requests() {
+            jq -e 'group_by(.display_title) | all(.[]; length == 1)' >/dev/null || {
+              echo '::error::同一发布请求对应多个部署运行'
+              return 1
+            }
+          }
+
+          # 瞬时读取故障不能被当作没有运行，否则会重复派发。
+          matches=''
+          for attempt in 1 2 3; do
+            if matches="$(lookup_delivery)"; then break; fi
+            sleep 5
+          done
+          [[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
+          verify_unique_requests <<< "$matches"
+          intents="$(lookup_intents)"
+          unsent="$(jq -r '[.[] | select(.status == "queued") | .id] | join(" ")' <<< "$intents")"
+          # jq 已限定为十进制 ID；逐项关闭仅登记、未开始发送的旧请求。
+          for id in $unsent; do
+            update_intent "$id" completed "此前仅登记，尚未开始发送。由当前检查关闭旧登记。" cancelled
+          done
+          pending="$(jq -c --argjson intents "$intents" --arg prefix "$title_prefix" '
+            [$intents[] | select(.status == "in_progress" or .conclusion == "neutral" or .conclusion == "stale") | .request] -
+              map(.display_title | ltrimstr($prefix))
+          ' <<< "$matches")"
+          if [[ "$pending" != '[]' ]]; then
+            echo "::error::仍有已登记的派发尚未出现于接收方运行列表：$pending"
+            exit 1
+          fi
+          last="$(jq -c '
+            map(select(.status != "completed")) |
+            if length > 1 then error("同一制品有多个未终止的部署请求") else .[0] end
+          ' <<< "$matches")"
+          if [[ "$last" == null ]]; then
+            last="$(jq -c 'max_by(.id) | if .conclusion == "success" then . else null end' <<< "$matches")"
+          fi
+          if [[ "$last" == null ]]; then
+            attempts="$(jq -r length <<< "$matches")"
+            [[ "$attempts" -lt 3 ]] || { echo '::error::同一制品已用完三次派发机会'; exit 1; }
+            # 仅新发时轮询最近的运行；失败的已有部署不重复等待。
+            dispatched_since="$(date -u -d '1 minute ago' +%Y-%m-%dT%H:%M:%SZ)"
+            request="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            # 先登记预定派发，再跨仓发送。接收运行延迟可见时，重跑不能重新派发。
+            intent_id="$(jq -n --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
+              {name:$name,head_sha:$sha,status:"queued",external_id:$request,
+               output:{title:"Pages 派发登记",summary:"已登记，尚未开始发送。"}}' |
+              GH_TOKEN="$SOURCE_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input - |
+              jq -er --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
+                select(.app.id == 15368 and .name == $name and .head_sha == $sha and
+                  .external_id == $request and .status == "queued") | .id | tostring | select(test("^[1-9][0-9]*$"))
+              ')"
+            update_intent "$intent_id" in_progress "开始发送。若派发结果不明，须使用接收端的同一请求对账。"
+            if ! response="$(jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
+              --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
+              --arg request "$request" --arg key "$delivery_key" \
+              '{event_type:"approved-static-deployment",client_payload:{source_sha:$sha,ci_run_id:$ci,
+                build_run_id:$build,artifact_id:$artifact,artifact_digest:$digest,mod_version:$version,
+                request_id:$request,delivery_key:$key}}' |
+              gh api --include --method POST "repos/$PAGES_REPO/dispatches" --input -)"; then
+              if [[ "$response" =~ ^HTTP/[0-9.]+[[:blank:]](400|401|403|404|422)([[:space:]]|$) ]]; then
+                update_intent "$intent_id" completed "接收端明确拒绝派发，HTTP ${BASH_REMATCH[1]}。" cancelled
+              fi
+              echo '::error::发送失败；只有未发送或明确被拒绝的登记可安全重试'
+              exit 1
+            fi
+            printf '### 已发送静态部署请求 %s\n\n- 主工程 %s\n- 制品 %s (%s)\n' \
+              "$request" "$SHA" "$ARTIFACT_ID" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+            queried=false
+            for attempt in $(seq 1 30); do
+              if matches="$(lookup_delivery "$dispatched_since")"; then
+                queried=true
+                last="$(jq -c --arg title "$title_prefix$request" '
+                  map(select(.display_title == $title)) |
+                  if length > 1 then error("同一请求存在多个部署运行") else .[0] end' <<< "$matches")"
+                if [[ "$last" != null ]]; then break; fi
+              fi
+              sleep 5
+            done
+            [[ "$queried" == true ]] || { echo '::error::发布回执查询持续失败'; exit 1; }
+          fi
+          [[ "$last" != null ]] || { echo '::error::尚未找到本次派发对应的部署运行'; exit 1; }
+          wait_run="$(jq -r .id <<< "$last")"
+          [[ "$wait_run" =~ ^[1-9][0-9]*$ ]] || { echo '::error::未找到本次部署运行'; exit 1; }
+          timeout 42m gh run watch "$wait_run" --repo "$PAGES_REPO" --interval 30
+          matches="$(lookup_delivery)"
+          verify_unique_requests <<< "$matches"
+          last="$(jq -ec --arg id "$wait_run" '
+            select(any(.[]; (.id | tostring) == $id) and all(.[]; .status == "completed")) |
+            max_by(.id) | select(.conclusion == "success")
+          ' <<< "$matches")" || {
+            echo '::error::同一制品仍有未终止的部署请求，或最新请求未取得成功回执'
+            exit 1
+          }
+          pages_run="$(jq -r .id <<< "$last")"
+          request="$(jq -r --arg prefix "$title_prefix" '.display_title | ltrimstr($prefix)' <<< "$last")"
+          [[ "$pages_run" =~ ^[1-9][0-9]*$ && "$request" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
+          echo "- [发布回执](https://github.com/$PAGES_REPO/actions/runs/$pages_run)" >> "$GITHUB_STEP_SUMMARY"
+          pages_attempt="$(gh api "repos/$PAGES_REPO/actions/runs/$pages_run" --jq .run_attempt)"
+          [[ "$pages_attempt" =~ ^[1-9][0-9]*$ ]]
+          gh run download "$pages_run" --repo "$PAGES_REPO" --name "pages-delivery-receipt-$pages_attempt" \
+            --dir "$RUNNER_TEMP/pages-delivery-receipt"
+          jq -e --arg request "$request" --arg key "$delivery_key" --arg sha "$SHA" --arg build "$BUILD_RUN" \
+            --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
+            --arg run "$pages_run" --arg attempt "$pages_attempt" '
+              .request_id == $request and .delivery_key == $key and .source_sha == $sha and
+              .build_run_id == $build and .artifact_id == $artifact and .artifact_digest == $digest and
+              .version == $version and .pages_run_id == $run and .pages_run_attempt == $attempt and
+              (.wasm_sha256 | test("^[a-f0-9]{64}$")) and .site == "https://oreki.net/" and .cd_status == "PASS"
+            ' "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json" >/dev/null
+          receipt_ci_run="$(jq -er '.ci_run_id | strings | select(test("^[1-9][0-9]*$"))' \
+            "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json")"
+          GH_TOKEN="$SOURCE_TOKEN" gh api "repos/$GITHUB_REPOSITORY/actions/runs/$receipt_ci_run" |
+            jq -e --arg sha "$SHA" '
+              .head_repository.id == 1457557422 and .head_sha == $sha and .head_branch == "main" and
+              .path == ".github/workflows/ci.yml" and .event == "push" and .conclusion == "success"
+            ' >/dev/null
+          wasm_digest="$(jq -er .wasm_sha256 "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json")"
+          [[ "$wasm_digest" == "$TESTED_WASM" ]]
+          echo "wasm_digest=$wasm_digest" >> "$GITHUB_OUTPUT"
+          intent_finalized=false
+          for attempt in 1 2 3; do
+            if confirmed_intent="$(lookup_intents | jq -r --arg request "$request" '
+              .[] | select(.request == $request and .status == "in_progress") | .id
+            ')" && { [[ -z "$confirmed_intent" ]] ||
+              update_intent "$confirmed_intent" completed "已与接收仓运行 $pages_run 的正式回执核对。线上验收另行记录。" neutral; }; then
+              intent_finalized=true
+              break
+            fi
+            if [[ "$attempt" -lt 3 ]]; then sleep 5; fi
+          done
+          if [[ "$intent_finalized" == false ]]; then
+            echo '::warning::接收回执已验证，源仓派发登记待收尾。继续线上验收，后续按原请求对账。'
+            echo '- 源仓登记待收尾，接收回执已验证。' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: 验收线上移动浏览器和 WASM
+        timeout-minutes: 6
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+          VERSION: ${{ needs.gate.outputs.version }}
+          WASM_DIGEST: ${{ steps.delivery.outputs.wasm_digest }}
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install playwright install --with-deps chromium
+          node scripts/check_web_release_browser.mjs https://oreki.net/ "$SHA" "$VERSION" "$WASM_DIGEST"
+          echo '- CD PASS · 已核对本次线上交付回执与实际浏览器启动' >> "$GITHUB_STEP_SUMMARY"

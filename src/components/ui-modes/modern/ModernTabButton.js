@@ -1,0 +1,102 @@
+export default {
+  name: "ModernTabButton",
+  props: {
+    tab: {
+      type: Object,
+      required: true
+    }
+  },
+  data() {
+    return {
+      isAvailable: false,
+      isHidden: false,
+      subtabVisibilities: [],
+      showSubtabs: false,
+      hasNotification: false
+    };
+  },
+  computed: {
+    classObject() {
+      return {
+        "o-tab-btn": true,
+        "o-tab-btn--modern-tabs": true,
+        "o-tab-btn--subtabs": this.showSubtabs,
+        "o-tab-btn--active": this.isCurrentTab && Theme.currentName() !== "S9",
+        // [Oreki R42-C] 与主题无关的「当前页签」标记，只给窄屏抽屉用。
+        // 不能复用 o-tab-btn--active：S9 主题下那个类永远不加，
+        // 抽屉里就会谁都不展开子页签，等于手机上进不去「无限维度」这类页。
+        "o-tab-btn--oreki-current": this.isCurrentTab
+      };
+    },
+    isCurrentTab() {
+      return this.tab.isOpen;
+    },
+    tabName() {
+      return this.tab.name;
+    }
+  },
+  methods: {
+    update() {
+      this.isAvailable = this.tab.isAvailable;
+      this.isHidden = this.tab.isHidden;
+      this.subtabVisibilities = this.tab.subtabs.map(x => x.isAvailable);
+      this.showSubtabs = this.isAvailable && this.subtabVisibilities.length >= 1;
+      this.hasNotification = this.tab.hasNotification;
+    },
+    isCurrentSubtab(id) {
+      return player.options.lastOpenSubtab[this.tab.id] === id && Theme.currentName() !== "S9";
+    }
+  },
+  template: `
+  <div
+    v-if="!isHidden && isAvailable"
+    :class="[classObject, tab.config.UIClass]"
+    data-v-modern-tab-button
+  >
+    <div
+      class="l-tab-btn-inner"
+      @click="tab.show(true)"
+      data-v-modern-tab-button
+    >
+      {{ tabName }}
+      <div
+        v-if="hasNotification"
+        class="fas fa-circle-exclamation l-notification-icon"
+      />
+    </div>
+    <div
+      v-if="showSubtabs"
+      class="subtabs"
+      data-v-modern-tab-button
+    >
+      <template
+        v-for="(subtab, index) in tab.subtabs"
+      >
+        <div
+          v-if="subtabVisibilities[index]"
+          :key="index"
+          class="o-tab-btn o-tab-btn--subtab"
+          :class="
+            [tab.config.UIClass,
+             {'o-subtab-btn--active': isCurrentSubtab(subtab.id)}]
+          "
+          @click="subtab.show(true)"
+          data-v-modern-tab-button
+        >
+          <span v-html="subtab.symbol" />
+          <div
+            v-if="subtab.hasNotification"
+            class="fas fa-circle-exclamation l-notification-icon"
+          />
+          <div
+            class="o-subtab__tooltip"
+            data-v-modern-tab-button
+          >
+            {{ subtab.name }}
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+  `
+};

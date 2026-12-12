@@ -1,0 +1,21 @@
+name: 接收 PR 审查变更
+
+'on':
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+  pull_request_review_comment:
+    types: [created, edited, deleted]
+
+permissions: {}
+
+concurrency:
+  group: kody-review-signal-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  signal:
+    if: github.repository_id == '1457557422' && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo '请求重新读取 GitHub 上的审查状态'

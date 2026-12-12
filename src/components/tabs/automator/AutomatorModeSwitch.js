@@ -1,0 +1,106 @@
+import { blockifyTextAutomator } from "../../../core/automator/index.js";
+
+export default {
+  name: "AutomatorModeSwitch",
+  data() {
+    return {
+      automatorType: 0,
+    };
+  },
+  computed: {
+    currentScriptID: {
+      get() {
+        return this.$viewModel.tabs.reality.automator.editorScriptID;
+      },
+      set(value) {
+        this.$viewModel.tabs.reality.automator.editorScriptID = value;
+      }
+    },
+    currentScriptContent() {
+      return player.reality.automator.scripts[this.currentScriptID].content;
+    },
+    currentScript() {
+      return CodeMirror.Doc(this.currentScriptContent, "automato").getValue();
+    },
+    isTextAutomator() {
+      return this.automatorType === AUTOMATOR_TYPE.TEXT;
+    },
+    automatorModeTooltip() {
+      if (this.automatorType === AUTOMATOR_TYPE.BLOCK) return "切换至文本编辑器";
+      return "切换至积木块编辑器";
+    },
+    tutorialClass() {
+      return {
+        "tutorial--glow": ui.view.tutorialState === TUTORIAL_STATE.AUTOMATOR && ui.view.tutorialActive
+      };
+    },
+  },
+  created() {
+    this.on$(GAME_EVENT.GAME_LOAD, () => this.onGameLoad());
+    this.on$(GAME_EVENT.AUTOMATOR_SAVE_CHANGED, () => this.onGameLoad());
+    this.updateCurrentScriptID();
+  },
+  methods: {
+    update() {
+      this.automatorType = player.reality.automator.type;
+    },
+    onGameLoad() {
+      this.updateCurrentScriptID();
+    },
+    updateCurrentScriptID() {
+      const storedScripts = player.reality.automator.scripts;
+      this.currentScriptID = player.reality.automator.state.editorScript;
+      // This shouldn't happen if things are loaded in the right order, but might as well be sure.
+      if (storedScripts[this.currentScriptID] === undefined) {
+        this.currentScriptID = Object.keys(storedScripts)[0];
+        player.reality.automator.state.editorScript = this.currentScriptID;
+        AutomatorData.clearUndoData();
+      }
+      if (BlockAutomator.hasUnparsableCommands(this.currentScript) &&
+        player.reality.automator.type === AUTOMATOR_TYPE.BLOCK) {
+        Modal.message.show(`部分脚本命令无法识别，已默认切换至文本编辑器模式。`);
+        AutomatorBackend.changeModes(this.currentScriptID);
+      }
+      this.$nextTick(() => BlockAutomator.updateEditor(this.currentScript));
+    },
+    toggleAutomatorMode() {
+      const confirm = player.options.confirmations.switchAutomatorMode;
+      const blockified = confirm && this.isTextAutomator
+        ? blockifyTextAutomator(AutomatorTextUI.editor.getDoc().getValue())
+        : null;
+      if (blockified?.hasSyntaxErrors) {
+        GameUI.notify.error("先修复脚本中的语法错误，再切换为积木模式。");
+        return;
+      }
+
+      const lostBlocks = blockified ? blockified.validatedBlocks - blockified.visitedBlocks : 0;
+      const hasTextErrors = blockified && (lostBlocks !== 0 || AutomatorData.currentErrors().length !== 0);
+      if (confirm && (hasTextErrors || AutomatorBackend.isRunning)) {
+        Modal.switchAutomatorEditorMode.show({
+          callBack: () => this.$recompute("currentScriptContent"),
+          lostBlocks,
+        });
+      } else {
+        AutomatorBackend.changeModes(this.currentScriptID);
+      }
+    }
+  },
+  template: `
+  <button
+    v-tooltip="{
+      content: automatorModeTooltip,
+      hideOnTargetClick: false
+    }"
+    :class="{
+      'c-slider-toggle-button': true,
+      'c-slider-toggle-button--right': isTextAutomator,
+      ...tutorialClass
+    }"
+    @click="toggleAutomatorMode"
+    data-v-automator-mode-switch
+  >
+    <i class="fas fa-cubes" />
+    <i class="fas fa-code" />
+  </button>
+  `
+};

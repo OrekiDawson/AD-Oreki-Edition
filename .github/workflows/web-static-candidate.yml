@@ -1,0 +1,64 @@
+name: Web 静态制品验证
+
+on:
+  push:
+    branches: [main]
+    paths: &web_paths
+      - '.github/workflows/web-static-candidate.yml'
+      - '.github/web-release.json'
+      - 'src/**'
+      - 'crates/oreki-core/**'
+      - 'src-tauri/Cargo.*'
+      - 'src-tauri/tauri.conf.json'
+      - 'index.html'
+      - 'modules/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'public/**'
+      - 'VERSION'
+      - 'LICENSE'
+      - 'MOD-LICENSE'
+      - 'NOTICE.md'
+      - '.nojekyll'
+      - 'scripts/build_web_release.py'
+      - 'scripts/check_pages_staging.py'
+      - 'scripts/prepare_tauri_assets.py'
+      - 'scripts/check_mod_version.py'
+      - 'scripts/test-hosting-clock-wasm-parity.mjs'
+  pull_request:
+    branches: [main]
+    paths: *web_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-static-candidate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 构建静态站点和共享 WASM
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 安装锁定的 WASM 目标
+        run: rustup toolchain install 1.92.0 --profile minimal --target wasm32-unknown-unknown
+      - name: 构建并验证精确来源的 Web 制品
+        env:
+          RUSTUP_TOOLCHAIN: '1.92.0'
+        run: |
+          set -euo pipefail
+          python3 scripts/build_web_release.py "$RUNNER_TEMP/oreki-site" --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT"
+          node scripts/test-hosting-clock-wasm-parity.mjs "$RUNNER_TEMP/oreki-site/public/oreki-core.wasm"
+          tar -C "$RUNNER_TEMP/oreki-site" -czf "$RUNNER_TEMP/oreki-site.tar.gz" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: oreki-web-static-${{ github.sha }}
+          path: ${{ runner.temp }}/oreki-site.tar.gz
+          if-no-files-found: error
+          retention-days: 30
