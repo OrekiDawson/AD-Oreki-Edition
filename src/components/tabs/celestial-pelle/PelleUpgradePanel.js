@@ -137,7 +137,7 @@ export default {
         @click="toggleBought"
         data-v-pelle-upgrade-panel
       >
-        {{ showBought ? "显示已购买的升级" : "隐藏已购买的升级" }}
+        {{ showBought ? "隐藏已购买的升级" : "显示已购买的升级" }}
       </button>
       <div
         v-if="allUpgrades.length"

@@ -735,3 +735,26 @@ test("莱特拉按钮可用键盘打开确认，毁灭状态仍拒绝", async ({
   await action.press("Enter");
   expect(await page.evaluate(() => Modal.celestials.isOpen)).toBe(false);
 });
+
+test("佩勒升级按钮的文案对应下一次操作", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    Pelle.cel.showBought = false;
+    Pelle.cel.collapsed.upgrades = false;
+    const { default: Panel } = await import("/src/components/tabs/celestial-pelle/PelleUpgradePanel.js");
+    const view = new (Vue.extend(Panel))().$mount();
+    document.body.append(view.$el);
+  });
+  const panel = page.locator(".l-pelle-panel-container");
+  const show = panel.getByRole("button", { name: "显示已购买的升级", exact: true });
+  await expect(show).toBeVisible();
+  await show.evaluate(button => button.click());
+  await page.evaluate(async () => {
+    GameUI.update();
+    await GameUI.flushPromise;
+  });
+  await expect(panel.getByRole("button", { name: "隐藏已购买的升级", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => Pelle.cel.showBought)).toBe(true);
+});
