@@ -104,6 +104,7 @@ check("1. executor no-op 后阶段队列立即继续，不被纪元时间冻结"
   const h = createHarness(false);
   const outcome = h.exec.tick({ early: false });
   assert.equal(outcome.executor.acted, false);
+  assert.equal(h.executorCalls(), 1, "阶段接管后的购买委托必须实际执行一次");
   const phaseCalls = [];
   h.exec.runCycle([["early", 20, () => { phaseCalls.push("early"); return true; }]]);
   assert.deepEqual(phaseCalls, ["early"]);
@@ -241,6 +242,7 @@ check("3. runCycle 已真动作后 executor 同帧不得再动作", () => {
 check("4. executor no-op 不占拍，breakGate 同帧仍可运行", () => {
   const h = createHarness(false);
   h.exec.tick({ early: false });
+  assert.equal(h.executorCalls(), 1, "必须由购买委托返回 no-op");
   const before = h.exec.debugState().beat;
   assert.equal(before.lastAt, 0);
   assert.equal(before.log.length, 0);

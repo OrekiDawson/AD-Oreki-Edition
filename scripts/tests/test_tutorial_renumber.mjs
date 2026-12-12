@@ -50,6 +50,23 @@ test("插入无旧编号的草稿仍将引用指回原来的章节", t => {
   assert.equal(chapters[2].title, "第 2 章（内容）");
 });
 
+test("非草稿章节编号无效时保留正文且不创建备份", t => {
+  const fixture = makeFixture(t, [{ id: "ch00" }, { id: "chO2" }]);
+  const result = fixture.run();
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /chapters\[1\].*chO2/u);
+  assert.equal(fixture.contents(), fixture.original);
+  assert.equal(fs.existsSync(fixture.file + ".bak"), false);
+});
+
+test("限制性 umask 下仍保留教程正文原权限", { skip: process.platform === "win32" }, t => {
+  const fixture = makeFixture(t, [{ id: "ch00" }, { id: "chXX" }]);
+  fs.chmodSync(fixture.file, 0o644);
+  const result = fixture.run(["--import=data:text/javascript,process.umask(0o077)"]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(fs.statSync(fixture.file).mode & 0o777, 0o644);
+});
+
 test("重复旧编号和已删除章节的残留引用都阻止写入", async t => {
   await t.test("旧编号重复", t => {
     const fixture = makeFixture(t, [{ id: "ch00" }, { id: "ch0" }]);

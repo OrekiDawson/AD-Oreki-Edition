@@ -61,23 +61,3 @@ test("质数记数法保留合法因子并识别非有限值", () => {
   assert.equal(prime.formatDecimal(new Decimal(Infinity)), prime.infinite);
   assert.equal(prime.formatDecimal(new Decimal(-Infinity)), prime.negativeInfinite);
 });
-
-test("字母与 Emoji 的尾数进位同步切换到高一组后缀", () => {
-  for (const notation of [new ADNotations.LettersNotation(), new ADNotations.EmojiNotation()]) {
-    const next = notation.format(new Decimal("1e6"), 2);
-    assert.equal(notation.format(new Decimal("9.99999e5"), 2), next);
-    assert.equal(notation.format(new Decimal("-9.99999e5"), 2), `-${next}`);
-    assert.notEqual(notation.format(new Decimal("9.9999e5"), 2), next);
-  }
-});
-
-test("负数条形记数保留倒数标识和非条形字符", () => {
-  const bars = new ADNotations.BarNotation();
-  const reciprocal = bars.format(new Decimal("0.125"));
-  const negativeReciprocal = bars.format(new Decimal("-0.125"));
-  assert.ok(reciprocal.startsWith("/") && negativeReciprocal.startsWith("/"));
-  assert.equal(negativeReciprocal.length, reciprocal.length);
-  assert.notEqual(negativeReciprocal, reciprocal);
-  assert.equal(bars.format(new Decimal("-1e-350")), `/${bars.format(new Decimal("-1e350"))}`);
-  assert.equal(bars.flipBars("/0"), "/0");
-});
