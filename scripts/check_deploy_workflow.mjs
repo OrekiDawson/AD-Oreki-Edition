@@ -31,7 +31,8 @@ assert.match(deploy, /artifact_digest:\$digest/);
 assert.match(deploy, /build_run_id:\$build/);
 assert.match(deploy, /ci_run_id:\$ci/);
 assert.match(deploy, /delivery_key:\$key/);
-assert.match(deploy, /repositories: AD-Oreki-Edition-Web/);
+assert.match(deploy, /^          repositories: OrekiDawson\.github\.io$/m);
+assert.match(deploy, /^          PAGES_REPO: OrekiDawson\/OrekiDawson\.github\.io$/m);
 assert.doesNotMatch(deploy, /per_page=1\b|PAGES_DEPLOY_TOKEN/);
 assert.doesNotMatch(deploy, /git -C pages-site push|rsync -a --delete .*pages-site/);
 
@@ -216,7 +217,7 @@ try {
 gh() {
   case "$*" in
     *"/branches/main"*) printf '%s\n' "$SHA" ;;
-    *"/deploy-static-release.yml/runs?"*)
+    *"repos/OrekiDawson/OrekiDawson.github.io/actions/workflows/deploy-static-release.yml/runs?"*)
       local request_id='99-2'
       case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|duplicate_new_request) request_id='100-1' ;; esac
       if [[ "$DELIVERY_MODE" == temporary_query_failure && -e dispatched && ! -e checked ]]; then
@@ -228,20 +229,20 @@ gh() {
       elif [[ "$DELIVERY_MODE" == retry_failed_delivery && ! -e dispatched ]]; then
         jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · 99-2" '
           [{workflow_runs:[{id:122,path:".github/workflows/deploy-static-release.yml",head_branch:"main",
-           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title,
+           head_repository:{id:1357167924},event:"repository_dispatch",display_title:$title,
            status:"completed",conclusion:"failure"}]}]'
       else
         [[ ! -e dispatched || "$*" == *"created=>="* ]] || return 1
         jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" --arg mode "$DELIVERY_MODE" '
           {id:123, path:".github/workflows/deploy-static-release.yml", head_branch:"main",
-           head_repository:{id:1437323812},event:"repository_dispatch",display_title:$title,
+           head_repository:{id:1357167924},event:"repository_dispatch",display_title:$title,
            status:"completed",conclusion:"success"} |
           if $mode == "duplicate_new_request" or $mode == "duplicate_historical_request"
           then [.,(. | .id=124 | .status="in_progress" | .conclusion=null)]
           else [.] end | [{workflow_runs:.}]'
       fi
       ;;
-    *"/dispatches --input -"*) cat > dispatched ;;
+    *"repos/OrekiDawson/OrekiDawson.github.io/dispatches --input -"*) cat > dispatched ;;
     *"run watch"*) ;;
     *"/actions/runs/123 --jq"*) printf '2\n' ;;
     *"/actions/runs/88"*) jq -cn --arg sha "$SHA" '
@@ -273,8 +274,8 @@ sleep() { :; }
       input: `${fakeActions}\n${deliveryShell}`,
       env: {
         ...process.env, GH_TOKEN: "fixture", SOURCE_TOKEN: "fixture", SHA: tested, TESTED_WASM: wasmSha256,
-        GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: "1", PAGES_REPO: "OrekiDawson/AD-Oreki-Edition-Web",
-        GITHUB_REPOSITORY: "OrekiDawson/AD-Oreki-Edition", CI_RUN: "89", BUILD_RUN: "45", ARTIFACT_ID: "46",
+        GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: "1", PAGES_REPO: "OrekiDawson/OrekiDawson.github.io",
+        GITHUB_REPOSITORY: "OrekiDawson/Antimatter-Dimensions-Hyperfast", CI_RUN: "89", BUILD_RUN: "45", ARTIFACT_ID: "46",
         ARTIFACT_DIGEST: `sha256:${"a".repeat(64)}`, VERSION: "1.2.3", DELIVERY_MODE: scenario,
         RUNNER_TEMP: ".", GITHUB_OUTPUT: "output", GITHUB_STEP_SUMMARY: "summary",
       },

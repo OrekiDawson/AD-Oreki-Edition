@@ -194,14 +194,14 @@ jobs:
           app-id: ${{ vars.WEB_PAGES_CD_APP_ID }}
           private-key: ${{ secrets.WEB_PAGES_CD_APP_PRIVATE_KEY }}
           owner: OrekiDawson
-          repositories: AD-Oreki-Edition-Web
+          repositories: OrekiDawson.github.io
           permission-contents: write
           permission-actions: read
       - name: 提交精确制品的部署请求
         id: delivery
         env:
           GH_TOKEN: ${{ steps.pages_token.outputs.token }}
-          PAGES_REPO: OrekiDawson/AD-Oreki-Edition-Web
+          PAGES_REPO: OrekiDawson/OrekiDawson.github.io
           SOURCE_TOKEN: ${{ github.token }}
           SHA: ${{ needs.gate.outputs.sha }}
           CI_RUN: ${{ needs.gate.outputs.ci_run_id }}
@@ -224,7 +224,7 @@ jobs:
             gh api --paginate --slurp "${query[@]}" "$endpoint" |
               jq -c --arg prefix "$title_prefix" '
                 [.[].workflow_runs[] | select(.path == ".github/workflows/deploy-static-release.yml" and
-                  .head_repository.id == 1437323812 and .head_branch == "main" and .event == "repository_dispatch") |
+                  .head_repository.id == 1357167924 and .head_branch == "main" and .event == "repository_dispatch") |
                   select(.display_title | startswith($prefix))] | unique_by(.id)'
           }
 
