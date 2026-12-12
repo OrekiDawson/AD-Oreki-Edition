@@ -962,3 +962,45 @@ test("模式切换按钮拒绝部分可转换的损坏脚本并保留撤销记�
   await button.click();
   expect(await state()).toEqual({ textMode: false, source: valid, undo: [], redo: [] });
 });
+
+test("自动机文档刷新不重复检查同一脚本，切换时才重新检查", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const counts = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: Docs } = await import("/src/components/tabs/automator/AutomatorDocs.js");
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    const first = AutomatorBackend.newScript().id;
+    const second = AutomatorBackend.newScript().id;
+    player.reality.automator.state.editorScript = first;
+    ui.view.tabs.reality.automator.editorScriptID = first;
+    AutomatorTextUI.initialize();
+
+    const widget = new (Vue.extend(Docs))().$mount();
+    document.body.append(widget.$el);
+    await Vue.nextTick();
+    await GameUI.flushPromise;
+    const editor = AutomatorTextUI.editor;
+    const performLint = editor.performLint;
+    let calls = 0;
+    editor.performLint = function(...args) {
+      calls++;
+      return performLint.apply(this, args);
+    };
+    try {
+      widget.update();
+      widget.update();
+      const sameScript = calls;
+      player.reality.automator.state.editorScript = second;
+      widget.update();
+      const switched = calls - sameScript;
+      widget.update();
+      return { sameScript, switched, unchangedAfterSwitch: calls - sameScript - switched };
+    } finally {
+      editor.performLint = performLint;
+      widget.$destroy();
+      widget.$el.remove();
+    }
+  });
+  expect(counts).toEqual({ sameScript: 0, switched: 1, unchangedAfterSwitch: 0 });
+});

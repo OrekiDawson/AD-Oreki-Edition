@@ -17,14 +17,8 @@
  * 本模块**不写任何游戏状态**：不写 player / Currency / GameCache / 存档字段，
  * 不改任何倍率、门槛、解锁标志位。
  *
- * 唯一一处「看起来像写」的地方是读 `requirementCurrent`：
- * 该 getter 内部做的是 `cachedCurrentRequirement = max(缓存, 当前无限之力)`
- * ——这是**游戏自己在每次门槛判定时都会做**的事，单调不减、幂等，
- * 不伪造任何完成/解锁状态。**额外**先纯读一次 `cachedCurrentRequirement`
- * 字段，把「游戏自己缓存的峰值」与「本探针读到的当前峰值」分开记录，
- * 便于交叉验证。探针不调用 `canBeBought` / `isEntryGoalMet`
- * （这两个会走完整的判定链，且会因 `wasRequirementPreviouslyMet`
- *  直接返回 true，读出来的意义不大）。
+ * 探针分别记录实时无限之力与游戏已缓存的峰值。为兼容既有采样字段，
+ * 使用两者的较大值给出门槛估算，不调用会更新游戏状态的门槛判定。
  *
  * ── 怎么用 ────────────────────────────────────────────────────────────
  * 本模块**不在生产启动路径里**（不 import 进 main.js / game.js），
@@ -129,7 +123,7 @@ function sample(ctx) {
   const infPowerL = safeLog10(infPower);
 
   // 探针自己跟踪的「自上次清零以来观测到的无限之力峰值」。
-  // 游戏侧的真值是 ECTimeStudyState.cachedCurrentRequirement（见下方 ec9ReqCurCachedL）。
+  // 游戏侧的真值是 ECTimeStudyState.cachedCurrentRequirement（见下方 ecReqCached9L）。
   if (infPowerL !== null && (ctx.peakInfPowerL === null || infPowerL > ctx.peakInfPowerL)) {
     ctx.peakInfPowerL = infPowerL;
   }
@@ -141,22 +135,12 @@ function sample(ctx) {
   }
 
   // ── EC9 的入口门槛读数 ───────────────────────────────────────────
-  // requirementCurrent / requirementTotal 挂在 **EC 的时间研究**上
-  // （ECTimeStudyState），不是挂在 EternityChallenge 上。
   const ec9Study = pick(() => TimeStudy.eternityChallenge(9));
-  // ① 先纯读字段：游戏自己持有的「本窗口内观测到的最高无限之力」。
-  //    在游戏自己还没读过 requirementCurrent 之前它是 undefined。
-  const ecReqCached9 = pick(() => (ec9Study ? ec9Study.cachedCurrentRequirement : null));
-  // ② 再读 requirementTotal（纯 getter，只算不存）。
-  const ecReqTot9 = pick(() => (ec9Study ? ec9Study.requirementTotal : null));
-  // ③ 最后读 requirementCurrent。
-  //    【为什么这一条不是「写状态」】该 getter 的行为是
-  //       cachedCurrentRequirement = max(cachedCurrentRequirement, 当前无限之力)
-  //    也就是**游戏自己在任何一次门槛判定时都会做的事**，而且单调不减、
-  //    幂等（同值再读不产生变化）。它不伪造任何完成/解锁状态，
-  //    只是让「本窗口内观测到的峰值」这个缓存值保持与游戏一致。
-  //    不读它反而会拿到 undefined 的假读数。
-  const ecReqCur9 = pick(() => (ec9Study ? ec9Study.requirementCurrent : null));
+  const ecReqCached9 = pick(() => ec9Study?.cachedCurrentRequirement);
+  const ecReqTot9 = pick(() => ec9Study?.requirementTotal);
+  // 保留日志中的门槛估算，计算只读，不调用会写游戏缓存的 requirementCurrent。
+  let ecReqCur9 = ecReqCached9 ?? infPower;
+  if (ecReqCached9 != null && infPower != null) ecReqCur9 = ecReqCached9.clampMin(infPower);
 
   return {
     // 时间轴（现实墙钟秒）
@@ -333,7 +317,7 @@ export function installOrekiEcProbe(options = {}) {
     try {
       EventHub.logic.offAll(handle);
     } catch (e) { /* ignore */ }
-    w.__orekiEcProbeInstalled = undefined;
+    if (w[INSTALL_FLAG]?.handle === handle) w[INSTALL_FLAG] = undefined;
   };
   w[INSTALL_FLAG] = { handle, eventsInstalled: installed };
   console.log(`[OREKI_EC_PROBE] 已安装，采样间隔 ${cfg.intervalMs} ms`);

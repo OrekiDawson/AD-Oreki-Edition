@@ -49,3 +49,56 @@ test("deletion confirmation only removes the selected live glyph", async ({ page
     otherSlotOccupied: Glyphs.findByInventoryIndex(1) != null,
   }))).toEqual({ selectedSlotEmpty: true, otherSlotOccupied: true });
 });
+
+for (const operation of ["献祭", "精炼"]) {
+  test(`确认${operation}时只结算仍在原槽位的符文`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    await page.evaluate(refine => {
+      GameIntervals.stop();
+      player.reality.upgradeBits |= 1 << 19;
+      player.options.confirmations.glyphSacrifice = true;
+      player.options.confirmations.glyphRefine = true;
+      if (refine) {
+        player.celestials.ra.unlockBits |= (1 << Ra.unlocks.unlockGlyphAlchemy.id) | (1 << Ra.unlocks.effarigUnlock.id);
+        player.celestials.ra.pets.effarig.level = 10;
+        AutoGlyphProcessor.sacMode = AUTO_GLYPH_REJECT.REFINE;
+      }
+      for (const index of [0, 1]) {
+        Glyphs.addToInventory(GlyphGenerator.startingGlyph({ actualLevel: 500, rawLevel: 500 }), index);
+      }
+    }, operation === "精炼");
+
+    const heading = page.getByText(operation === "献祭" ? "你将要献祭一个符文。" : "你即将精炼符文",
+      { exact: true });
+    const confirm = page.getByRole("button", { name: "确定", exact: true });
+    const open = () => page.evaluate(() => GlyphSacrificeHandler.removeGlyph(Glyphs.findByInventoryIndex(0)));
+    await open();
+    await expect(heading).toBeVisible();
+    const result = await confirm.evaluate(button => {
+      const original = Glyphs.findByInventoryIndex(0);
+      const replacement = { ...original };
+      const alchemy = GlyphSacrificeHandler.glyphAlchemyResource(original);
+      const recorded = [player.reality.glyphs.sac.power, alchemy.amount];
+      Glyphs.removeFromInventory(original);
+      Glyphs.addToInventory(replacement, 0, true);
+      button.click();
+      return {
+        replacementSurvived: Glyphs.findByInventoryIndex(0) === replacement,
+        rewardsUnchanged: recorded[0] === player.reality.glyphs.sac.power && recorded[1] === alchemy.amount,
+      };
+    });
+    expect(result).toEqual({ replacementSurvived: true, rewardsUnchanged: true });
+    await page.getByRole("button", { name: "嗯呐", exact: true }).click();
+    await open();
+    await expect(heading).toBeVisible();
+    await confirm.click();
+    const settled = await page.evaluate(refine => ({
+      consumed: Glyphs.findByInventoryIndex(0) == null,
+      otherSurvived: Glyphs.findByInventoryIndex(1) != null,
+      paid: (refine ? GlyphSacrificeHandler.glyphAlchemyResource({ type: "power" }).amount :
+        player.reality.glyphs.sac.power) > 0,
+    }), operation === "精炼");
+    expect(settled).toEqual({ consumed: true, otherSurvived: true, paid: true });
+  });
+}

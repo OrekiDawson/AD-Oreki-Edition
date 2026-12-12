@@ -545,9 +545,21 @@
 }
 
 .c-info[data-v-backup-window-modal] {
-  width: 60rem;
+  width: min(60rem, calc(100vw - 4rem));
+  max-height: min(55rem, calc(100dvh - 7rem));
   overflow-x: hidden;
+  overflow-y: auto;
   padding-right: 1rem;
+}
+
+.c-modal__inner:has(> .c-info[data-v-backup-window-modal]) .c-modal__title {
+  max-width: 100%;
+}
+
+@media (max-width: 480px) {
+  .l-backup-entry[data-v-backup-window-modal] {
+    min-width: calc(100% - 0.6rem);
+  }
 }
 
 .c-info[data-v-backup-window-modal]::-webkit-scrollbar {

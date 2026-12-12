@@ -80,8 +80,10 @@ export default {
         return this.$viewModel.tabs.reality.automator.editorScriptID;
       },
       set(value) {
-        this.$viewModel.tabs.reality.automator.editorScriptID = value;
-        if (AutomatorTextUI.editor) AutomatorTextUI.editor.performLint();
+        const automator = this.$viewModel.tabs.reality.automator;
+        if (automator.editorScriptID === value) return;
+        automator.editorScriptID = value;
+        AutomatorTextUI.editor?.performLint();
       }
     },
     currentScriptContent() {
