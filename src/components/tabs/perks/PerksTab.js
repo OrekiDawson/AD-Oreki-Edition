@@ -20,7 +20,7 @@ export default {
     }
   },
   created() {
-    EventHub.ui.on(GAME_EVENT.PERK_BOUGHT, () => PerkNetwork.updatePerkColor());
+    this.on$(GAME_EVENT.PERK_BOUGHT, () => PerkNetwork.updatePerkColor());
   },
   mounted() {
     PerkNetwork.initialStabilization = false;

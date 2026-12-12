@@ -627,3 +627,40 @@ test("同组五次现实保留基本符文词条覆盖与数量上限", async ({
   });
   expect(result).toEqual([]);
 });
+
+test("复兴页重新挂载后只有当前页处理购买刷新", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const refreshes = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: PerksTab, PerkNetwork } = await import("/src/components/tabs/perks/PerksTab.js");
+    const Panel = Vue.extend(PerksTab);
+    const first = new Panel().$mount();
+    document.body.append(first.$el);
+    first.$destroy();
+    first.$el.remove();
+    const current = new Panel().$mount();
+    document.body.append(current.$el);
+
+    let count = 0;
+    const updatePerkColor = PerkNetwork.updatePerkColor;
+    PerkNetwork.updatePerkColor = function() {
+      count++;
+      updatePerkColor.call(this);
+    };
+    try {
+      EventHub.dispatch(GAME_EVENT.PERK_BOUGHT);
+      await GameUI.flushPromise;
+      const whileMounted = count;
+      current.$destroy();
+      current.$el.remove();
+      EventHub.dispatch(GAME_EVENT.PERK_BOUGHT);
+      await GameUI.flushPromise;
+      return { whileMounted, afterUnmount: count - whileMounted };
+    } finally {
+      PerkNetwork.updatePerkColor = updatePerkColor;
+    }
+  });
+
+  expect(refreshes).toEqual({ whileMounted: 1, afterUnmount: 0 });
+});
