@@ -42,7 +42,8 @@ jobs:
   build:
     name: 构建静态站点和共享 WASM
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Allow cold-cache retries for both CJK fonts, plus WASM build and artifact upload.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
