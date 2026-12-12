@@ -33,7 +33,9 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
   }
 
   const versions = new Map();
+  const audit = new AbortController();
   async function registryLicense(name, entry) {
+    audit.signal.throwIfAborted();
     const version = entry.version;
     if (typeof version !== "string" || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(version)) {
       throw new Error(`${name} 缺少精确的 npm 发布版本`);
@@ -41,10 +43,14 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
     const url = `${npmRegistry}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
     if (!versions.has(url)) {
       versions.set(url, (async () => {
-        const response = await fetchVersion(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+        const signal = AbortSignal.any([audit.signal, AbortSignal.timeout(10_000)]);
+        const response = await fetchVersion(url, { redirect: "error", signal });
         if (!response.ok) throw new Error(`${name}@${version} 无法读取 npm 发布元数据：HTTP ${response.status}`);
         return response.json();
-      })());
+      })().catch(error => {
+        versions.delete(url);
+        throw error;
+      }));
     }
     const receipt = await versions.get(url);
     if (receipt?.name !== name || receipt.version !== version ||
@@ -76,7 +82,7 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
     }
     if (!permissiveLicenses.has(license)) {
       let retained = false;
-      if (license) {
+      if (license && pkg.license === license) {
         for (const existing of previousPackages.get(name) ?? []) {
           if (existing.license !== license) continue;
           try {
@@ -84,6 +90,7 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
             retained = true;
             break;
           } catch {
+            audit.signal.throwIfAborted();
             console.warn(`${name}@${existing.version} 的历史发布元数据不可核验`);
           }
         }
@@ -95,8 +102,14 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
 
   const checked = [];
   for (let start = 0; start < changes.length; start += REGISTRY_CONCURRENCY) {
-    const batch = changes.slice(start, start + REGISTRY_CONCURRENCY);
-    checked.push(...await Promise.all(batch.map(verifyChange)));
+    const batch = changes.slice(start, start + REGISTRY_CONCURRENCY).map(verifyChange);
+    try {
+      checked.push(...await Promise.all(batch));
+    } catch (error) {
+      audit.abort(error);
+      await Promise.allSettled(batch);
+      throw error;
+    }
   }
   return checked;
 }

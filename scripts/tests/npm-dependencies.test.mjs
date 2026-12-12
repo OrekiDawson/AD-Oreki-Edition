@@ -42,6 +42,50 @@ test("历史例外需要主干确有许可证记录", async () => {
   ), /许可证需要人工核对/);
 });
 
+test("沿用历史例外时新版锁条目必须保留经核验的许可证", async () => {
+  const license = "LGPL-3.0-or-later";
+  const old = 构造锁定包条目("1.0.0", license);
+  const next = 构造锁定包条目("1.1.0", undefined);
+  await assert.rejects(checkDependencyLicenses(
+    lock({ "node_modules/example": old }),
+    lock({ "node_modules/example": next }),
+    registry(release(old), { ...release(next), license }),
+  ), /许可证需要人工核对/);
+});
+
+test("并行审计失败时中断在途核验并保留原始错误", async () => {
+  const license = "LGPL-3.0-or-later";
+  const old = 构造锁定包条目("1.0.0", license);
+  const next = 构造锁定包条目("1.1.0", license);
+  const broken = 构造锁定包条目("1.0.0", "MIT", {
+    resolved: "https://registry.npmjs.org/broken/-/broken-1.0.0.tgz",
+  });
+  const fatal = new Error("主请求失败");
+  const historicalStarted = Promise.withResolvers();
+  let historicalAborted = false;
+  const fetchRelease = registry(release(next));
+  await assert.rejects(checkDependencyLicenses(
+    lock({ "node_modules/example": old }),
+    lock({ "node_modules/example": next, "node_modules/broken": broken }),
+    async (url, options) => {
+      if (url.endsWith("/broken/1.0.0")) {
+        await historicalStarted.promise;
+        throw fatal;
+      }
+      if (url.endsWith("/example/1.0.0")) {
+        return new Promise((resolve, reject) => {
+          options.signal.addEventListener("abort", () => {
+            historicalAborted = true;
+            reject(options.signal.reason);
+          }, { once: true });
+          historicalStarted.resolve();
+        });
+      }
+      return fetchRelease(url, options);
+    },
+  ), error => error === fatal && historicalAborted);
+});
+
 test("历史发布不可核验时继续核对同包其他已审版本", async t => {
   const license = "LGPL-3.0-or-later";
   const unavailable = 构造锁定包条目("1.0.0", license);
