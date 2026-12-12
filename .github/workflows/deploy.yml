@@ -239,6 +239,7 @@ jobs:
           VERSION: ${{ needs.gate.outputs.version }}
           TESTED_WASM: ${{ needs.gate.outputs.wasm_sha256 }}
           APPROVAL_UPLOADED: ${{ steps.upload_approval.outputs.artifact-id }}
+          PLANNED_REUSE_RUN: ${{ steps.plan.outputs.reuse_run }}
         run: bash scripts/dispatch_web_release.sh --deliver
       - uses: actions/setup-node@v7
         with:

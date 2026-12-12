@@ -55,32 +55,51 @@ verify_unique_requests() {
   }
 }
 
-# 瞬时读取故障不能被当作没有运行，否则会重复派发。
-matches=''
-for attempt in 1 2 3; do
-  if matches="$(lookup_delivery)"; then break; fi
-  sleep 5
-done
-[[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
-verify_unique_requests <<< "$matches"
-intents="$(lookup_intents)"
-pending="$(jq -c --argjson intents "$intents" --arg prefix "$title_prefix" '
-  [$intents[] | select(.status == "in_progress" or .conclusion == "neutral" or .conclusion == "stale") | .request] -
-    map(.display_title | ltrimstr($prefix))
-' <<< "$matches")"
-if [[ "$pending" != '[]' ]]; then
-  echo "::error::仍有已登记的派发尚未出现于接收方运行列表：$pending"
-  exit 1
+if [[ "$mode" == --plan || -z "${PLANNED_REUSE_RUN:-}" ]]; then
+  # 瞬时读取故障不能被当作没有运行，否则会重复派发。
+  matches=''
+  for attempt in 1 2 3; do
+    if matches="$(lookup_delivery)"; then break; fi
+    sleep 5
+  done
+  [[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
+  verify_unique_requests <<< "$matches"
+  intents="$(lookup_intents)"
+  pending="$(jq -c --argjson intents "$intents" --arg prefix "$title_prefix" '
+    [$intents[] | select(.status == "in_progress" or .conclusion == "neutral" or .conclusion == "stale") | .request] -
+      map(.display_title | ltrimstr($prefix))
+  ' <<< "$matches")"
+  if [[ "$pending" != '[]' ]]; then
+    echo "::error::仍有已登记的派发尚未出现于接收方运行列表：$pending"
+    exit 1
+  fi
+  last="$(jq -c '
+    map(select(.status != "completed")) |
+    if length > 1 then error("同一制品有多个未终止的部署请求") else .[0] end
+  ' <<< "$matches")"
+  if [[ "$last" == null ]]; then
+    last="$(jq -c 'max_by(.id) | if .conclusion == "success" then . else null end' <<< "$matches")"
+  fi
+else
+  [[ "$PLANNED_REUSE_RUN" =~ ^[1-9][0-9]*$ ]]
+  last="$(gh api "repos/$PAGES_REPO/actions/runs/$PLANNED_REUSE_RUN" |
+    jq -ce --arg id "$PLANNED_REUSE_RUN" --arg prefix "$title_prefix" '
+      select((.id | tostring) == $id and .path == ".github/workflows/deploy-static-release.yml" and
+        .head_repository.id == 1357167924 and .head_branch == "main" and .event == "repository_dispatch" and
+        (.display_title | startswith($prefix)))')"
+  if jq -e '.status == "completed" and .conclusion != "success"' <<< "$last" >/dev/null; then
+    echo '::error::原定复用的部署已失败，请重新执行计划后再派发。'
+    exit 1
+  fi
+  intents="$(lookup_intents)"
 fi
-last="$(jq -c '
-  map(select(.status != "completed")) |
-  if length > 1 then error("同一制品有多个未终止的部署请求") else .[0] end
-' <<< "$matches")"
-if [[ "$last" == null ]]; then
-  last="$(jq -c 'max_by(.id) | if .conclusion == "success" then . else null end' <<< "$matches")"
-fi
+
 if [[ "$mode" == --plan ]]; then
-  if [[ "$last" != null ]]; then exit 0; fi
+  if [[ "$last" != null ]]; then
+    reuse_run="$(jq -er '.id | tostring | select(test("^[1-9][0-9]*$"))' <<< "$last")"
+    echo "reuse_run=$reuse_run" >> "$GITHUB_OUTPUT"
+    exit 0
+  fi
   attempts="$(jq -r length <<< "$matches")"
   [[ "$attempts" -lt 3 ]] || { echo '::error::同一制品已用完三次派发机会'; exit 1; }
   jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
