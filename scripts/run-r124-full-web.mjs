@@ -12,6 +12,7 @@ import { verifyAndroidWebViewWasm, verifyLoadedHostingWasm } from "./verify_andr
 import {
   buildGateSummary,
   CHECKPOINT_INTERVAL_SECONDS,
+  classifyFirstReality,
   confirmationElapsedSeconds,
   MAX_CONTINUITY_GAP_SECONDS,
   nextCheckpointSlot,
@@ -744,6 +745,7 @@ async function main() {
 
   let nextSampleAt = 0;
   let lastCheckpointSlot = 0;
+  let realityObservation;
   while (!stopping) {
     const continuityCurrent = {
       wallMs: Date.now(),
@@ -773,11 +775,18 @@ async function main() {
     if (elapsed >= nextSampleAt || (elapsed >= MAX_WALL_SEC && gameEndAt === null)) {
       const sample = await collect();
       nextSampleAt = elapsed + SAMPLE_MS / 1000;
-      if (sample.events.some(event => event.key === "reality")
-          && summary.timing.firstRealityWallSeconds < 70 * 60) {
-        await persistCheckpoint("首次现实过早");
+      realityObservation = {
+        wallSeconds: Math.min(sample.wallSeconds, sample.last?.wallSeconds),
+        realities: sample.last?.realities,
+      };
+      const firstReality = classifyFirstReality(summary.timing.firstRealityWallSeconds, realityObservation);
+      if (firstReality.status === "FAIL" && summary.runtimeErrors.length === 0) {
+        const early = firstReality.reason === "first-reality-before-70-minutes";
+        await persistCheckpoint(early ? "首次现实过早" : "错过现实阶段");
         stopping = true;
-        summary.resultReason = "首次 Reality 早于 70 分钟，停止无效长跑";
+        summary.resultReason = early
+          ? "首次 Reality 早于 70 分钟，停止无效长跑"
+          : "超过第三阶段的 135 分钟容差时仍未完成首次 Reality，停止无效长跑";
       }
       if (!stopping) {
         const checkpointSlot = nextCheckpointSlot(elapsed, lastCheckpointSlot);
@@ -825,6 +834,7 @@ async function main() {
     requiredConfirmSeconds: CONFIRM_SEC,
     confirmRegressions: summary.confirm.regressions,
     firstRealityWallSeconds: summary.timing.firstRealityWallSeconds,
+    realityObservation,
   });
   await screenshot("结束");
   summary.gates = quarantineRuntimeGates(summary.gates, summary.runtimeErrors.length);
