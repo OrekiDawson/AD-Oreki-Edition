@@ -231,8 +231,18 @@ gh() {
           [{workflow_runs:[{id:122,path:".github/workflows/deploy-static-release.yml",head_branch:"main",
            head_repository:{id:1357167924},event:"repository_dispatch",display_title:$title,
            status:"completed",conclusion:"failure"}]}]'
+      elif [[ "$DELIVERY_MODE" == active_after_success || "$DELIVERY_MODE" == late_active ]]; then
+        local second_status='in_progress'
+        if [[ "$DELIVERY_MODE" == active_after_success && -e watched ]]; then second_status='completed'; fi
+        if [[ "$DELIVERY_MODE" == late_active && ! -e watched ]]; then second_status='absent'; fi
+        jq -cn --arg prefix "静态交付 $SHA-$ARTIFACT_ID · " --arg second "$second_status" '
+          {id:123,path:".github/workflows/deploy-static-release.yml",head_branch:"main",
+           head_repository:{id:1357167924},event:"repository_dispatch",display_title:($prefix + "99-2"),
+           status:"completed",conclusion:"success"} |
+          if $second == "absent" then [.] else [.,(. | .id=125 | .display_title=($prefix + "99-3") |
+            .status=$second | .conclusion=(if $second == "completed" then "success" else null end))] end |
+          [{workflow_runs:.}]'
       else
-        [[ ! -e dispatched || "$*" == *"created=>="* ]] || return 1
         jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" --arg mode "$DELIVERY_MODE" '
           {id:123, path:".github/workflows/deploy-static-release.yml", head_branch:"main",
            head_repository:{id:1357167924},event:"repository_dispatch",display_title:$title,
@@ -243,20 +253,21 @@ gh() {
       fi
       ;;
     *"repos/OrekiDawson/OrekiDawson.github.io/dispatches --input -"*) cat > dispatched ;;
-    *"run watch"*) ;;
-    *"/actions/runs/123 --jq"*) printf '2\n' ;;
+    *"run watch"*) printf '%s\n' "$3" > watched ;;
+    *"/actions/runs/123 --jq"*|*"/actions/runs/125 --jq"*) printf '2\n' ;;
     *"/actions/runs/88"*) jq -cn --arg sha "$SHA" '
       {head_sha:$sha,head_repository:{id:1457557422},head_branch:"main",
        path:".github/workflows/ci.yml",event:"push",conclusion:"success"}' ;;
     *"run download"*)
-      local request_id='99-2' tested="$TESTED_WASM"
+      local request_id='99-2' tested="$TESTED_WASM" run=123
       case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery) request_id='100-1' ;; esac
+      if [[ "$DELIVERY_MODE" == active_after_success && "$3" == 125 ]]; then request_id='99-3'; run=125; fi
       [[ "$DELIVERY_MODE" != bad_wasm ]] || tested="$(printf '%064d' 0)"
       mkdir -p pages-delivery-receipt
       jq -cn --arg request "$request_id" --arg key "$SHA-$ARTIFACT_ID" --arg sha "$SHA" \
-        --arg digest "$ARTIFACT_DIGEST" --arg wasm "$tested" '
+        --arg digest "$ARTIFACT_DIGEST" --arg wasm "$tested" --arg run "$run" '
         {request_id:$request,delivery_key:$key,source_sha:$sha,ci_run_id:"88",build_run_id:"45",artifact_id:"46",
-         artifact_digest:$digest,version:"1.2.3",pages_run_id:"123",pages_run_attempt:"2",
+         artifact_digest:$digest,version:"1.2.3",pages_run_id:$run,pages_run_attempt:"2",
          wasm_sha256:$wasm,site:"https://oreki.net/",cd_status:"PASS"}' > pages-delivery-receipt/pages-delivery-receipt.json
       ;;
     *) printf 'Unexpected GitHub fixture call: %s\n' "$*" >&2; return 1 ;;
@@ -266,8 +277,9 @@ timeout() { shift; "$@"; }
 sleep() { :; }
 `;
   for (const scenario of ["fresh", "existing", "temporary_query_failure", "retry_failed_delivery",
-    "duplicate_new_request", "duplicate_historical_request", "bad_wasm"]) {
+    "duplicate_new_request", "duplicate_historical_request", "bad_wasm", "active_after_success", "late_active"]) {
     rmSync(join(workspace, "dispatched"), { force: true });
+    rmSync(join(workspace, "watched"), { force: true });
     rmSync(output, { force: true });
     const delivery = spawnSync("bash", ["-s"], {
       cwd: workspace,
@@ -282,11 +294,17 @@ sleep() { :; }
       encoding: "utf8",
     });
     assert.ifError(delivery.error);
-    const success = !["duplicate_new_request", "duplicate_historical_request", "bad_wasm"].includes(scenario);
+    const success = !["duplicate_new_request", "duplicate_historical_request", "bad_wasm", "late_active"].includes(scenario);
     assert.equal(delivery.status === 0, success, `${scenario}: ${delivery.stderr} ${delivery.stdout}`);
     assert.equal(existsSync(output), success);
     assert.equal(existsSync(join(workspace, "dispatched")),
-      !["existing", "duplicate_historical_request", "bad_wasm"].includes(scenario));
+      !["existing", "duplicate_historical_request", "bad_wasm", "active_after_success", "late_active"].includes(scenario));
+    if (scenario === "active_after_success") {
+      assert.equal(readFileSync(join(workspace, "watched"), "utf8").trim(), "125");
+    }
+    if (scenario === "late_active") {
+      assert.match(delivery.stdout, /同一制品仍有未终止的部署请求/);
+    }
     if (scenario === "duplicate_historical_request") {
       assert.match(delivery.stdout, /历史回执中同一发布请求对应多个运行/);
     } else if (scenario === "duplicate_new_request") {

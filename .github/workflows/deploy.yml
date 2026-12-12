@@ -239,9 +239,12 @@ jobs:
             echo '::error::历史回执中同一发布请求对应多个运行'
             exit 1
           fi
-          last="$(jq -c 'map(select(.conclusion == "success")) | max_by(.id)' <<< "$matches")"
+          last="$(jq -c '
+            map(select(.status != "completed")) |
+            if length > 1 then error("同一制品有多个未终止的部署请求") else .[0] end
+          ' <<< "$matches")"
           if [[ "$last" == null ]]; then
-            last="$(jq -c 'map(select(.status != "completed")) | max_by(.id)' <<< "$matches")"
+            last="$(jq -c 'map(select(.conclusion == "success")) | max_by(.id)' <<< "$matches")"
           fi
           if [[ "$last" == null ]]; then
             attempts="$(jq -r length <<< "$matches")"
@@ -278,6 +281,14 @@ jobs:
           [[ "$request" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
           echo "- [发布回执](https://github.com/$PAGES_REPO/actions/runs/$pages_run)" >> "$GITHUB_STEP_SUMMARY"
           timeout 42m gh run watch "$pages_run" --repo "$PAGES_REPO" --interval 30 --exit-status
+          matches="$(lookup_delivery)"
+          jq -e --arg id "$pages_run" '
+            any(.[]; (.id | tostring) == $id and .status == "completed" and .conclusion == "success") and
+            all(.[]; .status == "completed")
+          ' <<< "$matches" >/dev/null || {
+            echo '::error::交付回执待确认，或同一制品仍有未终止的部署请求'
+            exit 1
+          }
           pages_attempt="$(gh api "repos/$PAGES_REPO/actions/runs/$pages_run" --jq .run_attempt)"
           [[ "$pages_attempt" =~ ^[1-9][0-9]*$ ]]
           gh run download "$pages_run" --repo "$PAGES_REPO" --name "pages-delivery-receipt-$pages_attempt" \
