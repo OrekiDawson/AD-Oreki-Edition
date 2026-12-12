@@ -40,6 +40,10 @@ export default {
     AutomatorTextUI.initialize();
     this.on$(GAME_EVENT.GAME_LOAD, () => this.onGameLoad());
     this.on$(GAME_EVENT.AUTOMATOR_SAVE_CHANGED, () => this.onGameLoad());
+    this.on$(GAME_EVENT.AUTOMATOR_CONSTANT_CHANGED, () => {
+      // 常量会改变当前脚本的诊断，即使编辑器里的文本没有改变。
+      this.UI.editor.performLint();
+    });
   },
   mounted() {
     this.$refs.container.appendChild(this.UI.container);

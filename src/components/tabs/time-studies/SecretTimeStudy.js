@@ -30,6 +30,10 @@ export default {
       };
     }
   },
+  created() {
+    // 旧存档可能已保存揭示标记，但在动画结束前离开了研究页面。
+    if (this.isVisible) SecretAchievement(21).unlock();
+  },
   methods: {
     update() {
       this.isVisible = player.secretUnlocks.viewSecretTS;
@@ -49,17 +53,13 @@ export default {
         ui.lastClickTime = 0;
         if (!player.secretUnlocks.viewSecretTS) {
           player.secretUnlocks.viewSecretTS = true;
-          this.$refs.study.addEventListener("transitionend", function achGiver(e) {
-            SecretAchievement(21).unlock();
-            e.target.removeEventListener(e.type, achGiver);
-          });
+          SecretAchievement(21).unlock();
         }
       }
     },
   },
   template: `
   <button
-    ref="study"
     :class="classObject"
     :style="styleObject"
     @click="handleClick"
