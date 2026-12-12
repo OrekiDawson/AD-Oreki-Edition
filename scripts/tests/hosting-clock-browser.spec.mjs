@@ -61,52 +61,73 @@ test("Tauri 暂存入口默认启动 WASM 节拍", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("真实存档重载使用共享核心分配快速离线间隔", async ({ page }) => {
-  const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
-  await page.route("**/.tauri-assets/src/core/oreki-hosting-clock-wasm.js", async route => {
-    const response = await route.fetch();
-    const source = (await response.text()).replace("export async function createWasmHostingClock", "async function createWasmHostingClock");
-    const observer = `
-      export async function createWasmHostingClockObserved(...args) {
-        const clock = await createWasmHostingClock(...args);
-        const original = clock.offlineSimulationTicks;
-        clock.offlineSimulationTicks = (...inputs) => {
-          const ticks = original(...inputs);
-          window.orekiOfflineBudgetObservation = { inputs, ticks };
-          return ticks;
-        };
-        return clock;
-      }
-      export { createWasmHostingClockObserved as createWasmHostingClock };
-    `;
-    await route.fulfill({ response, body: source + observer });
-  });
+for (const { mode, waitMs, configuredTicks, expectedTicks, fast } of [
+  { mode: "快速", waitMs: 11_500, configuredTicks: 240, expectedTicks: 50, fast: true },
+  { mode: "完整", waitMs: 51_500, configuredTicks: 240, expectedTicks: 240, fast: false },
+]) {
+  test(`真实存档重载使用共享核心分配${mode}离线间隔`, async ({ page }) => {
+    if (!fast) test.setTimeout(85_000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.route("**/.tauri-assets/src/core/oreki-hosting-clock-wasm.js", async route => {
+      const response = await route.fetch();
+      const source = (await response.text()).replace("export async function createWasmHostingClock", "async function createWasmHostingClock");
+      const observer = `
+        export async function createWasmHostingClockObserved(...args) {
+          const clock = await createWasmHostingClock(...args);
+          const original = clock.offlineSimulationTicks;
+          clock.offlineSimulationTicks = (...inputs) => {
+            const ticks = original(...inputs);
+            const observed = { inputs, ticks, used: 0 };
+            window.orekiOfflineBudgetObservation = observed;
+            EventHub.logic.on(GAME_EVENT.GAME_TICK_AFTER, () => {
+              if (GameSpeed.isSimulationLocked) observed.used++;
+            }, observed);
+            return ticks;
+          };
+          return clock;
+        }
+        export { createWasmHostingClockObserved as createWasmHostingClock };
+      `;
+      await route.fulfill({ response, body: source + observer });
+    });
 
-  const url = "/.tauri-assets/";
-  await page.goto(url, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#ui button").first()).toBeVisible();
-  const saved = await page.evaluate(() => ({
-    enabled: player.options.offlineProgress,
-    stored: GameStorage.save(),
-    offlineTimeUsed: player.speedrun.offlineTimeUsed,
-  }));
-  expect(saved.enabled).toBe(true);
-  expect(saved.stored).not.toBe(false);
-  await page.goto("about:blank");
-  await new Promise(resolve => setTimeout(resolve, 11_500));
-  await page.goto(url, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("#ui button").first()).toBeVisible();
-  const actual = await page.evaluate(() => ({
-    budget: window.orekiOfflineBudgetObservation,
-    offlineTimeUsed: player.speedrun.offlineTimeUsed,
-  }));
-  expect(actual.budget.ticks).toBe(50);
-  expect(actual.budget.inputs[3]).toBe(1);
-  expect(actual.offlineTimeUsed - saved.offlineTimeUsed).toBeGreaterThanOrEqual(10_000);
-  expect(actual.offlineTimeUsed - saved.offlineTimeUsed).toBeLessThan(50_000);
-  expect(errors).toEqual([]);
-});
+    const url = "/.tauri-assets/";
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#ui button").first()).toBeVisible();
+    const saved = await page.evaluate(ticks => {
+      player.options.offlineTicks = ticks;
+      return {
+        enabled: player.options.offlineProgress,
+        stored: GameStorage.save(),
+        offlineTimeUsed: player.speedrun.offlineTimeUsed,
+      };
+    }, configuredTicks);
+    expect(saved.enabled).toBe(true);
+    expect(saved.stored).not.toBe(false);
+    await page.goto("about:blank");
+    await new Promise(resolve => setTimeout(resolve, waitMs));
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#ui button").first()).toBeVisible();
+    await page.waitForFunction(() => window.orekiOfflineBudgetObservation && !GameSpeed.isSimulationLocked);
+    const actual = await page.evaluate(() => ({
+      budget: window.orekiOfflineBudgetObservation,
+      offlineTimeUsed: player.speedrun.offlineTimeUsed,
+    }));
+    expect(actual.budget.ticks).toBe(expectedTicks);
+    expect(actual.budget.used).toBe(expectedTicks);
+    expect(actual.budget.inputs[2]).toBe(configuredTicks);
+    expect(actual.budget.inputs[3]).toBe(Number(fast));
+    const elapsedMs = actual.offlineTimeUsed - saved.offlineTimeUsed;
+    expect(elapsedMs).toBeGreaterThanOrEqual(fast ? 10_000 : 50_000);
+    if (fast) {
+      expect(elapsedMs).toBeLessThan(50_000);
+    } else {
+      expect(Math.floor(actual.budget.inputs[0] / actual.budget.inputs[1] * 20)).toBeGreaterThan(configuredTicks);
+    }
+    expect(errors).toEqual([]);
+  });
+}
 
 test("实际储存入口从 WASM 取得用量，并保全存储与恢复锚点", async ({ page }) => {
   await page.route("**/.tauri-assets/src/core/oreki-hosting-clock-wasm.js", async route => {

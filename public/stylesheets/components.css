@@ -223,7 +223,7 @@
 
 .c-define-textbox[data-v-automator-define-single-entry] {
   display: inline-block;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
   background: var(--color-blockmator-block-background);
   border: 0.1rem solid var(--color-blockmator-block-border);
@@ -406,7 +406,7 @@
 }
 
 .c-automator__rename-input[data-v-automator-docs] {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
   color: var(--color-automator-docs-font);
   background-color: var(--color-automator-controls-active);
@@ -545,9 +545,21 @@
 }
 
 .c-info[data-v-backup-window-modal] {
-  width: 60rem;
+  width: min(60rem, calc(100vw - 4rem));
+  max-height: min(55rem, calc(100dvh - 7rem));
   overflow-x: hidden;
+  overflow-y: auto;
   padding-right: 1rem;
+}
+
+.c-modal__inner:has(> .c-info[data-v-backup-window-modal]) .c-modal__title {
+  max-width: 100%;
+}
+
+@media (max-width: 480px) {
+  .l-backup-entry[data-v-backup-window-modal] {
+    min-width: calc(100% - 0.6rem);
+  }
 }
 
 .c-info[data-v-backup-window-modal]::-webkit-scrollbar {
@@ -1343,9 +1355,17 @@ AutobuyerBox components will always render in page order regardless of internal 
 }
 
 .l-credits-modal[data-v-credits-modal] {
-  /* stylelint-disable-next-line unit-allowed-list */
-  width: calc(100vw - 60vh);
-  min-width: 70rem;
+  box-sizing: border-box;
+  width: min(70rem, calc(100vw - 2rem));
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.c-credits-modal[data-v-credits-modal] .c-modal__title {
+  position: static;
+  width: auto;
+  padding-inline: 3rem;
 }
 
 .c-credits-modal[data-v-credits-modal] {
@@ -1353,9 +1373,8 @@ AutobuyerBox components will always render in page order regardless of internal 
 }
 
 .c-credits-modal__body[data-v-credits-modal] {
-  overflow-y: scroll;
-  /* stylelint-disable-next-line unit-allowed-list */
-  height: 60vh;
+  overflow-y: auto;
+  max-height: 60dvh;
 }
 
 .o-blob-background[data-v-blob-background] {
@@ -1498,7 +1517,7 @@ AutobuyerBox components will always render in page order regardless of internal 
 
 .c-armageddon-button[data-v-armageddon-button] {
   display: block;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: var(--color-text);
   background: var(--color-text-inverted);
   border: 0.1rem solid var(--color-pelle--base);
@@ -2396,7 +2415,7 @@ perfectly the same. */
 }
 
 .c-new-game-button[data-v-new-game] {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   background: grey;
   border: black;
   border-radius: var(--var-border-radius, 0.5rem);
@@ -2491,9 +2510,9 @@ perfectly the same. */
 
 .c-tt-save-load-btn__menu[data-v-time-study-save-load-button] {
   text-align: left;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.4rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: white;
   background: black;
   border-radius: var(--var-border-radius, 0.5rem);
@@ -2516,9 +2535,9 @@ perfectly the same. */
 
 .c-tt-save-load-btn__menu-rename[data-v-time-study-save-load-button] {
   text-align: left;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.4rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   border: none;
   border-radius: var(--var-border-radius, 0.3rem);
   padding: 0.2rem;
@@ -2700,7 +2719,7 @@ perfectly the same. */
 .c-s12-desktop-icon__text[data-v-desktop-icons] {
   overflow: hidden;
   width: 100%;
-  font-family: "Segoe UI", Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: var(--icon-font-size);
   font-weight: normal;
   line-height: var(--icon-line-height);
@@ -3064,9 +3083,10 @@ perfectly the same. */
 }
 
 .l-button-container[data-v-modern-antimatter-dimensions-tab] {
-  width: 120px;
-  height: 30px;
-  padding: 0;
+  min-width: 12rem;
+  min-height: 3rem;
+  padding: 0.3rem 0.8rem;
+  white-space: normal;
 }
 
 #page[data-v-s12-ui] {
@@ -3126,7 +3146,7 @@ perfectly the same. */
 }
 
 .c-modal__title[data-v-s12-ui] {
-  font-family: "Segoe UI", Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: black;
 }
 
@@ -3144,9 +3164,9 @@ perfectly the same. */
 
 .c-custom-save-name__input[data-v-save-file-name] {
   text-align: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.3rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   border: 0.1rem solid black;
   border-radius: var(--var-border-radius, 0.3rem);
 }
@@ -3275,8 +3295,15 @@ perfectly the same. */
 .l-information-modal[data-v-information-modal] {
   display: flex;
   flex-direction: column;
-  width: 80vw;
-  justify-content: space-around;
+  width: min(80vw, 76rem);
+  max-height: calc(100vh - 5rem);
+  max-height: calc(100dvh - 5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.l-information-modal[data-v-information-modal] > * {
+  flex-shrink: 0;
 }
 
 .c-information-modal[data-v-information-modal] {
@@ -3285,7 +3312,8 @@ perfectly the same. */
 
 .c-info-body[data-v-information-modal] {
   text-align: left;
-  font-size: 2rem;
+  font-size: clamp(1.6rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
   margin: 1rem;
   padding: 0.5rem;
 }
@@ -3296,10 +3324,11 @@ perfectly the same. */
 }
 
 .l-socials[data-v-information-modal] {
-  display: flex;
-  justify-content: space-evenly;
-  align-items: center;
-  font-size: 7.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr));
+  place-items: center;
+  gap: 0.25rem;
+  font-size: clamp(2.2rem, 4vw, 3.8rem);
 }
 
 .t-s12 .l-socials[data-v-information-modal] {
@@ -3308,8 +3337,21 @@ perfectly the same. */
 }
 
 .c-socials--icon[data-v-information-modal-button] {
+  display: grid;
+  place-items: center;
+  min-width: 4.4rem;
+  min-height: 4.4rem;
+  border: 0;
+  border-radius: 0.8rem;
+  background: transparent;
   color: var(--color-text);
+  font: inherit;
   cursor: pointer;
+}
+
+.c-socials--icon[data-v-information-modal-button]:focus-visible {
+  outline: 0.2rem solid currentColor;
+  outline-offset: 0.2rem;
 }
 
 .c-socials--icon__wrapper[data-v-information-modal-button] {
@@ -3439,7 +3481,7 @@ p[data-v-pelle-effects-modal] {
 .o-pseudo-time-study[data-v-pseudo-time-study-button] {
   width: 2.7rem;
   height: 1.5rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 0.85rem;
   color: black;
   border: 0.15rem solid;
@@ -3577,7 +3619,7 @@ p[data-v-pelle-effects-modal] {
   overflow: hidden;
   width: 100%;
   text-align: center;
-  font-family: "Segoe UI", Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: var(--icon-font-size);
   font-weight: normal;
   line-height: var(--icon-line-height);
@@ -3608,9 +3650,9 @@ p[data-v-pelle-effects-modal] {
 
 .c-celestial-quote-history--button[data-v-celestial-quote-history] {
   align-self: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.8rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-text);
   background-color: var(--color-base);
   border: var(--var-border-width, 0.2rem) solid var(--scoped-cel-color);
@@ -4107,9 +4149,9 @@ p[data-v-pelle-effects-modal] {
   margin: 0 0.5rem -0.1rem;
   z-index: 1;
   text-align: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-text);
   background-color: var(--color-base);
   border: var(--var-border-width, 0.2rem) solid;
@@ -4213,9 +4255,9 @@ p[data-v-pelle-effects-modal] {
   width: 19rem;
   height: 9rem;
   position: relative;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   background: black;
   border: 0.1rem solid;
   border-radius: var(--var-border-radius, 0.4rem);
@@ -4676,9 +4718,9 @@ AutobuyerBox components will always render in page order regardless of internal 
   position: relative;
   justify-content: center;
   align-items: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 0.95rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-text);
   background: var(--color-text-inverted);
   border: 0.1rem solid var(--color-pelle--secondary);
@@ -4760,7 +4802,7 @@ AutobuyerBox components will always render in page order regardless of internal 
 }
 
 .o-pelle-button[data-v-pelle-upgrade-panel] {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: var(--color-text);
   background: var(--color-text-inverted);
   border: 0.1rem solid var(--color-pelle--base);
@@ -5164,9 +5206,9 @@ AutobuyerBox components will always render in page order regardless of internal 
 .c-generator-unlock-button[data-v-pelle-galaxy-generator-panel] {
   width: 25rem;
   height: 10rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 2rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: black;
   background: linear-gradient(var(--color-pelle--secondary), var(--color-pelle--base));
   border-radius: var(--var-border-radius, 0.5rem);
@@ -5201,7 +5243,7 @@ AutobuyerBox components will always render in page order regardless of internal 
   height: 11.4rem;
   max-width: 70rem;
   position: relative;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
   color: var(--color-text);
   background-color: #c1eaf0;
@@ -5273,7 +5315,7 @@ AutobuyerBox components will always render in page order regardless of internal 
 }
 
 .o-pelle-button[data-v-pelle-tab] {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: var(--color-text);
   background: var(--color-text-inverted);
   border: 0.1rem solid var(--color-pelle--base);
@@ -5312,7 +5354,7 @@ AutobuyerBox components will always render in page order regardless of internal 
 .pelle-doom-button[data-v-pelle-tab] {
   width: 20rem;
   align-self: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 3rem;
   color: var(--color-pelle--base);
   background: black;

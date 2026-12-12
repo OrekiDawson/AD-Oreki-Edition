@@ -15,6 +15,9 @@ if (Test-Path -LiteralPath $ReceiptDirectory) { throw '验收输出目录已存�
 New-Item -ItemType Directory -Path $ReceiptDirectory | Out-Null
 
 $manifest = Get-Content -Raw -LiteralPath (Join-Path $CandidateDirectory 'manifest.json') | ConvertFrom-Json
+$tauriConfig = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../src-tauri/tauri.conf.json') | ConvertFrom-Json
+$windowTitle = $tauriConfig.app.windows[0].title
+if ([string]::IsNullOrWhiteSpace($windowTitle)) { throw '候选缺少窗口标题' }
 $receipt = [ordered]@{
     source_sha = $env:GITHUB_SHA
     mod_version = $manifest.mod_version
@@ -76,7 +79,7 @@ try {
     while ($deadline.Elapsed.TotalSeconds -lt 30) {
         if ($client.HasExited) { throw "客户端提前退出：$($client.ExitCode)" }
         $client.Refresh()
-        if ($client.MainWindowHandle -ne [IntPtr]::Zero -and $client.MainWindowTitle -ceq 'AD Oreki Edition') {
+        if ($client.MainWindowHandle -ne [IntPtr]::Zero -and $client.MainWindowTitle -ceq $windowTitle) {
             $receipt.window_startup = 'PASS'
             $receipt.window_title = $client.MainWindowTitle
             break

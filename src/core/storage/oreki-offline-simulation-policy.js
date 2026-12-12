@@ -4,6 +4,7 @@ export const OFFLINE_SIMULATION_MODE = Object.freeze({
   FULL: 2,
 });
 
+const FAST_OFFLINE_TICKS = 50;
 let wasmPolicy = null;
 let wasmOfflineBudget = null;
 
@@ -15,11 +16,11 @@ export function installWasmOfflineBudget(budget) {
   wasmOfflineBudget = budget;
 }
 
-function takeWasmBudget(operation, args, limit = Infinity) {
+function takeWasmBudget(operation, args, { lower = -Infinity, upper = Infinity } = {}) {
   if (!wasmOfflineBudget || !args.every(Number.isFinite)) return null;
   try {
     const budget = wasmOfflineBudget[operation](...args);
-    if (Number.isFinite(budget) && (limit === Infinity || (budget >= 0 && budget <= limit))) return budget;
+    if (Number.isFinite(budget) && budget >= lower && budget <= upper) return budget;
     throw new RangeError("共享核心返回无效的离线预算");
   } catch (error) {
     wasmOfflineBudget = null;
@@ -40,16 +41,17 @@ export function offlineTickLimit(simulatedMs, configuredTicks) {
 export function offlineSimulationTicks(scaledSeconds, speedFactor, configuredTicks, fast) {
   const budget = takeWasmBudget("offlineSimulationTicks", [
     scaledSeconds, speedFactor, Number(configuredTicks), Number(Boolean(fast)),
-  ]);
+  ], fast ? { lower: FAST_OFFLINE_TICKS, upper: FAST_OFFLINE_TICKS } : undefined);
   if (budget !== null) return budget;
-  if (fast) return 50;
+  if (fast) return FAST_OFFLINE_TICKS;
   const naturalTicks = Math.floor(scaledSeconds / speedFactor * 20);
   const limit = compatibilityTickLimit(1_000 * scaledSeconds / speedFactor, configuredTicks);
   return naturalTicks > limit ? limit : naturalTicks;
 }
 
 export function offlineTimeToStoreMs(elapsedMs, storedMs, capacityMs, efficiency) {
-  return takeWasmBudget("offlineTimeToStoreMs", [elapsedMs, storedMs, capacityMs, efficiency], elapsedMs) ??
+  return takeWasmBudget("offlineTimeToStoreMs", [elapsedMs, storedMs, capacityMs, efficiency],
+    { lower: 0, upper: elapsedMs }) ??
     Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
 }
 

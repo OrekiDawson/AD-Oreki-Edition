@@ -102,8 +102,12 @@ export default {
       <DescriptionDisplay :config="config" />
     </template>
     <template #bottom>
-      <div>已完成 {{ formatInt(completions) }} 次</div>
-      <div v-if="!isCompleted">{{ goalDisplay }}</div>
+      <div :style="{ visiblity: completions < 5 ? 'visible' : 'hidden' }">
+        <div>
+          已完成 {{ formatInt(completions) }} 次
+        </div>
+        {{ goalDisplay }}
+      </div>
       <span v-if="showGoalSpan">
         目标范围：{{ firstGoal }} 无限点数 - {{ lastGoal }} 无限点数
       </span>
@@ -120,9 +124,9 @@ export default {
           v-if="completions > 0"
           :config="currentRewardConfig"
         />
-        <span v-if="completions > 0 && !isCompleted">|</span>
+        <span v-if="completions > 0 && completions < 5">|</span>
         <EffectDisplay
-          v-if="!isCompleted"
+          v-if="completions < 5"
           :config="nextRewardConfig"
           label="下一级"
           :ignore-capped="true"

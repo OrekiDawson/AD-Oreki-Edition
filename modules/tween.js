@@ -310,7 +310,7 @@ TWEEN.Tween = function (object) {
 			_onStartCallbackFired = true;
 		}
 
-		elapsed = _duration === 0 ? 1 : (time - _startTime) / _duration;
+		elapsed = (time - _startTime) / _duration;
 		elapsed = elapsed > 1 ? 1 : elapsed;
 
 		value = _easingFunction(elapsed);

@@ -1,5 +1,5 @@
 @font-face {
-  font-family: Typewriter;
+  font-family: var(--oreki-font-ui);
   src: url("MonospaceTypewriter.ttf");
 }
 
@@ -57,7 +57,7 @@
   width: 36rem;
   height: 10rem;
   z-index: 1;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 5rem;
 }
 

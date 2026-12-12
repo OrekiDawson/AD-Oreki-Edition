@@ -80,8 +80,10 @@ export default {
         return this.$viewModel.tabs.reality.automator.editorScriptID;
       },
       set(value) {
-        this.$viewModel.tabs.reality.automator.editorScriptID = value;
-        if (AutomatorTextUI.editor) AutomatorTextUI.editor.performLint();
+        const automator = this.$viewModel.tabs.reality.automator;
+        if (automator.editorScriptID === value) return;
+        automator.editorScriptID = value;
+        AutomatorTextUI.editor?.performLint();
       }
     },
     currentScriptContent() {
@@ -376,7 +378,7 @@ export default {
             class="l-automator__rename-input c-automator__rename-input"
             :class="{ 'c-long-name-box' : isNameTooLong }"
             @blur="nameEdited"
-            @keyup.enter="$refs.renameInput.blur()"
+            @keyup.enter="!isCompositionKey($event) && $refs.renameInput.blur()"
             data-v-automator-docs
           >
         </div>

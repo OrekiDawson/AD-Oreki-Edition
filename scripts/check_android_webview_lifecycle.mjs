@@ -12,6 +12,7 @@ const [activity, output, apkSha256, wasmSha256] = process.argv.slice(2);
 const serial = "emulator-5554";
 const app = "net.oreki.antimatterdimensions.debug";
 const sha = process.env.GITHUB_SHA;
+const backupRestoreName = "Android 恢复备份验证";
 assert.equal(process.env.GITHUB_ACTIONS, "true");
 assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
 assert.equal(process.env.RUNNER_OS, "Linux");
@@ -32,7 +33,8 @@ assert.deepEqual(devices.map(device => device.serial()), [serial]);
 const [device] = devices;
 const receipt = {
   sourceSha: sha, apkSha256, background: "NOT RUN", offlineProgress: "NOT RUN", processRestart: "NOT RUN",
-  portableSaveImport: "NOT RUN", managedAutobuyerRollback: "NOT RUN",
+  portableSaveImport: "NOT RUN", portableSaveColdStart: "NOT RUN",
+  managedAutobuyerRollback: "NOT RUN", backupRestore: "NOT RUN",
 };
 
 async function gamePage(pid) {
@@ -111,6 +113,38 @@ async function stagePortableSaveImport(page) {
     progress: importResult.expected,
     sha256: createHash("sha256").update(fixtureBytes).digest("hex"),
   };
+}
+
+async function verifyBackupRestore(page) {
+  const saved = await page.evaluate(name => {
+    GameIntervals.stop();
+    player.options.saveFileName = name;
+    player.options.loadBackupWithoutOffline = true;
+    GameStorage.saveToReserveSlot();
+    player.options.saveFileName = "恢复之前";
+    Modal.backupWindows.show();
+    return GameStorage.loadFromBackup(8)?.options.saveFileName;
+  }, backupRestoreName);
+  assert.equal(saved, backupRestoreName, "设备必须先创建可恢复的备份");
+
+  const reserveRow = page.locator(".c-modal .c-bordered-entry")
+    .filter({ has: page.getByRole("heading", { name: "槽位 #8:", exact: true }) });
+  await reserveRow.getByRole("button", { name: "加载", exact: true }).click({ timeout: 10_000 });
+  const result = await withTimeout(() => page.evaluate(async () => {
+    const commit = GameStorage.clientSaveCommit;
+    if (!commit) throw new Error("设备没有备份写入回执");
+    await commit;
+    const root = GameSaveSerializer.deserialize(await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey));
+    return {
+      loaded: player.options.saveFileName,
+      persisted: root.saves[root.current].options.saveFileName,
+      sameSlot: root.current === GameStorage.currentSlot,
+      confirmed: GameStorage.pendingBackupRestore === undefined,
+    };
+  }), 15_000, "等待备份恢复写入并从设备读回");
+  assert.deepEqual(result, {
+    loaded: backupRestoreName, persisted: backupRestoreName, sameSlot: true, confirmed: true,
+  });
 }
 
 async function checkSaveRestarts(page, previousPid, portableImport) {
@@ -213,9 +247,9 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
 
   receipt.portableSaveImport = "FAIL";
   try {
-    const portable = await restartedPage.evaluate(async portableSlot => {
+    const portable = await withTimeout(() => restartedPage.evaluate(async portableSlot => {
       GameIntervals.stop();
-      // 两个独立槽位共用一次物理重启。先读设备存档，再走生产入口切槽。
+      // 物理重启恢复托管槽。导入槽先核对设备落盘，再走生产入口手动切槽。
       const deviceSave = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
       const importedSlot = GameSaveSerializer.deserialize(deviceSave).saves[portableSlot];
       const progressOf = save => ({
@@ -224,17 +258,25 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
         eternities: String(save.eternities),
         realities: save.realities,
       });
+      const persisted = progressOf(importedSlot);
+      const persistedBackupName = importedSlot.options.saveFileName;
       GameStorage.offlineEnabled = false;
       GameStorage.loadSlot(portableSlot);
       return {
-        persisted: progressOf(importedSlot), loaded: progressOf(player), slot: GameStorage.currentSlot,
+        persisted, loaded: progressOf(player), slot: GameStorage.currentSlot,
+        persistedBackupName, loadedBackupName: player.options.saveFileName,
       };
-    }, portableImport.slot);
-    assert.deepEqual(portable, {
+    }, portableImport.slot), 15_000, "重启后读取设备存档并切换导入槽位");
+    assert.deepEqual({ persisted: portable.persisted, loaded: portable.loaded, slot: portable.slot }, {
       persisted: portableImport.progress, loaded: portableImport.progress, slot: portableImport.slot,
     });
     receipt.portableSaveImport = "PASS";
     receipt.portableSaveSha256 = portableImport.sha256;
+    if (portable.persistedBackupName === backupRestoreName && portable.loadedBackupName === backupRestoreName) {
+      receipt.backupRestore = "PASS";
+    } else {
+      failures.push(new Error("重启后备份不一致：须在切槽前从设备读到备份，切槽后从活动存档读到相同名称"));
+    }
   } catch (error) {
     failures.push(new Error(`导入槽恢复：${error.message}`, { cause: error }));
   }
@@ -296,6 +338,8 @@ try {
   receipt.portableSaveImport = "FAIL";
   const portableImport = await stagePortableSaveImport(restartedPage);
   receipt.portableSaveImport = "NOT RUN";
+  receipt.backupRestore = "FAIL";
+  await verifyBackupRestore(restartedPage);
   receipt.managedAutobuyerRollback = "FAIL";
   await checkSaveRestarts(restartedPage, restartedPid, portableImport);
 } catch (error) {

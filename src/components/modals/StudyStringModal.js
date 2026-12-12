@@ -240,8 +240,8 @@ export default {
       class="c-modal-input c-modal-import-tree__input"
       :class="{ 'l-delete-input' : deleting }"
       :disabled="deleting"
-      @keyup.enter="confirm"
-      @keyup.esc="emitClose"
+      @keyup.enter="!isCompositionKey($event) && confirm()"
+      @keyup.esc="!isCompositionKey($event) && emitClose()"
       data-v-study-string-modal
     >
     <div

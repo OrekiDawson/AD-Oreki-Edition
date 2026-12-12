@@ -87,9 +87,13 @@ try {
     assert.equal(offlineSimulationTicks(60, 1, 100, false), 100);
     assert.equal(offlineTickLimit(33, 240), 1);
     assert.equal(warnings.length, 2);
+    installWasmOfflineBudget({ offlineSimulationTicks: () => 0, offlineTickLimit: () => 99 });
+    assert.equal(offlineSimulationTicks(15, 1, 240, true), 50, "快速离线遇到零步预算时保留 50 步");
+    assert.equal(offlineTickLimit(33, 240), 1, "非法预算使后续调用继续走兼容流程");
+    assert.equal(warnings.length, 3);
     installWasmOfflineBudget({ offlineTimeToStoreMs: elapsed => elapsed + 1 });
     assert.equal(offlineTimeToStoreMs(1_000, 9_930, 10_000, 0.7), 100);
-    assert.equal(warnings.length, 3);
+    assert.equal(warnings.length, 4);
   } finally {
     installWasmOfflineSimulationPolicy(null);
     installWasmOfflineBudget(null);

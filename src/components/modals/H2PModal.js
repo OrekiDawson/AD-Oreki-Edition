@@ -105,7 +105,7 @@ export default {
           v-model="searchValue"
           placeholder="输入待搜索的内容"
           class="c-h2p-search-bar"
-          @keyup.esc="emitClose"
+          @keyup.esc="!isCompositionKey($event) && emitClose()"
         >
         <div class="l-h2p-tab-list">
           <div

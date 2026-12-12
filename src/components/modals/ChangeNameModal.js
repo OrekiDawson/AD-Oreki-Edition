@@ -18,10 +18,12 @@ export default {
   mounted() {
     this.$refs.input.select();
   },
-  methods: {
-    updateName() {
+  watch: {
+    input() {
       this.actualName = Speedrun.generateName(this.input);
     },
+  },
+  methods: {
     confirmChange() {
       player.speedrun.name = this.actualName;
       this.emitClose();
@@ -37,9 +39,8 @@ export default {
       v-model="input"
       type="text"
       class="c-modal-input c-modal-import__input"
-      @keyup="updateName"
-      @keyup.enter="confirmChange"
-      @keyup.esc="emitClose"
+      @keyup.enter="!isCompositionKey($event) && confirmChange()"
+      @keyup.esc="!isCompositionKey($event) && emitClose()"
     >
     <i>
       一旦计时器开始，名称将无法再更改，且字符数上限为 {{ formatInt(40) }} 个。

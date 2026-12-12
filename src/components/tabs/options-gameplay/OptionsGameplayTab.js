@@ -320,7 +320,7 @@ export default {
             inputmode="decimal"
             autocomplete="off"
             aria-label="自定义游戏速度倍率"
-            @keydown.enter="applySpeed"
+            @keydown.enter="!isCompositionKey($event) && applySpeed()"
           >
         </div>
         <button
@@ -409,7 +409,7 @@ export default {
             type="text"
             inputmode="numeric"
             aria-label="智能自动操作间隔（秒）"
-            @keyup.enter="applyAutomationInterval"
+            @keyup.enter="!isCompositionKey($event) && applyAutomationInterval()"
           >
           <span class="c-oreki-sched__unit">秒</span>
         </div>

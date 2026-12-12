@@ -336,12 +336,7 @@ export const ADNotations = (function (exports, Decimal, tslib) { 'use strict';
     CustomNotation.prototype.formatDecimal = function (value, places) {
       var engineering = toEngineering(value);
       var mantissa = engineering.mantissa.toFixed(places);
-      var exponent = engineering.exponent;
-      if (Math.abs(Number(mantissa)) >= 1000) {
-        mantissa = (Number(mantissa) / 1000).toFixed(places);
-        exponent += 3;
-      }
-      return mantissa + this.mantissaExponentSeparator + this.transcribe(exponent).join(this.separator);
+      return mantissa + this.mantissaExponentSeparator + this.transcribe(engineering.exponent).join(this.separator);
     };
 
     CustomNotation.prototype.transcribe = function (exponent) {
@@ -1405,8 +1400,7 @@ export const ADNotations = (function (exports, Decimal, tslib) { 'use strict';
 
       for (var _i = 0, parts_1 = parts; _i < parts_1.length; _i++) {
         var part = parts_1[_i];
-        var index = BARS.indexOf(part);
-        newParts.push(index === -1 ? part : NEGATIVE_BARS[index]);
+        newParts.push(NEGATIVE_BARS[BARS.indexOf(part)]);
       }
 
       return newParts.join("");

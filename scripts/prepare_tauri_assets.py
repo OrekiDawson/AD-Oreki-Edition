@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import tempfile
 
+from font_assets import stage_fonts
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DESTINATION = ROOT / ".tauri-assets"
@@ -78,6 +80,7 @@ def prepare(wasm_path: Path) -> None:
             b'export const DEFAULT_HOSTING_CLOCK = "wasm";\n'
             b'installClientCheckpoint();\n'
         )
+        stage_fonts(staged, native=True)
         (staged / MARKER).write_text(MARKER_CONTENT, encoding="utf-8")
 
         previous = temporary_root / "previous"
