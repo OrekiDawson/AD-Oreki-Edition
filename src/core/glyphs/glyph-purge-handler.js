@@ -1,3 +1,9 @@
+// Keep the live glyph out of Vue's reactive modal state.
+function inventoryGlyphSelection(glyph) {
+  const inventoryIndex = glyph.idx;
+  return () => Glyphs.findByInventoryIndex(inventoryIndex) === glyph ? glyph : undefined;
+}
+
 // This actually deals with both sacrifice and refining, but I wasn't 100% sure what to call it
 export const GlyphSacrificeHandler = {
   // Anything scaling on sacrifice caps at this value, even though the actual sacrifice values can go higher
@@ -41,11 +47,7 @@ export const GlyphSacrificeHandler = {
       Glyphs.removeFromInventory(glyph);
       return;
     }
-    const inventoryIndex = glyph.idx;
-    Modal.glyphDelete.show({
-      // Keep the live glyph out of Vue's reactive modal state.
-      getSelectedGlyph: () => Glyphs.findByInventoryIndex(inventoryIndex) === glyph ? glyph : undefined
-    });
+    Modal.glyphDelete.show({ getSelectedGlyph: inventoryGlyphSelection(glyph) });
   },
   glyphSacrificeGain(glyph) {
     if (!this.canSacrifice || Pelle.isDoomed) return 0;
@@ -63,7 +65,7 @@ export const GlyphSacrificeHandler = {
     const toGain = this.glyphSacrificeGain(glyph);
     const askConfirmation = !force && player.options.confirmations.glyphSacrifice;
     if (askConfirmation) {
-      Modal.glyphSacrifice.show({ idx: glyph.idx, gain: toGain });
+      Modal.glyphSacrifice.show({ getSelectedGlyph: inventoryGlyphSelection(glyph) });
       return;
     }
     player.reality.glyphs.sac[glyph.type] += toGain;
@@ -126,15 +128,7 @@ export const GlyphSacrificeHandler = {
       this.refineGlyph(glyph);
       return;
     }
-    const resource = this.glyphAlchemyResource(glyph);
-    Modal.glyphRefine.show({
-      idx: glyph.idx,
-      resourceName: resource.name,
-      resourceAmount: resource.amount,
-      gain: this.glyphRefinementGain(glyph),
-      cap: resource.cap
-    });
-
+    Modal.glyphRefine.show({ getSelectedGlyph: inventoryGlyphSelection(glyph) });
   },
   refineGlyph(glyph) {
     if (Pelle.isDoomed) return;

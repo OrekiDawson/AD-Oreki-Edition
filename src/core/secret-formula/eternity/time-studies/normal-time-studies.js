@@ -62,7 +62,7 @@ export const normalTimeStudies = [
     formatEffect: value => {
       const oldVal = Decimal.pow(Decimal.log2(Replicanti.amount.clampMin(1)), 2);
       const newVal = oldVal.plus(value);
-      return formatX(newVal.div(oldVal).clampMin(1), 2, 2);
+      return formatX(newVal.clampMin(1).div(oldVal.clampMin(1)), 2, 2);
     }
   },
   {
@@ -219,7 +219,7 @@ ${formatInt(50)} 毫秒减少到 ${formatInt(1)} 毫秒`,
     cap: DC.E1E7,
     formatEffect: value => formatX(value, 2, 1),
     formula: {
-      text: "min(1.0000109<sup>x<sup>2</sup></sup>, 1e1000000)",
+      text: `min(1.0000109<sup>x<sup>2</sup></sup>, 1e${DC.E1E7.exponent})`,
       xAxis:"维度提升数量",
       x: () => DimBoost.totalBoosts,
       rangeX: [0, 1453436],
