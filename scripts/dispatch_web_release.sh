@@ -55,24 +55,36 @@ verify_unique_requests() {
   }
 }
 
-if [[ "$mode" == --plan || -z "${PLANNED_REUSE_RUN:-}" ]]; then
-  # 瞬时读取故障不能被当作没有运行，否则会重复派发。
-  matches=''
+read_with_retry() {
+  local result attempt
   for attempt in 1 2 3; do
-    if matches="$(lookup_delivery)"; then break; fi
-    sleep 5
+    if result="$("$@")"; then
+      printf '%s\n' "$result"
+      return 0
+    fi
+    if [[ "$attempt" -lt 3 ]]; then sleep 5; fi
   done
-  [[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
-  verify_unique_requests <<< "$matches"
-  intents="$(lookup_intents)"
-  pending="$(jq -c --argjson intents "$intents" --arg prefix "$title_prefix" '
+  return 1
+}
+
+verify_started_requests() {
+  local pending
+  pending="$(jq -c --argjson intents "$1" --arg prefix "$title_prefix" '
     [$intents[] | select(.status == "in_progress" or .conclusion == "neutral" or .conclusion == "stale") | .request] -
       map(.display_title | ltrimstr($prefix))
-  ' <<< "$matches")"
+  ' <<< "$2")"
   if [[ "$pending" != '[]' ]]; then
     echo "::error::仍有已登记的派发尚未出现于接收方运行列表：$pending"
-    exit 1
+    return 1
   fi
+}
+
+if [[ "$mode" == --plan || -z "${PLANNED_REUSE_RUN:-}" ]]; then
+  # 瞬时读取故障不能被当作没有运行，否则会重复派发。
+  matches="$(read_with_retry lookup_delivery)" || { echo '::error::无法查询已有发布回执'; exit 1; }
+  verify_unique_requests <<< "$matches"
+  intents="$(lookup_intents)"
+  verify_started_requests "$intents" "$matches"
   last="$(jq -c '
     map(select(.status != "completed")) |
     if length > 1 then error("同一制品有多个未终止的部署请求") else .[0] end
@@ -82,11 +94,14 @@ if [[ "$mode" == --plan || -z "${PLANNED_REUSE_RUN:-}" ]]; then
   fi
 else
   [[ "$PLANNED_REUSE_RUN" =~ ^[1-9][0-9]*$ ]]
-  last="$(gh api "repos/$PAGES_REPO/actions/runs/$PLANNED_REUSE_RUN" |
-    jq -ce --arg id "$PLANNED_REUSE_RUN" --arg prefix "$title_prefix" '
+  selected_run="$(read_with_retry gh api "repos/$PAGES_REPO/actions/runs/$PLANNED_REUSE_RUN")" || {
+    echo '::error::无法按计划中的运行 ID 查询发布回执'
+    exit 1
+  }
+  last="$(jq -ce --arg id "$PLANNED_REUSE_RUN" --arg prefix "$title_prefix" '
       select((.id | tostring) == $id and .path == ".github/workflows/deploy-static-release.yml" and
         .head_repository.id == 1357167924 and .head_branch == "main" and .event == "repository_dispatch" and
-        (.display_title | startswith($prefix)))')"
+        (.display_title | startswith($prefix)))' <<< "$selected_run")"
   if jq -e '.status == "completed" and .conclusion != "success"' <<< "$last" >/dev/null; then
     echo '::error::原定复用的部署已失败，请重新执行计划后再派发。'
     exit 1
@@ -167,8 +182,10 @@ fi
 wait_run="$(jq -r .id <<< "$last")"
 [[ "$wait_run" =~ ^[1-9][0-9]*$ ]] || { echo '::error::未找到本次部署运行'; exit 1; }
 timeout 42m gh run watch "$wait_run" --repo "$PAGES_REPO" --interval 30
-matches="$(lookup_delivery)"
+intents="$(read_with_retry lookup_intents)" || { echo '::error::无法核对终态派发登记'; exit 1; }
+matches="$(read_with_retry lookup_delivery)" || { echo '::error::无法查询终态发布回执'; exit 1; }
 verify_unique_requests <<< "$matches"
+verify_started_requests "$intents" "$matches"
 last="$(jq -ec --arg id "$wait_run" '
   select(any(.[]; (.id | tostring) == $id) and all(.[]; .status == "completed")) |
   max_by(.id) | select(.conclusion == "success")

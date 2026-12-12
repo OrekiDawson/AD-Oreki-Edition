@@ -226,6 +226,12 @@ gh() {
         printf 'read\n' >> cleanup_attempts
         return 1
       fi
+      if [[ "$DELIVERY_MODE" == 迟到的发送登记 && -e watched ]]; then
+        jq -cn --arg name "Pages deployment request $ARTIFACT_ID" --arg sha "$SHA" '
+          [{check_runs:[{id:211,app:{id:15368},head_sha:$sha,name:$name,
+            external_id:"99-3",status:"in_progress",conclusion:null}]}]'
+        return
+      fi
       if [[ -e 派发登记.jsonl ]]; then
         jq -cs '[{check_runs:.}]' 派发登记.jsonl
       else
@@ -328,6 +334,13 @@ gh() {
     *"/actions/runs/123"|*"/actions/runs/125")
       local id request_id='99-2' status='completed' conclusion='success'
       id="$(basename "$2")"
+      if [[ "$DELIVERY_MODE" == 计划内复核暂时失败 || "$DELIVERY_MODE" == 计划内复核持续失败 ]]; then
+        printf 'read\n' >> 精确运行查询
+        if [[ "$DELIVERY_MODE" == 计划内复核持续失败 || ! -e checked ]]; then
+          touch checked
+          return 1
+        fi
+      fi
       if [[ "$id" == 125 ]]; then request_id='99-3'; status='in_progress'; conclusion=''; fi
       if [[ "$DELIVERY_MODE" == 计划内复用部署失败 ]]; then conclusion='failure'; fi
       jq -cn --argjson id "$id" --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" \
@@ -379,16 +392,16 @@ sleep() { :; }
     assert.ifError(plan.error);
     if (plan.status !== 0) return plan;
     const result = Object.fromEntries(readFileSync(planOutput, "utf8").trim().split("\n").map(row => row.split("=")));
-    const delivery = run("--deliver", {
+    const 派发执行结果 = run("--deliver", {
       ...env, PLANNED_REUSE_RUN: result.reuse_run ?? "",
       APPROVAL_UPLOADED: result.required === "true" && approvalAvailable ? "500" : "",
     });
-    assert.ifError(delivery.error);
-    return delivery;
+    assert.ifError(派发执行结果.error);
+    return 派发执行结果;
   };
   const clearDelivery = () => {
     for (const name of ["dispatched", "watched", "checked", "派发登记.jsonl", "sends", "receiver_visible",
-      "interrupted", "rejected", "request-payload", "receipt_downloaded", "cleanup_attempts"]) {
+      "interrupted", "rejected", "request-payload", "receipt_downloaded", "cleanup_attempts", "精确运行查询"]) {
       rmSync(join(workspace, name), { force: true });
     }
   };
@@ -452,6 +465,23 @@ sleep() { :; }
   assert.notEqual(failedReuse.status, 0);
   assert.match(failedReuse.stdout, /原定复用的部署已失败/);
   assert.equal(existsSync(join(workspace, "dispatched")), false);
+
+  for (const scenario of ["计划内复核暂时失败", "计划内复核持续失败"]) {
+    clearDelivery();
+    const result = runDelivery(scenario);
+    const recovered = scenario === "计划内复核暂时失败";
+    assert.equal(result.status === 0, recovered, result.stderr + result.stdout);
+    assert.equal(readFileSync(join(workspace, "精确运行查询"), "utf8"), "read\n".repeat(recovered ? 2 : 3));
+    assert.equal(existsSync(join(workspace, "dispatched")), false);
+    assert.equal(existsSync(output), recovered);
+  }
+  clearDelivery();
+  const lateIntent = runDelivery("迟到的发送登记");
+  assert.notEqual(lateIntent.status, 0);
+  assert.match(lateIntent.stdout, /已登记的派发尚未出现于接收方运行列表.*99-3/);
+  assert.equal(existsSync(join(workspace, "receipt_downloaded")), false);
+  assert.equal(existsSync(join(workspace, "dispatched")), false);
+  assert.equal(existsSync(output), false);
 
   clearDelivery();
   const pending = runDelivery("接收回执延迟");
