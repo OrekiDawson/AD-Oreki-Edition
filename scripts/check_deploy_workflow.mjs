@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const deploy = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
+const dispatch = readFileSync(new URL("./dispatch_web_release.sh", import.meta.url), "utf8");
 assert.match(deploy, /approved_sha:/);
 assert.match(deploy, /workflow_run:\s+workflows: \[Web 持续集成, Web 静态制品验证, Web 云端真实新档长跑, 核验 Kody 审查\]/);
 assert.match(deploy, /github\.event\.workflow_run\.event == 'push'/);
@@ -26,11 +27,13 @@ assert.match(deploy, /^  dispatch:\n    name: [^\n]+\n    needs: gate\n    if: n
 assert.match(deploy, /environment: web-production/);
 assert.match(deploy, /^        id: acceptance\n        if: steps\.ci\.outputs\.sha != ''\n        env:\n(?:          .+\n)+        run: bash scripts\/check_web_release_acceptance\.sh$/m);
 assert.match(deploy, /actions\/create-github-app-token@/);
-assert.match(deploy, /approved-static-deployment/);
-assert.match(deploy, /artifact_digest:\$digest/);
-assert.match(deploy, /build_run_id:\$build/);
-assert.match(deploy, /ci_run_id:\$ci/);
-assert.match(deploy, /delivery_key:\$key/);
+assert.match(deploy, /id: upload_approval\n        if: steps\.plan\.outputs\.required == 'true'/);
+assert.match(deploy, /APPROVAL_UPLOADED: \$\{\{ steps\.upload_approval\.outputs\.artifact-id \}\}/);
+assert.match(dispatch, /approved-static-deployment/);
+assert.match(dispatch, /artifact_digest:\$digest/);
+assert.match(dispatch, /build_run_id:\$build/);
+assert.match(dispatch, /ci_run_id:\$ci/);
+assert.match(dispatch, /delivery_key:\$key/);
 assert.match(deploy, /^          repositories: OrekiDawson\.github\.io$/m);
 assert.match(deploy, /^          PAGES_REPO: OrekiDawson\/OrekiDawson\.github\.io$/m);
 assert.doesNotMatch(deploy, /per_page=1\b|PAGES_DEPLOY_TOKEN/);
@@ -211,11 +214,7 @@ try {
     assert.equal(readFileSync(output, "utf8"), accepted);
   }
 
-  const deliveryShell = deploy.split('        id: delivery\n')[1].split('      - uses: actions/checkout')[0]
-    .split('        run: |\n')[1].replace(/^ {10}/gm, "");
-  const approvalShell = deploy.split('      - name: 写入精确的 Pages 派发批准\n')[1]
-    .split('      - name: 保存不可变的 Pages 派发批准\n')[0]
-    .split('        run: |\n')[1].replace(/^ {10}/gm, "");
+  writeFileSync(join(workspace, "dispatch-web-release.sh"), dispatch);
   const fakeActions = String.raw`
 gh() {
   case "$*" in
@@ -350,16 +349,22 @@ gh() {
 timeout() { shift; "$@"; }
 sleep() { :; }
 `;
-  const runDelivery = (scenario, attempt = "1") => {
+  const runDelivery = (scenario, attempt = "1", approvalAvailable = true) => {
     rmSync(output, { force: true });
+    rmSync(join(workspace, "plan-output"), { force: true });
+    rmSync(join(workspace, "pages-dispatch-approval.json"), { force: true });
     const delivery = spawnSync("bash", ["-s"], {
       cwd: workspace,
-      input: `${fakeActions}\n${approvalShell}\n${deliveryShell}`,
+      input: `${fakeActions}
+        ( GITHUB_OUTPUT=plan-output; source ./dispatch-web-release.sh --plan ) || exit $?
+        if [[ -e plan-output && "$APPROVAL_AVAILABLE" == true ]]; then export APPROVAL_UPLOADED=500; fi
+        source ./dispatch-web-release.sh --deliver`,
       env: {
         ...process.env, GH_TOKEN: "receiver-fixture", SOURCE_TOKEN: "source-fixture", SHA: tested, TESTED_WASM: wasmSha256,
         GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: attempt, PAGES_REPO: "OrekiDawson/OrekiDawson.github.io",
         GITHUB_REPOSITORY: "OrekiDawson/Antimatter-Dimensions-Hyperfast", CI_RUN: "89", BUILD_RUN: "45", ARTIFACT_ID: "46",
         ARTIFACT_DIGEST: `sha256:${"a".repeat(64)}`, VERSION: "1.2.3", DELIVERY_MODE: scenario,
+        APPROVAL_AVAILABLE: String(approvalAvailable),
         RUNNER_TEMP: ".", GITHUB_OUTPUT: "output", GITHUB_STEP_SUMMARY: "summary",
       },
       encoding: "utf8",
@@ -405,7 +410,23 @@ sleep() { :; }
       assert.equal(payload.request_id, "100-1");
       assert.deepEqual(payload, JSON.parse(readFileSync(join(workspace, "pages-dispatch-approval.json"), "utf8")));
     }
+    if (scenario === "existing" || scenario === "历史成功仍有部署") {
+      assert.equal(existsSync(join(workspace, "plan-output")), false);
+      assert.equal(existsSync(join(workspace, "pages-dispatch-approval.json")), false);
+    }
   }
+  clearDelivery();
+  const missingApproval = runDelivery("fresh", "1", false);
+  assert.notEqual(missingApproval.status, 0);
+  assert.match(missingApproval.stdout, /本次尝试没有已上传的批准/);
+  assert.equal(existsSync(join(workspace, "派发登记.jsonl")), false);
+  assert.equal(existsSync(join(workspace, "dispatched")), false);
+
+  clearDelivery();
+  const existingWithoutUpload = runDelivery("existing", "1", false);
+  assert.equal(existingWithoutUpload.status, 0, existingWithoutUpload.stderr);
+  assert.equal(existsSync(join(workspace, "plan-output")), false);
+
   clearDelivery();
   const pending = runDelivery("接收回执延迟");
   assert.notEqual(pending.status, 0);
