@@ -81,8 +81,7 @@ export default {
       if (oldVal === newVal) return "（无变化）";
       return `${applyFn(oldVal)} ➜ ${applyFn(newVal)}`;
     },
-    importFilter(event) {
-      if (event?.isComposing || event?.keyCode === 229) return;
+    importFilter() {
       if (this.parsedSettings === null) return;
       this.emitClose();
       player.reality.glyphs.filter = this.parsedSettings;
@@ -102,8 +101,8 @@ export default {
       v-model="input"
       type="text"
       class="c-modal-input c-modal-import__input"
-      @keydown.enter="importFilter"
-      @keyup.esc="emitClose"
+      @keydown.enter="!isCompositionKey($event) && importFilter()"
+      @keyup.esc="!isCompositionKey($event) && emitClose()"
     >
     <div class="c-modal-import__save-info">
       <div v-if="!input" />

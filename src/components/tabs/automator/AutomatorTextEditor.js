@@ -1,3 +1,5 @@
+import { isCompositionKey } from "../../../utility/ime-keys.js";
+
 export default {
   name: "AutomatorTextEditor",
   props: {
@@ -147,6 +149,7 @@ export const AutomatorTextUI = {
       if (event.origin === "undo") event.cancel();
     });
     this.editor.on("keydown", (editor, event) => {
+      if (isCompositionKey(event)) return;
       const key = event.key;
       if (event.ctrlKey && ["z", "y"].includes(key)) {
         if (key === "z") AutomatorData.undoScriptEdit();

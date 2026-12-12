@@ -61,7 +61,7 @@ export default {
       v-model="input"
       type="text"
       class="c-modal-input c-modal-hard-reset__input"
-      @keyup.esc="emitClose"
+      @keyup.esc="!isCompositionKey($event) && emitClose()"
     >
     <div class="c-modal-hard-reset-info">
       <div
