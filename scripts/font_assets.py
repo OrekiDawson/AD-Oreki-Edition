@@ -49,6 +49,7 @@ OPEN_STYLESHEET = Path("public/stylesheets/oreki-open-fonts.css")
 NATIVE_STYLESHEET = Path("public/stylesheets/oreki-native-fonts.css")
 HTML_INSERTION_POINT = '  <link rel="stylesheet" href="./public/stylesheets/oreki-typography.css">\n'
 DOWNLOAD_SETUP_SECONDS = 30
+MIN_DOWNLOAD_SECONDS = 300
 MAX_DOWNLOAD_SECONDS = 600
 MIN_DOWNLOAD_BYTES_PER_SECOND = 512 * 1024
 READ_TIMEOUT_SECONDS = 15
@@ -62,7 +63,8 @@ def verify(path: Path, expected: str) -> None:
 
 
 def download(destination: Path, url: str, expected_size: int) -> None:
-    budget = min(MAX_DOWNLOAD_SECONDS, DOWNLOAD_SETUP_SECONDS + expected_size / MIN_DOWNLOAD_BYTES_PER_SECOND)
+    scaled_budget = DOWNLOAD_SETUP_SECONDS + expected_size / MIN_DOWNLOAD_BYTES_PER_SECOND
+    budget = min(MAX_DOWNLOAD_SECONDS, max(MIN_DOWNLOAD_SECONDS, scaled_budget))
     deadline = monotonic() + budget
     request = Request(url, headers={"Accept-Encoding": "identity"})
     with urlopen(request, timeout=READ_TIMEOUT_SECONDS) as response, destination.open("wb") as output:

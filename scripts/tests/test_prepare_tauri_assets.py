@@ -49,6 +49,17 @@ class FontDownloadTest(unittest.TestCase):
                 font_assets.download(output, "https://example.invalid/font", 227_880_072)
             self.assertEqual(output.read_bytes(), b"abc")
 
+    def test_web_noto_font_allows_one_megabit_per_second(self):
+        size = font_assets.OPEN_FILES["NotoSansCJKsc-Regular.otf"][2]
+        response = BytesIO(b"a" * size)
+        response.headers = {"Content-Length": str(size)}
+        times = [0] + [131 + tick / 256 for tick in range(256)]
+        with (tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response),
+              patch.object(font_assets, "monotonic", side_effect=times)):
+            output = Path(directory) / "font.part"
+            font_assets.download(output, "https://example.invalid/font", size)
+            self.assertEqual(output.stat().st_size, size)
+
 
 class PrepareTauriAssetsTest(unittest.TestCase):
     def setUp(self):
