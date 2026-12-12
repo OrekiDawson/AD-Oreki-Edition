@@ -684,7 +684,11 @@ test("现实弹窗一帧生成一次并按实际可选符文刷新预览", async
       return [false, true].map(startOwned => {
         if (startOwned) player.reality.perks.add(Perk.firstPerk.id);
         const expectedGlyphs = GlyphSelection.upcomingGlyphs;
-        widget.glyphs = expectedGlyphs.map(glyph => ({ ...glyph, level: glyph.level - 1 }));
+        widget.glyphs = expectedGlyphs.map(glyph => ({
+          ...glyph,
+          level: glyph.level - 1,
+          effects: glyph.effects === 0 ? 1 : 0,
+        }));
         const previews = widget.glyphs.slice();
         let generations = 0;
         GlyphSelection.glyphList = function(...args) {
@@ -726,14 +730,13 @@ test("莱特拉按钮可用键盘打开确认，毁灭状态仍拒绝", async ({
     await expect.poll(() => page.evaluate(() => Modal.celestials.isOpen)).toBe(true);
     await page.evaluate(() => Modal.hideAll());
   }
-  await page.evaluate(async () => {
-    player.celestials.pelle.doomed = true;
-    GameUI.update();
-    await GameUI.flushPromise;
-  });
   await action.focus();
-  await action.press("Enter");
-  expect(await page.evaluate(() => Modal.celestials.isOpen)).toBe(false);
+  const openedBeforeRefresh = await action.evaluate(button => {
+    player.celestials.pelle.doomed = true;
+    button.click();
+    return Modal.celestials.isOpen;
+  });
+  expect(openedBeforeRefresh).toBe(false);
 });
 
 test("佩勒升级按钮的文案对应下一次操作", async ({ page }) => {
