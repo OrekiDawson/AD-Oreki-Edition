@@ -655,12 +655,14 @@ export const OrekiEternityAutomation = {
    */
   buyEcStudiesAndStart() {
     try {
-      // 生效的原版膨胀复兴仍要求末行研究。EC10 首次结算能解锁这条支路。
       if (player.challenge.eternity.unlocked === 0 && !EternityChallenge.isRunning &&
-          PlayerProgress.realityUnlocked() && Perk.bypassECDilation.canBeApplied &&
-          !PlayerProgress.dilationUnlocked() && EternityChallenge(10).completions === 0) {
-        const dilationPrerequisite = TimeStudy.eternityChallenge(10);
-        if (dilationPrerequisite.canBeBought) dilationPrerequisite.purchase(true);
+          EternityChallenge(10).completions === 0) {
+        // 首次现实前，EC10 的奖励能帮助推进 EC7 的第二档；现实后，EC10 解锁膨胀复兴所需的末行研究。
+        const needsEc10 = PlayerProgress.realityUnlocked()
+          ? Perk.bypassECDilation.canBeApplied && !PlayerProgress.dilationUnlocked()
+          : EternityChallenge(7).completions === 1;
+        const ec10Study = TimeStudy.eternityChallenge(10);
+        if (needsEc10 && ec10Study.canBeBought) ec10Study.purchase(true);
       }
 
       // 首次现实前，先完成能解锁研究 181 的 EC3，再由调度器主动买入 EC7 和 EC9。

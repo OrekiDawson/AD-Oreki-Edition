@@ -1860,19 +1860,19 @@ test("原版膨胀复兴只免除其法定挑战前置，保留研究和花费",
   assert.deepEqual(sandbox.stage, { perk: true, prerequisites: true, budget: 0, paid: 5000, bought: true });
 });
 
-test("已购膨胀复兴时优先完成末行研究所需的合法 EC10", () => {
+test("按阶段优先进入已满足条件的 EC10", () => {
   const source = readFileSync(new URL("../../src/core/oreki-eternity-automation.js", import.meta.url), "utf8")
     .replace(/^import .*;\r?$/gm, "").replace(/^export const OrekiEternityAutomation/m, "const OrekiEternityAutomation");
 
   const tryChallenges = overrides => {
     const state = {
-      current: 0, unlocked: 0, completed10: 0, eligible10: true, perk: true,
+      current: 0, unlocked: 0, completed7: 0, completed10: 0, eligible10: true, perk: true,
       afterReality: true, dilation: false, balance: 600, allowStart: true, ...overrides,
     };
     const actions = [];
     const challenges = id => ({
       get isUnlocked() { return state.unlocked === id; },
-      completions: id === 10 ? state.completed10 : 0,
+      completions: ({ 7: state.completed7, 10: state.completed10 })[id] ?? 0,
       maxCompletions: 5,
       start(auto) {
         assert.equal(auto, true);
@@ -1921,6 +1921,16 @@ test("已购膨胀复兴时优先完成末行研究所需的合法 EC10", () => 
     const fallback = tryChallenges(state);
     assert.deepEqual(fallback.actions, [["购买", 4], ["进入", 4]], JSON.stringify(state));
   }
+
+  const beforeReality = { afterReality: false, completed7: 1, perk: false };
+  const earlyEc10 = tryChallenges(beforeReality);
+  assert.deepEqual(earlyEc10.actions, [["购买", 10], ["进入", 10]]);
+  assert.equal(earlyEc10.state.completed10, 0);
+  for (const unavailable of [{ completed7: 2 }, { eligible10: false }, { completed10: 1 }, { balance: 549 }]) {
+    assert.deepEqual(tryChallenges({ ...beforeReality, ...unavailable }).actions, [["购买", 4], ["进入", 4]]);
+  }
+  assert.deepEqual(tryChallenges({ ...beforeReality, current: 7, unlocked: 7 }).actions, []);
+  assert.deepEqual(tryChallenges({ ...beforeReality, unlocked: 7 }).actions, [["进入", 7]]);
 
   const running = tryChallenges({ current: 4, unlocked: 4 });
   assert.deepEqual(running.actions, []);
