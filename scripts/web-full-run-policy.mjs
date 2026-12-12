@@ -206,13 +206,14 @@ export function readPersistedEndgameBaseline() {
     throw new Error("终局未在当前游戏槽位持久化");
   }
   const currentTotal = player.celestials.pelle.records.totalAntimatter;
-  if (!Decimal.gte(stored.celestials.pelle.records.totalAntimatter, currentTotal)) {
+  const storedTotal = new Decimal(stored.celestials.pelle.records.totalAntimatter);
+  if (!storedTotal.gte(currentTotal)) {
     throw new Error("当前槽位写盘的佩勒累计反物质落后于重载前游戏状态");
   }
   return {
     slot: root.current,
     createdAt: stored.records.gameCreatedTime,
-    pelleTotalAntimatter: currentTotal.toString(),
+    pelleTotalAntimatter: storedTotal.toString(),
   };
 }
 

@@ -409,6 +409,10 @@ test("终局旧落盘值低于同一存档重载前的真实值时拒绝通过",
   assert.equal(baseline.slot, 1);
   assert.equal(baseline.createdAt, 42);
   assert.equal(baseline.pelleTotalAntimatter, currentTotal.toString());
+  stored.celestials.pelle.records.totalAntimatter = "3e8999999999999999";
+  const newerDiskValue = probe.runInNewContext(context).pelleTotalAntimatter;
+  assert.ok(new Decimal(stored.celestials.pelle.records.totalAntimatter).eq(newerDiskValue));
+  assert.equal(currentTotal.gte(newerDiskValue), false);
 });
 
 test("运行错误必须覆盖 GAMEEND-PASS", () => {
