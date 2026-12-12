@@ -1,0 +1,124 @@
+name: 游戏依赖验证
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - package.json
+      - package-lock.json
+      - crates/**/Cargo.toml
+      - crates/**/Cargo.lock
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - deny.toml
+      - scripts/check-npm-dependencies.mjs
+      - scripts/tests/npm-dependencies.test.mjs
+      - .github/dependabot.yml
+      - .github/workflows/dependency-validation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    name: 查明依赖变更范围
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      npm: ${{ steps.paths.outputs.npm }}
+      core: ${{ steps.paths.outputs.core }}
+      tauri: ${{ steps.paths.outputs.tauri }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          all=false
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            all=true
+          else
+            [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+            git diff --no-renames --name-only "$BASE_SHA" HEAD > "$RUNNER_TEMP/dependency-paths"
+            if grep -Eq '^(deny\.toml|\.github/dependabot\.yml|\.github/workflows/dependency-validation\.yml)$' "$RUNNER_TEMP/dependency-paths"; then
+              all=true
+            fi
+          fi
+          for entry in npm core tauri; do
+            case "$entry" in
+              npm) pattern='^(package(-lock)?\.json|scripts/(check-npm-dependencies\.mjs|tests/npm-dependencies\.test\.mjs))$' ;;
+              core) pattern='^crates/oreki-core/Cargo\.(toml|lock)$' ;;
+              tauri) pattern='^src-tauri/Cargo\.(toml|lock)$' ;;
+            esac
+            if [[ "$all" == true ]] || grep -Eq "$pattern" "$RUNNER_TEMP/dependency-paths"; then
+              echo "$entry=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$entry=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+  npm:
+    name: npm 安全与许可证
+    needs: scope
+    if: needs.scope.outputs.npm == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+      - name: 审计锁文件及依赖许可证
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/base-package-lock.json"
+          if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA:package-lock.json"; then
+            git show "$BASE_SHA:package-lock.json" > "$base"
+          else
+            printf '%s\n' '{"lockfileVersion":3,"packages":{"":{}}}' > "$base"
+          fi
+          node --test scripts/tests/npm-dependencies.test.mjs
+          node scripts/check-npm-dependencies.mjs "$base" package-lock.json
+          npm audit --ignore-scripts --audit-level=high --registry=https://registry.npmjs.org
+  cargo:
+    name: Cargo 安全与许可证 (${{ matrix.package }})
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: 共享核心
+            manifest: crates/oreki-core/Cargo.toml
+            scope: core
+          - package: Tauri
+            manifest: src-tauri/Cargo.toml
+            scope: tauri
+    steps:
+      - uses: actions/checkout@v7
+        if: needs.scope.outputs[matrix.scope] == 'true'
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        if: needs.scope.outputs[matrix.scope] == 'true'
+        with:
+          manifest-path: ${{ matrix.manifest }}
+          rust-version: '1.92'
+          arguments: --locked --config deny.toml
+          command: check
+          command-arguments: advisories licenses sources
+      - name: 此清单没有相关变更
+        if: needs.scope.outputs[matrix.scope] == 'false'
+        run: echo "依赖核验不适用"
