@@ -8,9 +8,19 @@ for (const [label, layout] of [
     test.use(layout);
 
     test("启动及关于界面显示极速版品牌和原作者归属", async ({ page }, testInfo) => {
-      await page.goto("/");
-      await expect(page.locator("#loading")).toContainText("反物质维度：极速版");
-      await expect(page.locator("#loading")).toBeHidden();
+      const 游戏入口许可 = Promise.withResolvers();
+      await page.route("**/src/main.js", async route => {
+        await 游戏入口许可.promise;
+        await route.continue();
+      });
+      const 加载页 = page.locator("#loading");
+      try {
+        await page.goto("/", { waitUntil: "commit" });
+        await expect(加载页.getByText("反物质维度：极速版", { exact: true })).toBeVisible();
+      } finally {
+        游戏入口许可.resolve();
+      }
+      await expect(加载页).toBeHidden();
       await expect(page.locator("#ui")).toBeVisible();
       await expect(page).toHaveTitle(/Antimatter Dimensions: Hyperfast/);
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Antimatter Dimensions: Hyperfast/);
@@ -24,6 +34,12 @@ for (const [label, layout] of [
       await expect(about).toContainText("Hevipelle");
       await expect(about).toContainText("非官方 MOD");
       await expect(about).toBeInViewport({ ratio: 1 });
+      const 主工程链接 = about.getByRole("link", { name: "极速版主工程", exact: true });
+      await expect(主工程链接).toHaveAttribute("href", "https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast");
+      await expect(主工程链接).toHaveAttribute("target", "_blank");
+      await expect(主工程链接).toHaveAttribute("rel", "noopener noreferrer");
+      await expect(about.getByRole("link", { name: "Antimatter Dimensions", exact: true }))
+        .toHaveAttribute("href", "https://ivark.github.io/AntimatterDimensions/");
       const links = about.locator(".c-socials--icon__wrapper");
       await expect(links).toHaveCount(8);
       const container = await about.boundingBox();

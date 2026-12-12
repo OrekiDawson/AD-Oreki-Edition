@@ -34,7 +34,7 @@ export default {
       游戏采用渐进式分层玩法，包含多重声望系统。“游戏帮助”按钮提供进度攻略指南。
       <br>
       <br>
-      <span lang="en">Antimatter Dimensions: Hyperfast</span>（AD Hyperfast）是基于<a href="https://ivark.github.io/AntimatterDimensions/"> Antimatter Dimensions </a>的非官方 MOD。可在<a href="https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast">极速版主工程</a>查看源码与更新。中文内容沿用安卓版译文并持续补充。
+      <span lang="en">Antimatter Dimensions: Hyperfast</span>（AD Hyperfast）是基于<a href="https://ivark.github.io/AntimatterDimensions/" target="_blank" rel="noopener noreferrer"> Antimatter Dimensions </a>的非官方 MOD。可在<a href="https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast" target="_blank" rel="noopener noreferrer">极速版主工程</a>查看源码与更新。中文内容沿用安卓版译文并持续补充。
       <br>
       <br>
       特别感谢安卓版翻译者对反物质维度中文社区做出的贡献。
