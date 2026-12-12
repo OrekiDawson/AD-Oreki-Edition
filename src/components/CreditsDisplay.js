@@ -29,7 +29,7 @@ export default {
       class="c-credits-header"
       data-v-credits-display
     >
-      反物质维度
+      反物质维度：极速版
     </h1>
 
     <div

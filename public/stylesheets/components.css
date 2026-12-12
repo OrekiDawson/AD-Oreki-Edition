@@ -1355,9 +1355,17 @@ AutobuyerBox components will always render in page order regardless of internal 
 }
 
 .l-credits-modal[data-v-credits-modal] {
-  /* stylelint-disable-next-line unit-allowed-list */
-  width: calc(100vw - 60vh);
-  min-width: 70rem;
+  box-sizing: border-box;
+  width: min(70rem, calc(100vw - 2rem));
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.c-credits-modal[data-v-credits-modal] .c-modal__title {
+  position: static;
+  width: auto;
+  padding-inline: 3rem;
 }
 
 .c-credits-modal[data-v-credits-modal] {
@@ -1365,9 +1373,8 @@ AutobuyerBox components will always render in page order regardless of internal 
 }
 
 .c-credits-modal__body[data-v-credits-modal] {
-  overflow-y: scroll;
-  /* stylelint-disable-next-line unit-allowed-list */
-  height: 60vh;
+  overflow-y: auto;
+  max-height: 60dvh;
 }
 
 .o-blob-background[data-v-blob-background] {

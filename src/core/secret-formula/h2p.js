@@ -48,7 +48,7 @@ export const h2p = {
     {
       name: "本版本的改动",
       info: () => `
-本版本（AD: Oreki Edition）默认以 ${formatX(getGlobalSpeedFactorRaw())} 的全局速度运行。这个倍率称为<b>全局速度倍率</b>，可在「选项 → 游戏性」中随时修改（默认 ${formatInt(GameSpeed.defaultFactor)}×，范围 ${formatInt(GameSpeed.min)}× ~ ${formatInt(GameSpeed.max)}×），修改后立即生效并独立保存，<b>不会</b>随存档重置或导入而丢失。<br>
+反物质维度：极速版（AD Hyperfast）默认以 ${formatX(getGlobalSpeedFactorRaw())} 的全局速度运行。这个倍率称为<b>全局速度倍率</b>，可在「选项 → 游戏性」中随时修改（默认 ${formatInt(GameSpeed.defaultFactor)}×，范围 ${formatInt(GameSpeed.min)}× ~ ${formatInt(GameSpeed.max)}×），修改后立即生效并独立保存，<b>不会</b>随存档重置或导入而丢失。<br>
 <br>
 为避免混淆，下文用「现实时间」表示不受加速影响、与真实时钟一致的时间；用「游戏时间」表示被加速后的游戏内时间。<br>
 <br>
