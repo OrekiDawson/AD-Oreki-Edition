@@ -604,6 +604,7 @@ test("现实等待遵守绝对时限并识别全部深层挑战的进展", () =>
   let now = 1_000;
   let dilation = false;
   let realities = 59;
+  let realityAvailable = false;
   const completions = new Map();
   const automation = vm.runInNewContext(`${moduleSource}\nOrekiDilationAutomation;`, {
     Date: { now: () => now },
@@ -624,7 +625,8 @@ test("现实等待遵守绝对时限并识别全部深层挑战的进展", () =>
       return { completions: completed, isFullyCompleted: completed === 5 };
     },
     Perk: { bypassECDilation: { canBeApplied: false } },
-    PlayerProgress: { dilationUnlocked: () => dilation },
+    PlayerProgress: { dilationUnlocked: () => dilation, realityUnlocked: () => realities > 0 },
+    isRealityAvailable: () => realityAvailable,
   });
   assert.equal(automation.hold, true);
   now += 44_000;
@@ -657,6 +659,17 @@ test("现实等待遵守绝对时限并识别全部深层挑战的进展", () =>
   now += 80_000;
   assert.equal(automation.hold, false, "没有新的挑战完成应结束等待");
   assert.equal(automation._lastRelease, "stall");
+
+  now += 30_000;
+  realities = 0;
+  completions.set(11, 5);
+  automation._earlyHoldUsedMs = 0;
+  assert.equal(automation.hold, true, "首次现实尚未满足条件时继续保护合法进度");
+  realityAvailable = true;
+  assert.equal(automation.hold, false, "符合原版条件时将第一次结算机会还给现实调度");
+  assert.equal(automation._lastRelease, "first-reality-ready");
+  realities = 1;
+  assert.equal(automation.hold, true, "完成首次现实后保持既有的深层保护");
 });
 
 test("佩勒快速复制只保留购买星系重置之后的增长", () => {

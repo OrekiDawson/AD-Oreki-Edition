@@ -185,6 +185,8 @@ export const OrekiDilationAutomation = {
     try {
       if (!player.auto.autobuyersOn) return this._release("off");
       if (Pelle.isDoomed) return this._release("pelle");
+      // 深层挑战保护的是现实后会重置的进度。首次现实满足原版结算条件后，先取得第一次现实奖励。
+      if (!PlayerProgress.realityUnlocked() && isRealityAvailable()) return this._release("first-reality-ready");
       // [Oreki R50] 原来这里是 `if (VUnlocks...isUnlocked) release("v-unlocked")`。
       // 那是**第二个死锁**：V 解锁后本模块整体停机，但 IU25（解锁佩勒）的
       // `checkRequirement`（imaginary-upgrades.js:362-363）要求

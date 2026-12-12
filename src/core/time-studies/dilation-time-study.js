@@ -7,6 +7,7 @@ import { isOrekiBootstrapRun } from "../oreki-bootstrap.js";
  * 依据见下面 `cost` getter 里的实测说明。
  */
 const OREKI_DILATION_TT_DIVISOR = 1000;
+const OREKI_FIRST_REALITY_DS5_TT_COST = 600_000;
 
 export class DilationTimeStudyState extends TimeStudyState {
   constructor(config) {
@@ -46,6 +47,9 @@ export class DilationTimeStudyState extends TimeStudyState {
     // 但永久标志永远为 true → 这一遍要用原版 1000 倍 TT 成本，也就是上面实测
     // 证明不可达的那套。改用 `isOrekiBootstrapRun()`：每次现实后窗口自动重开。
     if (isOrekiBootstrapRun() && typeof base === "number") {
+      // 真实首次现实前的存档已买齐研究 1～4，时间之理约 62 万。
+      // 第 5 项保留第七时间维度研究前置和实际扣费，并按该段可取得的时间之理校准。
+      if (this.id === 5 && !PlayerProgress.realityUnlocked()) return OREKI_FIRST_REALITY_DS5_TT_COST;
       return Math.max(1, Math.floor(base / OREKI_DILATION_TT_DIVISOR));
     }
     return base;
