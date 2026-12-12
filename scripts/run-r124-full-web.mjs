@@ -22,6 +22,8 @@ import {
   recordContinuityCheck,
   recordOfflineProgress,
   recordPageContinuity,
+  readPersistedEndgameBaseline,
+  verifyReloadWithPageErrors,
   quarantineRuntimeGates,
   validateRunnerOptions,
 } from "./web-full-run-policy.mjs";
@@ -675,6 +677,28 @@ async function recordMissedReality(checkpoint) {
   return { wallSeconds: checkpoint.wallSeconds, realities: 0 };
 }
 
+async function verifyWebEndgameReload() {
+  let saved = null;
+  try {
+    saved = await readPage(readPersistedEndgameBaseline);
+    await page.reload({ waitUntil: "domcontentloaded", timeout: 30_000 });
+    await page.waitForFunction(() => window.__r124?.birth && window.GameStorage?.saves && window.GameEnd,
+      null, { timeout: 30_000 });
+    const restored = await readPage(expected => {
+      const { player, GameStorage, GameEnd } = window;
+      return {
+        sameSlot: GameStorage.currentSlot === expected.slot && GameStorage.saves[expected.slot] === player,
+        sameSave: player.records.gameCreatedTime === expected.createdAt,
+        completed: player.isGameEnd === true && GameEnd.hasReachedOriginalEnd === true,
+        preservedProgress: player.celestials.pelle.records.totalAntimatter.gte(expected.pelleTotalAntimatter),
+      };
+    }, saved);
+    return { status: Object.values(restored).every(value => value === true) ? "PASS" : "FAIL", saved, restored };
+  } catch (error) {
+    return { status: "FAIL", saved, reason: String(error?.message || error) };
+  }
+}
+
 async function main() {
   validateRunnerOptions({
     maxMinutes: MAX_MIN,
@@ -772,7 +796,8 @@ async function main() {
       realityDeadlineSeconds: REALITY_STAGE_DEADLINE_SECONDS,
     });
   }
-  page.on("pageerror", error => summary.runtimeErrors.push(`pageerror: ${error.message}`));
+  const recordRunPageError = error => summary.runtimeErrors.push(`pageerror: ${error.message}`);
+  page.on("pageerror", recordRunPageError);
   page.on("console", message => {
     if (message.type() === "error") summary.consoleErrors.push(message.text());
   });
@@ -876,6 +901,14 @@ async function main() {
   现实观测 ??= await recordMissedReality(final.missedReality);
   await persistCheckpoint("运行结束");
   const gameEnd = final.events.some(event => event.key === "gameEnd");
+  await screenshot("结束");
+  if (!androidDevice && gameEnd &&
+      summary.confirm.observedSeconds >= CONFIRM_SEC && summary.confirm.regressions === 0 &&
+      summary.runtimeErrors.length === 0) {
+    page.off("pageerror", recordRunPageError);
+    summary.confirm.postEndgameReload = await verifyReloadWithPageErrors(page, verifyWebEndgameReload);
+    log("重载实际终局存档", JSON.stringify(summary.confirm.postEndgameReload));
+  }
   summary.timing.totalWallSeconds = wallSeconds();
   summary.timing.endIso = iso();
   summary.gates = buildGateSummary({
@@ -886,10 +919,10 @@ async function main() {
     confirmSeconds: summary.confirm.observedSeconds,
     requiredConfirmSeconds: CONFIRM_SEC,
     confirmRegressions: summary.confirm.regressions,
+    postEndgameReload: summary.confirm.postEndgameReload?.status,
     firstRealityWallSeconds: summary.timing.firstRealityWallSeconds,
     realityObservation: 现实观测,
   });
-  await screenshot("结束");
   summary.gates = quarantineRuntimeGates(summary.gates, summary.runtimeErrors.length);
   summary.result = overallResult(summary.gates, {
     gameEnd,
@@ -907,7 +940,9 @@ async function main() {
     "TIMEOUT-FAIL": "180 分钟真实墙钟内未达到游戏终局",
     "GAMEEND-FAIL": "游戏终局超出真实墙钟上限",
     "GAMEEND-CONFIRMATION-INCOMPLETE": "运行停止前未完成终局持续确认",
-    "POST-ENDGAME-FAIL": "终局确认期间发生状态回退",
+    "POST-ENDGAME-FAIL": summary.confirm.postEndgameReload?.status === "FAIL"
+      ? (summary.confirm.postEndgameReload.reason ?? "重载后未保全同一存档的终局状态")
+      : "终局确认期间发生状态回退",
     "STOPPED-NOT-RUN": "未完成新档通关，已停止观测",
     "GAMEEND-PASS": "真实墙钟上限内观察到原版终局",
   }[summary.result];
