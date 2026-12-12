@@ -34,6 +34,7 @@ export async function createWasmHostingClock(url, fetchResource = globalThis.fet
     offlineSimulationTicks(scaledSeconds, speedFactor, configuredTicks, fast) {
       return exports.oreki_offline_simulation_ticks(scaledSeconds, speedFactor, configuredTicks, fast);
     },
+    offlineTimeToStoreMs: exports.oreki_offline_time_to_store_ms,
     advance(enabled, nowMs, intervalSeconds) {
       if (!handle) throw new Error("托管时钟已释放");
       if (typeof enabled !== "boolean" || !Number.isFinite(nowMs) ||

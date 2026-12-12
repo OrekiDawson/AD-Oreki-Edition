@@ -129,6 +129,53 @@ for (const { mode, waitMs, configuredTicks, expectedTicks, fast } of [
   });
 }
 
+test("实际储存入口从 WASM 取得用量，并保全存储与恢复锚点", async ({ page }) => {
+  await page.route("**/.tauri-assets/src/core/oreki-hosting-clock-wasm.js", async route => {
+    const response = await route.fetch();
+    const source = (await response.text())
+      .replace("export async function createWasmHostingClock", "async function createWasmHostingClock");
+    await route.fulfill({ response, body: source + `
+      export async function createObservedClock(...args) {
+        const clock = await createWasmHostingClock(...args);
+        const original = clock.offlineTimeToStoreMs;
+        clock.offlineTimeToStoreMs = (...input) => {
+          const used = original(...input);
+          window.orekiStorageBudgetEvidence = { input, used };
+          return used;
+        };
+        return clock;
+      }
+      export { createObservedClock as createWasmHostingClock };
+    ` });
+  });
+  await page.goto("/.tauri-assets/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#ui button").first()).toBeVisible();
+  const observed = await page.evaluate(() => {
+    GameIntervals.stop();
+    const storedBefore = player.celestials.enslaved.storedReal;
+    const lastUpdateBefore = player.lastUpdate;
+    // 直接覆盖生产函数的容量边界。此数值输入仅属于组件回归，不是新档墙钟。
+    const elapsed = 50_000_000;
+    const remaining = Enslaved.autoStoreRealTime(elapsed);
+    return {
+      backend: OrekiSmartExecutor.debugState().hosting.backend,
+      storedBefore,
+      storedAfter: player.celestials.enslaved.storedReal,
+      consumedWall: player.lastUpdate - lastUpdateBefore,
+      remaining,
+      evidence: window.orekiStorageBudgetEvidence,
+    };
+  });
+  const [elapsed, stored, capacity, efficiency] = observed.evidence.input;
+  expect(observed.backend).toBe("wasm");
+  expect(stored).toBe(observed.storedBefore);
+  expect(observed.storedAfter).toBeCloseTo(capacity, 4);
+  expect(observed.storedAfter).toBeCloseTo(stored + observed.evidence.used * efficiency, 4);
+  expect(observed.consumedWall).toBeCloseTo(observed.evidence.used, 2);
+  expect(observed.remaining).toBe(elapsed - observed.evidence.used);
+  expect(observed.remaining).toBeGreaterThan(0);
+});
+
 test("普通 Web 默认及暂存入口显式对照均不请求 WASM", async ({ page }) => {
   const wasmRequests = [];
   page.on("request", request => { if (request.url().endsWith("/public/oreki-core.wasm")) wasmRequests.push(request.url()); });

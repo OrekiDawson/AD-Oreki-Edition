@@ -2,6 +2,7 @@ import { BitUpgradeState } from "../game-mechanics/index.js";
 import { GameDatabase } from "../secret-formula/game-database.js";
 
 import { Quotes } from "./quotes.js";
+import { offlineTimeToStoreMs } from "../storage/oreki-offline-simulation-policy.js";
 
 export const ENSLAVED_UNLOCKS = {
   FREE_TICKSPEED_SOFTCAP: {
@@ -102,9 +103,10 @@ export const Enslaved = {
     player.lastUpdate = thisUpdate;
   },
   autoStoreRealTime(diffMs) {
-    const maxGain = this.storedRealTimeCap - player.celestials.enslaved.storedReal;
-    const used = Math.min(diffMs, Math.max(0, maxGain / this.storedRealTimeEfficiency));
-    player.celestials.enslaved.storedReal += used * this.storedRealTimeEfficiency;
+    const { storedRealTimeCap, storedRealTimeEfficiency } = this;
+    const stored = player.celestials.enslaved.storedReal;
+    const used = offlineTimeToStoreMs(diffMs, stored, storedRealTimeCap, storedRealTimeEfficiency);
+    player.celestials.enslaved.storedReal += used * storedRealTimeEfficiency;
     player.lastUpdate += used;
     return diffMs - used;
   },

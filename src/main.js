@@ -6,7 +6,7 @@ import "./core/oreki-tools.js";
 import { browserCheck, init } from "./game.js";
 import { GameStorage } from "./core/storage/storage.js";
 import { DEFAULT_HOSTING_CLOCK } from "./oreki-build-profile.js";
-import { installWasmOfflineSimulationPolicy, installWasmOfflineTickBudget } from "./core/storage/oreki-offline-simulation-policy.js";
+import { installWasmOfflineSimulationPolicy, installWasmOfflineBudget } from "./core/storage/oreki-offline-simulation-policy.js";
 
 function showStartupFailure(text) {
   const loading = document.getElementById("loading");
@@ -40,7 +40,7 @@ if (browserCheck()) {
         throw error;
       }
       installWasmOfflineSimulationPolicy(clock.offlineSimulationMode);
-      installWasmOfflineTickBudget(clock);
+      installWasmOfflineBudget(clock);
     } catch (error) {
       console.warn("WASM 托管时钟不可用，继续使用原有调度器", error);
     } finally {
