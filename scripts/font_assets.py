@@ -69,12 +69,14 @@ def download(destination: Path, url: str, expected_size: int) -> None:
     budget = min(MAX_DOWNLOAD_SECONDS, max(MIN_DOWNLOAD_SECONDS, scaled_budget))
     try:
         subprocess.run([executable, "-X", "utf8", __file__, str(destination), url, str(expected_size), str(budget)],
-                       timeout=budget, check=True, capture_output=True, text=True, encoding="utf-8",
+                       timeout=budget, check=True, capture_output=True,
+                       env={**environ, "PYTHONIOENCODING": "utf-8"},
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as error:
         raise TimeoutError("字体下载超过整次尝试时限") from error
     except subprocess.CalledProcessError as error:
-        raise OSError(error.stderr.strip().splitlines()[-1] if error.stderr.strip() else "字体传输失败") from error
+        diagnostics = (error.stderr or b"").decode("utf-8", errors="replace").strip().splitlines()
+        raise OSError(diagnostics[-1] if diagnostics else "字体传输失败") from error
 
 
 def transfer(destination: Path, url: str, expected_size: int, budget: float) -> None:

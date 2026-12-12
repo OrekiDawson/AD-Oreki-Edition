@@ -112,6 +112,18 @@ class FontDownloadTest(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
+    def test_legacy_io_encoding_keeps_the_real_transfer_failure_retryable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "字体.bin"
+            source.write_bytes(b"too long")
+            cache = Path(directory) / "cache"
+            with (patch.dict(environ, {"PYTHONIOENCODING": "cp936", "OREKI_FONT_OFFLINE": "0"}),
+                  patch.object(font_assets, "sleep") as wait):
+                with self.assertRaisesRegex(RuntimeError, "字体资源声明的长度与锁定值不符"):
+                    font_assets.cached_file(cache, "font.bin", source.as_uri(), sha256(b"a").hexdigest(), 1)
+            self.assertEqual(wait.call_count, 2)
+            self.assertEqual(list(cache.iterdir()), [])
+
     def test_corrupt_locked_entry_reuses_download_until_publication_recovers(self):
         payload = b"verified font"
         with tempfile.TemporaryDirectory() as directory:
