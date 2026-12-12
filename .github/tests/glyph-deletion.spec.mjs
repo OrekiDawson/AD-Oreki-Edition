@@ -102,3 +102,52 @@ for (const operation of ["献祭", "精炼"]) {
     expect(settled).toEqual({ consumed: true, otherSurvived: true, paid: true });
   });
 }
+
+test("符文定制面板丢弃失效拖放并在卸载时解除订阅", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: CosmeticPanel } = await import("/src/components/tabs/glyphs/SingleGlyphCustomzationPanel.js");
+    const Panel = Vue.extend(CosmeticPanel);
+    const panel = new Panel().$mount();
+    Glyphs.addToInventory(GlyphGenerator.startingGlyph(1), 0);
+    const glyph = Glyphs.findByInventoryIndex(0);
+    const drop = glyphId => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData(GLYPH_MIME_TYPE, String(glyphId));
+      panel.drop(new DragEvent("drop", { dataTransfer }));
+    };
+
+    drop(glyph.id);
+    const validSelection = panel.glyph?.type === glyph.type && panel.glyphID === glyph.id;
+    Glyphs.addToInventory(GlyphGenerator.startingGlyph(1), 1);
+    const replacement = Glyphs.findByInventoryIndex(1);
+    Glyphs.removeFromInventory(glyph);
+    drop(replacement.id);
+    const replacementSelected = panel.glyph?.type === replacement.type && panel.glyphID === replacement.id;
+    drop(glyph.id);
+    let staleDropCleared = false;
+    try {
+      staleDropCleared = panel.glyph === null && panel.glyphID === -1;
+    } catch {
+      // 复现旧代码在读取已移除符文时抛错。
+    }
+
+    panel.$destroy();
+    const mountedAgain = new Panel().$mount();
+    const invalidations = { old: 0, current: 0 };
+    panel.$recompute = () => invalidations.old++;
+    mountedAgain.$recompute = () => invalidations.current++;
+    EventHub.dispatch(GAME_EVENT.GLYPH_VISUAL_CHANGE);
+    EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
+    await GameUI.flushPromise;
+    mountedAgain.$destroy();
+    return { validSelection, replacementSelected, staleDropCleared, invalidations };
+  });
+
+  expect(result).toEqual({
+    validSelection: true, replacementSelected: true, staleDropCleared: true, invalidations: { old: 0, current: 2 },
+  });
+});

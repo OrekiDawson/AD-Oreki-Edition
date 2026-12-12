@@ -15,7 +15,7 @@ export default {
     <i
       v-if="config.formula"
       class="fas fa-question o-show-formula-button"
-      @click.stop="showFormula"
+      @click="showFormula"
     />
   `
 };

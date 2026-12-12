@@ -178,6 +178,10 @@ if (simulateAfter) {
 // ── 2. 映射：旧编号 → 新编号 ────────────────────────────────────────────
 const mapping = ordered.map((chapter, newIndex) => {
   const match = /^ch(\d+)$/u.exec(chapter.id ?? "");
+  if (!match && chapter.draft !== true && chapter.id !== "chXX" && chapter.id !== "__new__") {
+    console.error(`无法识别旧章节编号 chapters[${newIndex}]：${JSON.stringify(chapter.id) ?? "缺失"}`);
+    process.exit(1);
+  }
   return {
     chapter,
     oldId: chapter.id,
@@ -347,6 +351,7 @@ if (APPLY) {
   try {
     const mode = fs.statSync(target).mode & 0o777;
     fs.writeFileSync(stagedTarget, output, { encoding: "utf8", flag: "wx", mode });
+    fs.chmodSync(stagedTarget, mode);
     fs.writeFileSync(stagedBackup, raw, { flag: "wx", mode });
     if (!fs.readFileSync(target).equals(raw)) throw new Error("源文件在处理期间被修改");
     if (fs.realpathSync(JSON_PATH) !== target) throw new Error("源路径在处理期间改指其他文件");

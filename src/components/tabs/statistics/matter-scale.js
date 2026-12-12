@@ -14,7 +14,7 @@ export const MatterScale = {
     }
     const planck = new Decimal("4.22419e-105");
     const planckedMatter = matter.times(planck);
-    if (planckedMatter.gte(this.proton)) {
+    if (planckedMatter.gt(this.proton)) {
       const scale = this.macroScale(planckedMatter);
       const amount = format(planckedMatter.dividedBy(scale.amount), 2, 1);
       return [`如果每个反物质占据 1 普朗克体积，你拥有的反物质足以${scale.verb} ${amount} ${scale.name}`];
