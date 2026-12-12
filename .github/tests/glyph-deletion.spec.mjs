@@ -114,14 +114,20 @@ test("符文定制面板丢弃失效拖放并在卸载时解除订阅", async ({
     const panel = new Panel().$mount();
     Glyphs.addToInventory(GlyphGenerator.startingGlyph(1), 0);
     const glyph = Glyphs.findByInventoryIndex(0);
-    const drag = new DataTransfer();
-    drag.setData(GLYPH_MIME_TYPE, String(glyph.id));
-    const drop = () => panel.drop(new DragEvent("drop", { dataTransfer: drag }));
+    const drop = glyphId => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData(GLYPH_MIME_TYPE, String(glyphId));
+      panel.drop(new DragEvent("drop", { dataTransfer }));
+    };
 
-    drop();
-    const validSelection = panel.glyph.type === glyph.type && panel.glyphID === glyph.id;
+    drop(glyph.id);
+    const validSelection = panel.glyph?.type === glyph.type && panel.glyphID === glyph.id;
+    Glyphs.addToInventory(GlyphGenerator.startingGlyph(1), 1);
+    const replacement = Glyphs.findByInventoryIndex(1);
     Glyphs.removeFromInventory(glyph);
-    drop();
+    drop(replacement.id);
+    const replacementSelected = panel.glyph?.type === replacement.type && panel.glyphID === replacement.id;
+    drop(glyph.id);
     let staleDropCleared = false;
     try {
       staleDropCleared = panel.glyph === null && panel.glyphID === -1;
@@ -138,10 +144,12 @@ test("符文定制面板丢弃失效拖放并在卸载时解除订阅", async ({
     EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
     await GameUI.flushPromise;
     mountedAgain.$destroy();
-    return { validSelection, staleDropCleared, invalidations };
+    return { validSelection, replacementSelected, staleDropCleared, invalidations };
   });
 
-  expect(result).toEqual({ validSelection: true, staleDropCleared: true, invalidations: { old: 0, current: 2 } });
+  expect(result).toEqual({
+    validSelection: true, replacementSelected: true, staleDropCleared: true, invalidations: { old: 0, current: 2 },
+  });
 });
 
 test("献祭预览用累计效果且不会重复计算已有献祭量", async ({ page }) => {
