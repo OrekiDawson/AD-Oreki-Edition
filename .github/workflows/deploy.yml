@@ -239,19 +239,20 @@ jobs:
                 if all(.[]; (.id | tostring | test("^[1-9][0-9]*$")) and
                   (.request | type == "string" and test("^[1-9][0-9]*-[1-9][0-9]*$")) and
                   (.status == "queued" or .status == "in_progress" or
-                    (.status == "completed" and (.conclusion == "cancelled" or .conclusion == "neutral"))))
+                    (.status == "completed" and (.conclusion == "cancelled" or .conclusion == "neutral" or
+                      .conclusion == "stale"))))
                   and length == (unique_by(.request) | length) then .
                 else error("同一制品的派发登记重复或格式无效") end'
           }
           update_intent() {
-            local id="$1" state="$2" reason="$3"
-            jq -n --arg state "$state" --arg reason "$reason" '
+            local id="$1" state="$2" reason="$3" conclusion="${4:-}"
+            jq -n --arg state "$state" --arg reason "$reason" --arg conclusion "$conclusion" '
               {status:$state,output:{title:"Pages 派发登记",summary:$reason}} +
-              (if $state == "completed" then {conclusion:"cancelled"} else {} end)
+              (if $state == "completed" then {conclusion:$conclusion} else {} end)
             ' | GH_TOKEN="$SOURCE_TOKEN" gh api --method PATCH "repos/$GITHUB_REPOSITORY/check-runs/$id" --input - |
-              jq -e --arg id "$id" --arg state "$state" '
+              jq -e --arg id "$id" --arg state "$state" --arg conclusion "$conclusion" '
                 (.id | tostring) == $id and .app.id == 15368 and .status == $state and
-                ($state != "completed" or .conclusion == "cancelled")
+                ($state != "completed" or .conclusion == $conclusion)
               ' >/dev/null
           }
           verify_unique_requests() {
@@ -273,10 +274,10 @@ jobs:
           unsent="$(jq -r '[.[] | select(.status == "queued") | .id] | join(" ")' <<< "$intents")"
           # jq 已限定为十进制 ID；逐项关闭仅登记、未开始发送的旧请求。
           for id in $unsent; do
-            update_intent "$id" completed "此前仅登记，尚未开始发送。由当前检查关闭旧登记。"
+            update_intent "$id" completed "此前仅登记，尚未开始发送。由当前检查关闭旧登记。" cancelled
           done
           pending="$(jq -c --argjson intents "$intents" --arg prefix "$title_prefix" '
-            [$intents[] | select(.status == "in_progress" or .conclusion == "neutral") | .request] -
+            [$intents[] | select(.status == "in_progress" or .conclusion == "neutral" or .conclusion == "stale") | .request] -
               map(.display_title | ltrimstr($prefix))
           ' <<< "$matches")"
           if [[ "$pending" != '[]' ]]; then
@@ -314,7 +315,7 @@ jobs:
                 request_id:$request,delivery_key:$key}}' |
               gh api --include --method POST "repos/$PAGES_REPO/dispatches" --input -)"; then
               if [[ "$response" =~ ^HTTP/[0-9.]+[[:blank:]](400|401|403|404|422)([[:space:]]|$) ]]; then
-                update_intent "$intent_id" completed "接收端明确拒绝派发，HTTP ${BASH_REMATCH[1]}。"
+                update_intent "$intent_id" completed "接收端明确拒绝派发，HTTP ${BASH_REMATCH[1]}。" cancelled
               fi
               echo '::error::发送失败；只有未发送或明确被拒绝的登记可安全重试'
               exit 1
@@ -372,6 +373,12 @@ jobs:
             ' >/dev/null
           wasm_digest="$(jq -er .wasm_sha256 "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json")"
           [[ "$wasm_digest" == "$TESTED_WASM" ]]
+          confirmed_intent="$(lookup_intents | jq -r --arg request "$request" '
+            .[] | select(.request == $request and .status == "in_progress") | .id
+          ')"
+          if [[ -n "$confirmed_intent" ]]; then
+            update_intent "$confirmed_intent" completed "已与接收仓运行 $pages_run 的正式回执核对。线上验收另行记录。" neutral
+          fi
           echo "wasm_digest=$wasm_digest" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:

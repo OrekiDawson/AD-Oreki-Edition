@@ -399,8 +399,14 @@ sleep() { :; }
   assert.notEqual(retry.status, 0);
   assert.match(retry.stdout, /已登记的派发尚未出现于接收方运行列表/);
   assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
+  const ledgerFile = join(workspace, "派发登记.jsonl");
+  const expireIntent = JSON.parse(readFileSync(ledgerFile, "utf8"));
+  writeFileSync(ledgerFile, JSON.stringify({ ...expireIntent, status: "completed", conclusion: "stale" }) + "\n");
+  const staleWithNoReceipt = runDelivery("接收回执延迟", "3");
+  assert.notEqual(staleWithNoReceipt.status, 0);
+  assert.match(staleWithNoReceipt.stdout, /已登记的派发尚未出现于接收方运行列表/);
   writeFileSync(join(workspace, "receiver_visible"), "ready");
-  const recovered = runDelivery("接收回执延迟", "3");
+  const recovered = runDelivery("接收回执延迟", "4");
   assert.equal(recovered.status, 0, recovered.stderr + recovered.stdout);
   assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
   for (const scenario of ["登记后中断", "派发明确拒绝"]) {
@@ -415,6 +421,8 @@ sleep() { :; }
     assert.equal(intents.length, 2);
     assert.equal(intents[0].conclusion, "cancelled");
     assert.match(intents[0].output.summary, scenario === "登记后中断" ? /尚未开始发送/ : /HTTP 403/);
+    assert.equal(intents[1].status, "completed");
+    assert.equal(intents[1].conclusion, "neutral");
     assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
   }
 } finally {
