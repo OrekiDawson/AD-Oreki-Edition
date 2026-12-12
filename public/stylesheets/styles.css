@@ -744,13 +744,6 @@ button:focus {
   background-size: cover;
 }
 
-@media (max-aspect-ratio: 1 / 1) {
-  #loading {
-    background-color: #000;
-    background-size: contain;
-  }
-}
-
 #browser-warning {
   display: none;
   width: 100%;

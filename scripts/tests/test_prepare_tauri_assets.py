@@ -1,4 +1,5 @@
 import importlib.util
+from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
 import subprocess
@@ -20,6 +21,25 @@ finally:
 
 
 class FontDownloadTest(unittest.TestCase):
+    def test_concurrent_windows_cache_publication_reuses_the_verified_entry(self):
+        payload = b"verified font"
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            expected = cache / "font.bin"
+
+            def competing_publication(source, target):
+                self.assertEqual(target, expected)
+                expected.write_bytes(payload)
+                raise PermissionError("another build has the entry open")
+
+            with (patch.object(font_assets, "download", side_effect=lambda dest, *_: dest.write_bytes(payload)) as get,
+                  patch.object(Path, "replace", autospec=True, side_effect=competing_publication)):
+                cached = font_assets.cached_file(cache, expected.name, "https://example.invalid/font",
+                                                sha256(payload).hexdigest(), len(payload))
+            self.assertEqual(cached.read_bytes(), payload)
+            self.assertEqual(list(cache.iterdir()), [expected])
+            self.assertEqual(get.call_count, 1)
+
     def test_unannounced_overflow_is_rejected_before_writing_it(self):
         response = BytesIO(b"too long")
         response.headers = {}

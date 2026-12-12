@@ -108,11 +108,24 @@ def cached_file(cache: Path, filename: str, url: str, digest: str, expected_size
         try:
             download(temporary, url, expected_size)
             verify(temporary, digest)
+            for publication_attempt in range(3):
+                try:
+                    temporary.replace(path)
+                except PermissionError:
+                    # Windows may deny replacing an entry another build just opened.
+                    try:
+                        verify(path, digest)
+                    except (OSError, ValueError):
+                        if publication_attempt == 2:
+                            raise
+                        sleep(2 ** publication_attempt)
+                        continue
+                break
+            verify(path, digest)
         except (OSError, ValueError) as error:
             if attempt == 2:
                 raise RuntimeError(f"无法获取已锁定的字体资源 {filename}: {error}") from error
         else:
-            temporary.replace(path)
             return path
         finally:
             temporary.unlink(missing_ok=True)
