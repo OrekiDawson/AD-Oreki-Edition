@@ -198,7 +198,12 @@ def evaluate(repository, repo_id, number, source):
     merge = github(f"repos/{repository}/git/commits/{merge_sha}")
     if [item["sha"] for item in merge["parents"]] != [base, source]:
         return "waiting", "", waiting
-    return "eligible", merge_sha, f"PR #{number} 的独立依赖验证 {runs} 已通过，预检符合许可证例外条件。受验 HEAD {source}。"
+    if github(f"repos/{repository}/branches/main")["commit"]["sha"] != base:
+        return "waiting", "", waiting
+    return "eligible", merge_sha, (
+        f"PR #{number} 的独立依赖验证 {runs} 已通过，预检符合许可证例外条件。"
+        f"受验 HEAD {source}，主干基线 {base}。"
+    )
 
 
 if __name__ == "__main__":

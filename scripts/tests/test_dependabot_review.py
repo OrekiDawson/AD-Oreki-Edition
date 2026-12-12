@@ -99,6 +99,7 @@ class DependabotReviewTests(TestCase):
                     github.side_effect = [
                         pr, {"commit": {"sha": base}}, {"merge_base_commit": {"sha": base}},
                         {"object": {"sha": "c" * 40}}, {"parents": [{"sha": base}, {"sha": SOURCE}]},
+                        {"commit": {"sha": base}},
                     ]
                     select_scope.return_value = scope
                     checks.reset_mock()
@@ -161,6 +162,11 @@ class DependabotReviewTests(TestCase):
             api.side_effect = [*primary, None]
             self.assertEqual(evaluate(REPO, REPO_ID, 20, SOURCE)[0], "waiting")
             api.assert_called_with(f"repos/{REPO}/git/ref/pull/20/merge", allow_missing=True)
+            api.side_effect = [
+                *primary, {"object": {"sha": "c" * 40}}, {"parents": [{"sha": base}, {"sha": SOURCE}]},
+                {"commit": {"sha": "d" * 40}},
+            ]
+            self.assertEqual(evaluate(REPO, REPO_ID, 20, SOURCE)[0], "waiting")
             api.side_effect = [*primary, RuntimeError("HTTP 403")]
             with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
                 evaluate(REPO, REPO_ID, 20, SOURCE)
