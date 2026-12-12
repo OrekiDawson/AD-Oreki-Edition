@@ -12,10 +12,12 @@ import { verifyAndroidWebViewWasm, verifyLoadedHostingWasm } from "./verify_andr
 import {
   buildGateSummary,
   CHECKPOINT_INTERVAL_SECONDS,
+  classifyFirstReality,
   confirmationElapsedSeconds,
   MAX_CONTINUITY_GAP_SECONDS,
   nextCheckpointSlot,
   overallResult,
+  REALITY_STAGE_DEADLINE_SECONDS,
   recordCheckpointExport,
   recordContinuityCheck,
   recordOfflineProgress,
@@ -157,7 +159,8 @@ function writeSummary() {
   fs.renameSync(next, summaryPath);
 }
 
-function initPageProbe(startOffsetMs = 0) {
+function initPageProbe({ startOffsetMs = 0, realityDeadlineSeconds }) {
+  const monotonicStart = performance.now() - startOffsetMs;
   window.__r124 = {
     t0: Date.now() - startOffsetMs,
     storageAtStart: [],
@@ -167,6 +170,7 @@ function initPageProbe(startOffsetMs = 0) {
     lastHeartbeatAt: Date.now(),
     maxHeartbeatGapMs: 0,
     offlineCatchupSeen: null,
+    missedReality: null,
   };
   try {
     for (let i = 0; i < localStorage.length; i += 1) {
@@ -371,6 +375,16 @@ function initPageProbe(startOffsetMs = 0) {
       };
       if (!window.__r124.birth) window.__r124.birth = { ...snapshot };
       window.__r124.last = snapshot;
+      const observedSeconds = Math.min(pageWallSeconds, (performance.now() - monotonicStart) / 1000);
+      if (!window.__r124.missedReality && observedSeconds > realityDeadlineSeconds && snapshot.realities === 0) {
+        let encoded = null;
+        try {
+          encoded = window.GameSaveSerializer?.serialize(p) ?? null;
+        } catch (error) {
+          encoded = "ERROR: " + String(error?.message || error);
+        }
+        window.__r124.missedReality = { save: encoded, last: snapshot, wallSeconds: observedSeconds };
+      }
       if (snapshot.break) add("break", snapshot.break);
       if (snapshot.infinitiesLog10 !== null && snapshot.infinitiesLog10 >= 0) {
         add("infinity", snapshot.infinitiesLog10);
@@ -489,10 +503,10 @@ async function readPage(probe, argument) {
   return withTimeout(() => page.evaluate(probe, argument), 60_000, "页面探针");
 }
 
-async function persistCheckpoint(reason) {
+async function persistCheckpoint(reason, capturedCheckpoint) {
   if (!page) return null;
   try {
-    const checkpoint = await readPage(() => {
+    const checkpoint = capturedCheckpoint ?? await readPage(() => {
       let save = null;
       try {
         // 直接序列化，不改变正在运行的 speedrun 标记或写入浏览器存档。
@@ -512,7 +526,7 @@ async function persistCheckpoint(reason) {
       sha256 = createHash("sha256").update(checkpoint.save).digest("hex");
     }
     const metadata = {
-      reason, sourceSha: summary.source.sha, wallSeconds: wallSeconds(), last: checkpoint.last,
+      reason, sourceSha: summary.source.sha, wallSeconds: checkpoint.wallSeconds ?? wallSeconds(), last: checkpoint.last,
       exportedSave: !exportError, save: exportError ? null : path.basename(savePath), sha256, exportError,
     };
     const temporaryMetadataPath = `${jsonPath}.tmp`;
@@ -531,7 +545,7 @@ async function persistCheckpoint(reason) {
 }
 
 async function collect() {
-  const current = await readPage(() => {
+  const { missedReality, ...current } = await readPage(() => {
     const { player: save, __r124: probe } = window;
     const sampleEc2 = save?.challenge?.eternity?.current === 2;
     const log10 = amount => {
@@ -539,6 +553,7 @@ async function collect() {
       return Number.isFinite(exponent) ? exponent : null;
     };
     return {
+      missedReality: probe.missedReality,
       events: probe.events,
       birth: probe.birth || null,
       last: probe.last,
@@ -619,7 +634,14 @@ async function collect() {
   }
   await dismissMessageModal();
   writeSummary();
-  return sample;
+  return { ...sample, missedReality };
+}
+
+async function recordMissedReality(checkpoint) {
+  if (!checkpoint || summary.runtimeErrors.length > 0) return null;
+  const path = await persistCheckpoint("错过现实阶段", checkpoint);
+  if (!path || summary.checkpoints.at(-1)?.exportedSave !== true) return null;
+  return { wallSeconds: checkpoint.wallSeconds, realities: 0 };
 }
 
 async function main() {
@@ -691,7 +713,7 @@ async function main() {
       userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) "
         + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
     });
-    await context.addInitScript(initPageProbe);
+    await context.addInitScript(initPageProbe, { realityDeadlineSeconds: REALITY_STAGE_DEADLINE_SECONDS });
     page = await context.newPage();
   }
 
@@ -714,7 +736,10 @@ async function main() {
     log("Android WebView 已连接，正在初始化新档探针");
     summary.environment.browser = await readPage(() => navigator.userAgent);
     summary.environment.viewport = await readPage(() => ({ width: innerWidth, height: innerHeight }));
-    await readPage(initPageProbe, performance.now() - gameStartMonotonic);
+    await readPage(initPageProbe, {
+      startOffsetMs: performance.now() - gameStartMonotonic,
+      realityDeadlineSeconds: REALITY_STAGE_DEADLINE_SECONDS,
+    });
   }
   page.on("pageerror", error => summary.runtimeErrors.push(`pageerror: ${error.message}`));
   page.on("console", message => {
@@ -744,6 +769,7 @@ async function main() {
 
   let nextSampleAt = 0;
   let lastCheckpointSlot = 0;
+  let 现实观测;
   while (!stopping) {
     const continuityCurrent = {
       wallMs: Date.now(),
@@ -773,11 +799,15 @@ async function main() {
     if (elapsed >= nextSampleAt || (elapsed >= MAX_WALL_SEC && gameEndAt === null)) {
       const sample = await collect();
       nextSampleAt = elapsed + SAMPLE_MS / 1000;
-      if (sample.events.some(event => event.key === "reality")
-          && summary.timing.firstRealityWallSeconds < 70 * 60) {
-        await persistCheckpoint("首次现实过早");
+      现实观测 ??= await recordMissedReality(sample.missedReality);
+      const firstReality = classifyFirstReality(summary.timing.firstRealityWallSeconds, 现实观测);
+      if (firstReality.status === "FAIL" && summary.runtimeErrors.length === 0) {
+        const early = firstReality.reason === "first-reality-before-70-minutes";
+        if (early) await persistCheckpoint("首次现实过早");
         stopping = true;
-        summary.resultReason = "首次 Reality 早于 70 分钟，停止无效长跑";
+        summary.resultReason = early
+          ? "首次 Reality 早于 70 分钟，停止无效长跑"
+          : "超过第三阶段的 135 分钟容差时仍未完成首次 Reality，停止无效长跑";
       }
       if (!stopping) {
         const checkpointSlot = nextCheckpointSlot(elapsed, lastCheckpointSlot);
@@ -812,6 +842,7 @@ async function main() {
   }
 
   const final = await collect();
+  现实观测 ??= await recordMissedReality(final.missedReality);
   await persistCheckpoint("运行结束");
   const gameEnd = final.events.some(event => event.key === "gameEnd");
   summary.timing.totalWallSeconds = wallSeconds();
@@ -825,6 +856,7 @@ async function main() {
     requiredConfirmSeconds: CONFIRM_SEC,
     confirmRegressions: summary.confirm.regressions,
     firstRealityWallSeconds: summary.timing.firstRealityWallSeconds,
+    realityObservation: 现实观测,
   });
   await screenshot("结束");
   summary.gates = quarantineRuntimeGates(summary.gates, summary.runtimeErrors.length);
@@ -836,6 +868,9 @@ async function main() {
     confirmSeconds: summary.confirm.observedSeconds,
     requiredConfirmSeconds: summary.confirm.requiredSeconds,
   });
+  if (summary.result === "PACING-FAIL" && summary.gates.firstReality.reason === "reality-stage-deadline-missed") {
+    summary.resultReason = "超过第三阶段的 135 分钟容差时仍未完成首次 Reality";
+  }
   summary.resultReason ||= summary.runtimeErrors[0] || {
     "PACING-FAIL": summary.gates.firstReality.reason,
     "TIMEOUT-FAIL": "180 分钟真实墙钟内未达到游戏终局",
