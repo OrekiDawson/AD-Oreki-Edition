@@ -33,11 +33,21 @@ class FontDownloadTest(unittest.TestCase):
         response = BytesIO(b"abc")
         response.headers = {"Content-Length": "3"}
         with (tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response),
-              patch.object(font_assets, "monotonic", side_effect=[0, 1, font_assets.DOWNLOAD_SECONDS + 1])):
+              patch.object(font_assets, "monotonic", side_effect=[0, 1, font_assets.MAX_DOWNLOAD_SECONDS + 1])):
             output = Path(directory) / "font.part"
             with self.assertRaises(TimeoutError):
                 font_assets.download(output, "https://example.invalid/font", 3)
             self.assertEqual(output.stat().st_size, 0)
+
+    def test_large_archive_allows_progress_at_five_megabits_per_second(self):
+        response = BytesIO(b"abc")
+        response.headers = {}
+        with (tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response),
+              patch.object(font_assets, "monotonic", side_effect=[0, 365, 366, 367, 368])):
+            output = Path(directory) / "font.part"
+            with self.assertRaisesRegex(ValueError, "提前结束"):
+                font_assets.download(output, "https://example.invalid/font", 227_880_072)
+            self.assertEqual(output.read_bytes(), b"abc")
 
 
 class PrepareTauriAssetsTest(unittest.TestCase):

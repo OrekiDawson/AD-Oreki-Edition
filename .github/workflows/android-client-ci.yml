@@ -26,6 +26,7 @@ on:
       - 'scripts/check_mod_version.py'
       - 'scripts/prepare_tauri_assets.py'
       - 'scripts/font_assets.py'
+      - 'scripts/native_font_lock.py'
       - 'scripts/oreki-native-fonts.css'
       - 'scripts/verify_android_candidate.py'
       - 'scripts/gradle-kotlin-central-mirror.init.gradle'

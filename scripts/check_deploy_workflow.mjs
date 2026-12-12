@@ -193,6 +193,13 @@ try {
 
   // 共享核心或其构建验证工作流变更后，旧游戏验收不能覆盖新 WASM。
   writeReceipt(tested);
+  mkdirSync(join(workspace, "scripts"));
+  writeFileSync(join(workspace, "scripts/native_font_lock.py"), "# isolated native input\n");
+  git("add", "scripts/native_font_lock.py");
+  git("commit", "-qm", "Change native-only font input");
+  const nativeOnly = checkReceipt();
+  assert.equal(nativeOnly.status, 0, nativeOnly.stdout + nativeOnly.stderr);
+  assert.equal(readFileSync(output, "utf8"), accepted);
   for (const changedPath of ["crates/oreki-core/src/lib.rs", "scripts/prepare_tauri_assets.py", "scripts/check_mod_version.py",
     "scripts/build_web_release.py", "scripts/font_assets.py", ".github/workflows/oreki-core-ci.yml",
     ".github/workflows/web-static-candidate.yml"]) {
