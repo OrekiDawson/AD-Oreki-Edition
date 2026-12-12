@@ -88,11 +88,10 @@ export default {
       this.shardsGained = Effarig.shardsGained * (simulatedRealityCount(false) + 1);
       this.willAutoPurge = player.reality.autoAutoClean;
       if (this.firstReality) return;
-      for (let i = 0; i < this.glyphs.length; ++i) {
+      const previewGlyphs = GlyphSelection.upcomingGlyphs;
+      for (let i = 0; i < Math.min(this.glyphs.length, previewGlyphs.length); ++i) {
         const currentGlyph = this.glyphs[i];
-        const newGlyph = GlyphSelection.glyphList(
-          GlyphSelection.choiceCount, gainedGlyphLevel(), { isChoosingGlyph: false }
-        )[i];
+        const newGlyph = previewGlyphs[i];
         if (currentGlyph.level === newGlyph.level) continue;
         currentGlyph.level = newGlyph.level;
         currentGlyph.effects = newGlyph.effects;

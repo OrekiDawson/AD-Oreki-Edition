@@ -664,3 +664,47 @@ test("复兴页重新挂载后只有当前页处理购买刷新", async ({ page 
 
   expect(refreshes).toEqual({ whileMounted: 1, afterUnmount: 0 });
 });
+
+test("现实弹窗一帧生成一次并按实际可选符文刷新预览", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: RealityModal } = await import("/src/components/modals/prestige/RealityModal.js");
+    const ModalComponent = Vue.extend(RealityModal);
+    for (let count = 1; count <= 24; count++) {
+      player.realities = count;
+      if (GlyphSelection.indexWithoutSTART > 0) break;
+    }
+    if (GlyphSelection.indexWithoutSTART === 0) throw new Error("没有选择到非首个候选");
+    const widget = new ModalComponent().$mount();
+    const glyphList = GlyphSelection.glyphList;
+    const originalSeed = player.reality.seed;
+    try {
+      return [false, true].map(startOwned => {
+        if (startOwned) player.reality.perks.add(Perk.firstPerk.id);
+        const expectedGlyphs = GlyphSelection.upcomingGlyphs;
+        widget.glyphs = expectedGlyphs.map(glyph => ({ ...glyph, level: glyph.level - 1 }));
+        const previews = widget.glyphs.slice();
+        let generations = 0;
+        GlyphSelection.glyphList = function(...args) {
+          generations++;
+          return glyphList.apply(this, args);
+        };
+        widget.update();
+        GlyphSelection.glyphList = glyphList;
+        const matches = widget.glyphs.every((glyph, index) =>
+          glyph === previews[index] && glyph.level === expectedGlyphs[index].level &&
+          glyph.effects === expectedGlyphs[index].effects);
+        return { count: widget.glyphs.length, generations, matches, sameSeed: player.reality.seed === originalSeed };
+      });
+    } finally {
+      GlyphSelection.glyphList = glyphList;
+      widget.$destroy();
+    }
+  });
+  expect(result).toEqual([
+    { count: 1, generations: 1, matches: true, sameSeed: true },
+    { count: 4, generations: 1, matches: true, sameSeed: true },
+  ]);
+});
