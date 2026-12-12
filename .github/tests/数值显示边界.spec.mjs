@@ -108,3 +108,41 @@ test("公式图表在同一次更新内只用更新后的参数重绘一次", as
   });
   expect(redraws).toEqual([[3, 4]]);
 });
+
+test("经典与新版的无限和时间维度都显示真实秒产量", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const variants = [
+      {
+        classic: (await import("/src/components/tabs/infinity-dimensions/ClassicInfinityDimensionsTab.js")).default,
+        modern: (await import("/src/components/tabs/infinity-dimensions/ModernInfinityDimensionsTab.js")).default,
+        dimension: InfinityDimension(1),
+        key: "powerPerSecond",
+      },
+      {
+        classic: (await import("/src/components/tabs/time-dimensions/ClassicTimeDimensionsTab.js")).default,
+        modern: (await import("/src/components/tabs/time-dimensions/ModernTimeDimensionsTab.js")).default,
+        dimension: TimeDimension(1),
+        key: "shardsPerSecond",
+      },
+    ];
+    Object.assign(player.blackHole[0], { unlocked: true, active: true });
+    player.blackHolePause = false;
+    return variants.map(({ classic, modern, dimension, key }) => {
+      dimension.amount = new Decimal(10);
+      const classicTab = new (Vue.extend(classic))();
+      const modernTab = new (Vue.extend(modern))();
+      try {
+        const realRate = dimension.productionPerRealSecond;
+        return { positive: realRate.gt(0), rateChanges: realRate.gt(dimension.productionPerSecond),
+          classicMatches: classicTab[key].eq(realRate), modernMatches: modernTab[key].eq(realRate) };
+      } finally {
+        classicTab.$destroy();
+        modernTab.$destroy();
+      }
+    });
+  });
+
+  const expected = { positive: true, rateChanges: true, classicMatches: true, modernMatches: true };
+  expect(result).toEqual([expected, expected]);
+});
