@@ -198,6 +198,29 @@ jobs:
           repositories: OrekiDawson.github.io
           permission-contents: write
           permission-actions: read
+      - name: 写入精确的 Pages 派发批准
+        env:
+          SHA: ${{ needs.gate.outputs.sha }}
+          CI_RUN: ${{ needs.gate.outputs.ci_run_id }}
+          BUILD_RUN: ${{ needs.gate.outputs.build_run_id }}
+          ARTIFACT_ID: ${{ needs.gate.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.gate.outputs.artifact_digest }}
+          VERSION: ${{ needs.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
+            --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
+            --arg request "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --arg key "$SHA-$ARTIFACT_ID" \
+            '{source_sha:$sha,ci_run_id:$ci,build_run_id:$build,artifact_id:$artifact,
+              artifact_digest:$digest,mod_version:$version,request_id:$request,delivery_key:$key}' \
+            > "$RUNNER_TEMP/pages-dispatch-approval.json"
+      - name: 保存不可变的 Pages 派发批准
+        uses: actions/upload-artifact@v7
+        with:
+          name: pages-dispatch-approval-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pages-dispatch-approval.json
+          if-no-files-found: error
+          retention-days: 30
       - name: 提交精确制品的部署请求
         id: delivery
         env:
@@ -307,12 +330,8 @@ jobs:
                   .external_id == $request and .status == "queued") | .id | tostring | select(test("^[1-9][0-9]*$"))
               ')"
             update_intent "$intent_id" in_progress "开始发送。若派发结果不明，须使用接收端的同一请求对账。"
-            if ! response="$(jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
-              --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
-              --arg request "$request" --arg key "$delivery_key" \
-              '{event_type:"approved-static-deployment",client_payload:{source_sha:$sha,ci_run_id:$ci,
-                build_run_id:$build,artifact_id:$artifact,artifact_digest:$digest,mod_version:$version,
-                request_id:$request,delivery_key:$key}}' |
+            if ! response="$(jq -e '{event_type:"approved-static-deployment",client_payload:.}' \
+              "$RUNNER_TEMP/pages-dispatch-approval.json" |
               gh api --include --method POST "repos/$PAGES_REPO/dispatches" --input -)"; then
               if [[ "$response" =~ ^HTTP/[0-9.]+[[:blank:]](400|401|403|404|422)([[:space:]]|$) ]]; then
                 update_intent "$intent_id" completed "接收端明确拒绝派发，HTTP ${BASH_REMATCH[1]}。" cancelled

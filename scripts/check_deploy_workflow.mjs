@@ -213,6 +213,9 @@ try {
 
   const deliveryShell = deploy.split('        id: delivery\n')[1].split('      - uses: actions/checkout')[0]
     .split('        run: |\n')[1].replace(/^ {10}/gm, "");
+  const approvalShell = deploy.split('      - name: 写入精确的 Pages 派发批准\n')[1]
+    .split('      - name: 保存不可变的 Pages 派发批准\n')[0]
+    .split('        run: |\n')[1].replace(/^ {10}/gm, "");
   const fakeActions = String.raw`
 gh() {
   case "$*" in
@@ -351,7 +354,7 @@ sleep() { :; }
     rmSync(output, { force: true });
     const delivery = spawnSync("bash", ["-s"], {
       cwd: workspace,
-      input: `${fakeActions}\n${deliveryShell}`,
+      input: `${fakeActions}\n${approvalShell}\n${deliveryShell}`,
       env: {
         ...process.env, GH_TOKEN: "receiver-fixture", SOURCE_TOKEN: "source-fixture", SHA: tested, TESTED_WASM: wasmSha256,
         GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: attempt, PAGES_REPO: "OrekiDawson/OrekiDawson.github.io",
@@ -400,6 +403,7 @@ sleep() { :; }
       const payload = JSON.parse(readFileSync(join(workspace, "dispatched"), "utf8")).client_payload;
       assert.equal(payload.delivery_key, `${tested}-46`);
       assert.equal(payload.request_id, "100-1");
+      assert.deepEqual(payload, JSON.parse(readFileSync(join(workspace, "pages-dispatch-approval.json"), "utf8")));
     }
   }
   clearDelivery();
