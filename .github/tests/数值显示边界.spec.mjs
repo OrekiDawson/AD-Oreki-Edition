@@ -146,3 +146,28 @@ test("经典与新版的无限和时间维度都显示真实秒产量", async ({
   const expected = { positive: true, rateChanges: true, classicMatches: true, modernMatches: true };
   expect(result).toEqual([expected, expected]);
 });
+
+test("效果配置切换到无上限时清除上一配置的上限", async ({ page }) => {
+  const labels = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: EffectDisplay } = await import("/src/components/EffectDisplay.js");
+    const formatEffect = value => String(value);
+    const initial = { effect: () => new Decimal(20), cap: new Decimal(10), formatEffect };
+    const view = new (Vue.extend(EffectDisplay))({ propsData: { config: initial } }).$mount();
+    try {
+      const states = [view.$el.textContent.trim()];
+      for (const config of [
+        { effect: () => new Decimal(30), formatEffect },
+        { effect: new Decimal(40), formatEffect },
+      ]) {
+        view.config = config;
+        await Vue.nextTick();
+        states.push(view.$el.textContent.trim());
+      }
+      return states;
+    } finally {
+      view.$destroy();
+    }
+  });
+  expect(labels).toEqual(["已达到上限: 10", "当前: 30", "当前: 40"]);
+});
