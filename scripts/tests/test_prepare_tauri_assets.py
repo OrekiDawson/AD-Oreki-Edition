@@ -2,6 +2,7 @@ import importlib.util
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
+from os import environ
 from pathlib import Path
 import subprocess
 import sys
@@ -100,7 +101,9 @@ class FontDownloadTest(unittest.TestCase):
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
-                with patch.object(font_assets, "MAX_DOWNLOAD_SECONDS", 1.5):
+                bypass = ",".join(filter(None, (environ.get("no_proxy") or environ.get("NO_PROXY"), "127.0.0.1")))
+                with (patch.object(font_assets, "MAX_DOWNLOAD_SECONDS", 1.5),
+                      patch.dict(environ, {"no_proxy": bypass, "NO_PROXY": bypass})):
                     with self.assertRaisesRegex(TimeoutError, "整次尝试时限"):
                         font_assets.download(Path(directory) / "font.part", f"http://127.0.0.1:{server.server_port}", 3)
                 self.assertTrue(streaming.is_set())

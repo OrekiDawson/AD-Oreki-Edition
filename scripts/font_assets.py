@@ -68,7 +68,7 @@ def download(destination: Path, url: str, expected_size: int) -> None:
     scaled_budget = DOWNLOAD_SETUP_SECONDS + expected_size / MIN_DOWNLOAD_BYTES_PER_SECOND
     budget = min(MAX_DOWNLOAD_SECONDS, max(MIN_DOWNLOAD_SECONDS, scaled_budget))
     try:
-        subprocess.run([executable, __file__, str(destination), url, str(expected_size), str(budget)],
+        subprocess.run([executable, "-X", "utf8", __file__, str(destination), url, str(expected_size), str(budget)],
                        timeout=budget, check=True, capture_output=True, text=True, encoding="utf-8",
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired as error:
