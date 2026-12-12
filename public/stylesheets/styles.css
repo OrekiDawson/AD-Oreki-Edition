@@ -105,7 +105,6 @@ html {
   --color-pelle--base: crimson;
   --color-pelle--secondary: #00bcd4;
   
-  --font-chinese: "Xia Wu Wen Kai";
 }
 
 :root .t-metro,
@@ -288,9 +287,9 @@ body {
   width: 100%;
   height: 100%;
   text-align: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
-  font-weight: 300;
+  font-weight: var(--oreki-weight-body);
   line-height: 1.5;
   color: #4f5957;
   background-color: #ffffff;
@@ -304,31 +303,6 @@ body {
   height: 800px;
   border: 0.1rem solid black;
   margin: auto;
-}
-
-@font-face {
-  font-family: "Open Sans Condensed";
-  font-style: normal;
-  font-weight: 300;
-  src:
-    local("Open Sans Cond Light"),
-    local("OpenSans-CondensedLight"),
-    url("https://fonts.gstatic.com/s/opensanscondensed/v10/gk5FxslNkTTHtojXrkp-xBEur64QvLD-0IbiAdTUNXE.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF,
-    U+0131,
-    U+0152-0153,
-    U+02C6,
-    U+02DA,
-    U+02DC,
-    U+2000-206F,
-    U+2074,
-    U+20AC,
-    U+2212,
-    U+2215,
-    U+E0FF,
-    U+EFFD,
-    U+F000;
 }
 
 @font-face {
@@ -355,18 +329,6 @@ body {
 @font-face {
   font-family: "Font Awesome";
   src: url("fa-solid-900.ttf");
-}
-
-@font-face {
-  font-family: "Xia Wu Wen Kai";
-  src: url("XiaWuWenKai-Light.ttf");
-  font-weight: normal;
-}
-
-@font-face {
-  font-family: "Xia Wu Wen Kai";
-  src: url("XiaWuWenKai-Medium.ttf");
-  font-weight: bold;
 }
 
 /* Background for s6 and s10 is not displayed by default */
@@ -478,7 +440,7 @@ button:focus {
   bottom: 0;
   z-index: 2;
   align-items: flex-end;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: var(--color-text);
   pointer-events: all;
 }
@@ -490,9 +452,9 @@ button:focus {
 }
 
 .c-tt-buy-button {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.35rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   border: 0.1rem solid #691fa5;
   border-radius: var(--var-border-radius, 4px);
   transition-duration: 0.2s;
@@ -578,9 +540,9 @@ button:focus {
 
 .c-tt-save-load-btn__menu {
   text-align: left;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.4rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: white;
   background: black;
   border-radius: var(--var-border-radius, 0.5rem);
@@ -603,9 +565,9 @@ button:focus {
 
 .c-tt-save-load-btn__menu-rename {
   text-align: left;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.4rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   border: none;
   border-radius: var(--var-border-radius, 0.3rem);
   padding: 0.2rem;
@@ -683,9 +645,9 @@ button:focus {
   width: 20rem;
   height: 6rem;
   position: relative;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.65rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   background-color: black;
   border: 0.1rem solid;
   border-radius: var(--var-border-radius, 0.4rem);
@@ -697,9 +659,9 @@ button:focus {
 
 .o-tab-btn {
   white-space: nowrap;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.8rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-text);
   background-color: var(--color-base);
   border: var(--var-border-width, 0.2rem) solid var(--color-accent);
@@ -816,9 +778,9 @@ button:focus {
 .c-reality-button {
   width: 100%;
   height: 100%;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   background: var(--color-background);
   border-style: solid;
   border-width: var(--var-border-width, 0.2rem);
@@ -887,9 +849,9 @@ button:focus {
 }
 
 .c-reset-reality-button {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-bad);
   background: var(--color-background);
   border-color: var(--color-bad);
@@ -926,7 +888,7 @@ button:focus {
 }
 
 .l-reality-amplify-button {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   background-color: #fdd3b0;
   border: var(--var-border-width, 0.2rem) solid sandybrown;
   border-radius: var(--var-border-radius, 0.5rem);
@@ -1581,9 +1543,9 @@ br {
 
 .o-primary-btn {
   height: 2.5rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.3rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-text);
   background-color: var(--color-base);
   border: 0.1rem solid var(--color-good-dark);
@@ -1696,6 +1658,7 @@ br {
 
 .o-primary-btn--option {
   display: flex;
+  font-weight: var(--oreki-weight-label);
   flex-direction: column;
   width: 22rem;
   height: 5.5rem;
@@ -2013,7 +1976,7 @@ br {
 .o-prestige-button {
   width: 22rem;
   height: 7rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
   border: var(--var-border-width, 0.2rem) solid;
   border-radius: var(--var-border-radius, 0.4rem);
@@ -2232,7 +2195,7 @@ br {
 /* #region IP Amount */
 
 .c-game-header__tesseract-available {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: #2ebce6;
   background: #111117;
   border-width: var(--var-border-width, 0.2rem) solid;
@@ -2590,7 +2553,7 @@ br {
 }
 
 .c-infinity-dim-tab__tesseract-button {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: #2ebce6;
   background: #111117;
   border: var(--var-border-width, 0.2rem) solid;
@@ -3012,7 +2975,7 @@ br {
   height: 10.6rem;
   position: relative;
   text-align: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 0.8rem;
   color: black;
   border: var(--var-border-width, 0.2rem) solid;
@@ -3504,9 +3467,9 @@ br {
 .o-challenge-btn {
   width: 15rem;
   height: 3rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   border: var(--var-border-width, 0.3rem) solid #127a20;
   border-radius: var(--var-border-radius, 1rem);
   margin-bottom: 0.5rem;
@@ -3762,9 +3725,9 @@ br {
   width: 19rem;
   height: 9rem;
   position: relative;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: white;
   background-color: #1f1f1f;
   border: 0.1rem solid black;
@@ -4076,7 +4039,7 @@ br {
 
 .o-autobuyer-input {
   height: 3rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.3rem;
   border: 0.1rem solid #c2c2c2;
   border-radius: var(--var-border-radius, 0.4rem);
@@ -4212,9 +4175,9 @@ br {
 .o-autobuyer-btn {
   width: 17.5rem;
   height: 3.5rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 0.9rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-text);
   background: var(--color-base);
   border: 0.1rem solid #ed85df;
@@ -4339,7 +4302,7 @@ br {
   align-items: center;
   text-align: center;
   text-align-last: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
   color: black;
   border-radius: var(--var-border-radius, 0.4rem);
@@ -4719,9 +4682,9 @@ properly on certain themes. */
   width: 20rem;
   height: 9rem;
   position: relative;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   border: 0.1rem solid var(--color-eternity);
   border-radius: var(--var-border-radius, 0.4rem);
   transition-duration: 0.2s;
@@ -4877,9 +4840,9 @@ properly on certain themes. */
 .o-eternity-milestone__reward {
   width: 25rem;
   height: 8rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: black;
   border: 0.1rem solid var(--color-eternity);
   border-radius: var(--var-border-radius, 0.4rem);
@@ -5019,9 +4982,9 @@ properly on certain themes. */
 .o-dilation-btn {
   width: 19rem;
   height: 9rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.12rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   border: var(--var-border-width, 0.2rem) solid var(--color-dilation);
   border-radius: var(--var-border-radius, 0.4rem);
   padding: 1rem;
@@ -5190,7 +5153,7 @@ properly on certain themes. */
 
 .c-modal {
   text-align: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.4rem;
   color: var(--color-text);
   background-color: var(--color-base);
@@ -5625,9 +5588,9 @@ kbd {
 
 .o-notification {
   white-space: nowrap;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.3rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: black;
   background-color: white;
   border: 0.1rem solid;
@@ -5951,9 +5914,9 @@ kbd {
 }
 
 .o-teresa-shop-button {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: black;
   background-color: var(--color-disabled);
   border: var(--var-border-width, 0.2rem) solid var(--color-teresa--base);
@@ -6015,7 +5978,7 @@ kbd {
   width: 35rem;
   justify-content: center;
   align-items: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.4rem;
   line-height: 1.5;
   color: black;
@@ -6384,7 +6347,7 @@ kbd {
 .o-enslaved-mechanic-button {
   min-width: 18rem;
   min-height: 9rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   background-color: #fdd3b0;
   border: var(--var-border-width, 0.2rem) solid sandybrown;
   border-radius: var(--var-border-radius, 0.5rem);
@@ -6422,7 +6385,7 @@ kbd {
 .o-enslaved-shop-button {
   width: 30rem;
   height: 12rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: var(--color-text-inverted);
   background-color: var(--color-disabled);
   border: var(--var-border-width, 0.2rem) solid var(--color-bad);
@@ -6458,7 +6421,7 @@ kbd {
   flex-direction: column;
   width: 34rem;
   align-items: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
   background: none;
   border: var(--var-border-width, 0.2rem) solid #cd945c;
@@ -6714,7 +6677,7 @@ kbd {
 }
 
 .c-v-run-button {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.3rem;
   color: black;
   background: var(--color-v--base);
@@ -7012,7 +6975,7 @@ kbd {
   height: 36rem;
   justify-content: center;
   align-items: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: #9575cd;
   background: black;
   border: var(--var-border-width, 0.2rem) solid #9575cd;
@@ -7112,7 +7075,7 @@ kbd {
   width: 13rem;
   height: 6.5rem;
   text-align: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
   border: 0.1rem solid #222222;
   border-radius: var(--var-border-radius, 1rem);
@@ -7135,7 +7098,7 @@ kbd {
   height: 33rem;
   justify-content: center;
   align-items: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: black;
   border-radius: var(--var-border-radius, 2rem);
   margin: 2rem;
@@ -7705,7 +7668,7 @@ kbd {
 .o-laitela-run-button {
   width: 24rem;
   height: 84rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
   color: var(--color-laitela--accent);
   background: var(--color-laitela--base);
@@ -7752,7 +7715,7 @@ kbd {
 .o-dark-matter-dimension-button {
   width: 15rem;
   height: 5rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
   color: var(--color-laitela--accent);
   background: var(--color-laitela--base);
@@ -7927,7 +7890,7 @@ kbd {
 }
 
 .c-laitela-singularity h2 {
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.5rem;
   margin: 0;
 }
@@ -7944,9 +7907,9 @@ kbd {
 
 .c-laitela-singularity__cap-control {
   width: 20rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-laitela--accent);
   background: var(--color-laitela--base);
   border: var(--var-border-width, 0.2rem) solid var(--color-laitela--accent);
@@ -8014,9 +7977,9 @@ kbd {
 .c-singularity-milestone-modal-sort-button {
   width: 26.5rem;
   height: 6rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.3rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-laitela--accent);
   background-color: var(--color-laitela--base);
   border: 0.1rem solid var(--color-laitela--accent);
@@ -8110,7 +8073,7 @@ kbd {
 .l-laitela-annihilation-container {
   width: 51rem;
   height: 20rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.2rem;
   color: var(--color-laitela--accent);
   background: var(--color-laitela--base);
@@ -8122,7 +8085,7 @@ kbd {
 .l-laitela-annihilation-button {
   width: 35rem;
   height: 3rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   color: var(--color-laitela--accent);
   background: var(--color-laitela--base);
   border: var(--var-border-width, 0.2rem) solid var(--color-laitela--accent);
@@ -8155,9 +8118,9 @@ kbd {
 .c-laitela-automation-toggle {
   width: 22rem;
   height: 3rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-laitela--accent);
   background: var(--color-laitela--base);
   border: var(--var-border-width, 0.2rem) solid var(--color-laitela--accent);
@@ -8353,9 +8316,9 @@ kbd {
 
 .c-glyph-levels-and-weights__auto-btn {
   height: 2.5rem;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
-  font-weight: bold;
+  font-weight: var(--oreki-weight-title);
   color: var(--color-reality);
   background-color: var(--color-background);
   border: 0.1rem solid var(--color-reality-light);
@@ -8445,7 +8408,7 @@ kbd {
 
 .c-reality-upgrade-btn {
   text-align: center;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1rem;
   color: var(--color-reality-dark);
   background-color: var(--color-background);
@@ -8723,7 +8686,7 @@ kbd {
 .o-automator-block-input {
   display: inline-block;
   width: fit-content;
-  font-family: Typewriter, var(--font-chinese);
+  font-family: var(--oreki-font-ui);
   font-size: 1.1rem;
   background: var(--color-blockmator-block-background);
   border: 0.1rem solid var(--color-blockmator-block-border);
@@ -8986,7 +8949,7 @@ input.o-automator-block-input {
   height: 3.4rem;
   justify-content: center;
   align-items: center;
-  font: 1rem Typewriter, var(--font-chinese);
+  font: 1rem var(--oreki-font-ui);
   font-weight: bold;
   color: var(--color-text);
   background-color: var(--color-text-inverted);

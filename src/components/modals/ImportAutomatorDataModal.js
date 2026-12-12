@@ -149,8 +149,8 @@ export default {
       v-model="input"
       type="text"
       class="c-modal-input c-modal-import__input"
-      @keyup.enter="importSave"
-      @keyup.esc="emitClose"
+      @keyup.enter="!isCompositionKey($event) && importSave()"
+      @keyup.esc="!isCompositionKey($event) && emitClose()"
     >
     <div v-if="isValid">
       脚本名称：{{ scriptName }}

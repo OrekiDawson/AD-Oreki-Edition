@@ -1,3 +1,5 @@
+import { isCompositionKey } from "../../../utility/ime-keys.js";
+
 export default {
   name: "AutomatorTextEditor",
   props: {
@@ -38,10 +40,6 @@ export default {
     AutomatorTextUI.initialize();
     this.on$(GAME_EVENT.GAME_LOAD, () => this.onGameLoad());
     this.on$(GAME_EVENT.AUTOMATOR_SAVE_CHANGED, () => this.onGameLoad());
-    this.on$(GAME_EVENT.AUTOMATOR_CONSTANT_CHANGED, () => {
-      // 常量会改变当前脚本的诊断，即使编辑器里的文本没有改变。
-      this.UI.editor.performLint();
-    });
   },
   mounted() {
     this.$refs.container.appendChild(this.UI.container);
@@ -151,6 +149,7 @@ export const AutomatorTextUI = {
       if (event.origin === "undo") event.cancel();
     });
     this.editor.on("keydown", (editor, event) => {
+      if (isCompositionKey(event)) return;
       const key = event.key;
       if (event.ctrlKey && ["z", "y"].includes(key)) {
         if (key === "z") AutomatorData.undoScriptEdit();

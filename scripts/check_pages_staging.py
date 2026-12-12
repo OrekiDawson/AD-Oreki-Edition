@@ -12,19 +12,51 @@ from urllib.parse import unquote, urljoin, urlsplit
 SITE_URL = "https://oreki.net/index.html"
 SITE_ORIGIN = ("https", "oreki.net", 443)
 
+# HTML tree construction exits foreign content for these start tags.
+FOREIGN_BREAKOUT_TAGS = frozenset("""
+    b big blockquote body br center code dd div dl dt em embed
+    h1 h2 h3 h4 h5 h6 head hr i img li listing menu meta nobr ol p pre ruby
+    s small span strong strike sub sup table tt u ul var
+""".split())
+
 
 class References(HTMLParser):
+    html_text_elements = {"textarea", "title"}
+
     def __init__(self):
         super().__init__()
         self.refs: list[str] = []
         self.base_href: str | None = None
         self.template_depth = 0
+        self.namespaces = [("", "html")]
+
+    def exit_foreign_content(self):
+        while self.namespaces[-1][1] != "html":
+            self.namespaces.pop()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
-        if tag == "template":
+        if tag in FOREIGN_BREAKOUT_TAGS or (tag == "font" and values.keys() & {"color", "face", "size"}):
+            self.exit_foreign_content()
+        namespace = self.namespaces[-1][1]
+        if namespace == "html" and tag in self.html_text_elements:
+            # RCDATA 内的实体内容对静态资源校验无效，只识别匹配的结束标签。
+            self.set_cdata_mode(tag)
+            return
+        if namespace == "html" and tag in {"svg", "math"}:
+            self.namespaces.append((tag, tag))
+        elif namespace == "svg" and tag in {"foreignobject", "desc", "title"}:
+            self.namespaces.append((tag, "html"))
+        elif namespace == "math" and (
+            tag in {"mi", "mo", "mn", "ms", "mtext"} or
+            (tag == "annotation-xml" and (values.get("encoding") or "").lower() in
+             {"text/html", "application/xhtml+xml"})
+        ):
+            self.namespaces.append((tag, "html"))
+        if namespace == "html" and tag == "template":
             self.template_depth += 1
-        if tag == "base" and not self.template_depth and self.base_href is None and "href" in values:
+        if (namespace == "html" and tag == "base" and not self.template_depth and
+                self.base_href is None and "href" in values):
             self.base_href = values["href"] or ""
         if tag == "link" and values.get("href"):
             self.refs.append(values["href"])
@@ -32,12 +64,16 @@ class References(HTMLParser):
             self.refs.append(values["src"])
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "template" and self.template_depth:
+        if tag in {"br", "p"}:
+            self.exit_foreign_content()
+        elif tag == "template" and self.template_depth and self.namespaces[-1][1] == "html":
             self.template_depth -= 1
+        elif tag == self.namespaces[-1][0]:
+            self.namespaces.pop()
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        # HTML 模板不是空元素，开始标签末尾的斜线不会关闭模板。
-        if tag == "template":
+        # HTML 非空模板和文本元素的自闭合标记会被浏览器忽略。
+        if (tag == "template" or tag in self.html_text_elements) and self.namespaces[-1][1] == "html":
             self.handle_starttag(tag, attrs)
         else:
             super().handle_startendtag(tag, attrs)

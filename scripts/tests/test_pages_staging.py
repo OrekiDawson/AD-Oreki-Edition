@@ -67,6 +67,25 @@ class PagesStagingTests(unittest.TestCase):
         (self.root / "game" / "boot.js").touch()
         self.assertEqual(validate_site(self.root), [])
 
+    def test_foreign_template_and_base_do_not_hide_the_document_base(self):
+        (self.root / "boot.js").touch()
+        (self.root / "game").mkdir()
+        for foreign in (
+            '<svg><g><template/><base href="/unused/"/></g></svg>',
+            '<math><template/><base href="/unused/"/></math>',
+            '<svg><foreignObject><template/><base href="/unused/"></template></foreignObject></svg>',
+        ):
+            with self.subTest(foreign=foreign):
+                (self.root / "index.html").write_text(
+                    foreign + '<base href="/game/"><script src="boot.js"></script>',
+                    encoding="utf-8",
+                )
+                self.assertEqual(validate_site(self.root), ["Missing local HTML asset: boot.js"])
+                asset = self.root / "game" / "boot.js"
+                asset.touch()
+                self.assertEqual(validate_site(self.root), [])
+                asset.unlink()
+
     def test_base_schemes_ignored_by_browsers_keep_the_entry_document_base(self):
         for href in ("data:text/plain,example", "javascript:void(0)"):
             with self.subTest(href=href):
@@ -79,6 +98,39 @@ class PagesStagingTests(unittest.TestCase):
                 asset.touch()
                 self.assertEqual(validate_site(self.root), [])
                 asset.unlink()
+
+    def test_document_base_after_exiting_foreign_content(self):
+        (self.root / "boot.js").touch()
+        (self.root / "game").mkdir()
+        for prefix in (
+            '<svg><g><img src="/public/icon.png">',
+            '<svg><g><p>',
+            '<svg><font color="black">',
+            '<svg><g></br>',
+            '<math><span>',
+        ):
+            with self.subTest(prefix=prefix):
+                (self.root / "index.html").write_text(
+                    prefix + '<base href="/game/"><script src="boot.js"></script>',
+                    encoding="utf-8",
+                )
+                self.assertEqual(validate_site(self.root), ["Missing local HTML asset: boot.js"])
+                asset = self.root / "game" / "boot.js"
+                asset.touch()
+                self.assertEqual(validate_site(self.root), [])
+                asset.unlink()
+
+    def test_rcdata_does_not_change_the_document_base(self):
+        (self.root / "boot.js").touch()
+        for prefix in (
+            '<textarea><svg><g><p><base href="/game/"></textarea>',
+            '<title><base href="/game/"><script src="ignored.js"></script></title>',
+            '<svg><foreignObject><textarea/><base href="/game/"></textarea></foreignObject></svg>',
+        ):
+            with self.subTest(prefix=prefix):
+                (self.root / "index.html").write_text(prefix + '<script src="boot.js"></script>',
+                                                       encoding="utf-8")
+                self.assertEqual(validate_site(self.root), [])
 
     def test_missing_core_script_fails(self):
         (self.root / "src/main.js").unlink()

@@ -36,22 +36,15 @@ export default {
     class="c-socials--icon__wrapper"
     data-v-information-modal-button
   >
-    <a
-      v-if="link"
+    <button
+      type="button"
       class="c-socials--icon"
-      @click="openLink"
+      :aria-label="name"
       data-v-information-modal-button
+      @click="link ? openLink() : openAssociatedModal()"
     >
-      <i :class="icon" />
-    </a>
-    <a
-      v-else
-      class="c-socials--icon"
-      @click="openAssociatedModal"
-      data-v-information-modal-button
-    >
-      <i :class="icon" />
-    </a>
+      <i :class="icon" aria-hidden="true" />
+    </button>
   </span>
   `
 };

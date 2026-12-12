@@ -1,0 +1,21 @@
+@font-face {
+  font-family: "MiSans Variable";
+  src: url("../fonts/MiSans-Variable.ttf") format("truetype");
+  font-display: swap;
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: "MiSans TC Variable";
+  src: url("../fonts/MiSans-TC-Variable.ttf") format("truetype");
+  font-display: swap;
+  font-weight: 100 900;
+}
+
+@font-face {
+  font-family: "MiSans L3";
+  src: url("../fonts/MiSans-L3.otf") format("opentype");
+  font-display: swap;
+  font-weight: 400;
+  unicode-range: U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+20000-323AF;
+}

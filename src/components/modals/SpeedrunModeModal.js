@@ -88,7 +88,7 @@ export default {
         v-model="name"
         type="text"
         class="c-modal-input c-modal-hard-reset__input"
-        @keyup.esc="emitClose"
+        @keyup.esc="!isCompositionKey($event) && emitClose()"
       >
       <br>
       <br>
@@ -109,7 +109,7 @@ export default {
         v-model="confirmPhrase"
         type="text"
         class="c-modal-input c-modal-hard-reset__input"
-        @keyup.esc="emitClose"
+        @keyup.esc="!isCompositionKey($event) && emitClose()"
       >
     </div>
     <template #confirm-text>

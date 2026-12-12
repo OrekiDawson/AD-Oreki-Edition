@@ -289,7 +289,7 @@ check("11. 运行中 maxID1 变正 → 失败并解除接管，不会永久锁",
 check("12. 达到门槛后调用原版购买入口，isBought 变 true 并释放", () => {
   const sb = boot();
   let bought = false;
-  sb.player.antimatter = { exponent: target };
+  sb.player.antimatter = { exponent: target - 1 };
   sb.ImaginaryUpgrade = () => ({
     get isBought() { return bought; },
     isAvailableForPurchase: true,
@@ -301,6 +301,10 @@ check("12. 达到门槛后调用原版购买入口，isBought 变 true 并释放
   });
   sb.OrekiIu15Sprint.tick();          // arm
   sb.OrekiIu15Sprint.tick();          // running（maxID1 == 0）
+  sb.OrekiIu15Sprint.tick();
+  assert.equal(bought, false, "低于生产门槛不得调用 purchase");
+  assert.equal(sb.OrekiIu15Sprint.active, true);
+  sb.player.antimatter.exponent = target;
   sb.OrekiIu15Sprint.tick();          // 达门槛 → 购买
   assert.equal(bought, true, "必须真实调用原版 purchase");
   assert.equal(sb.OrekiIu15Sprint.active, false);

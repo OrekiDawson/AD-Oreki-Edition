@@ -11,12 +11,20 @@ evidence="${2:?缺少独立验收目录}"
 mode="${3:-launch}"
 case "$mode" in launch|full) ;; *) exit 1 ;; esac
 sha="${GITHUB_SHA:?缺少候选源码 SHA}"
+run_id="${GITHUB_RUN_ID:?缺少 Actions 运行 ID}"
+run_attempt="${GITHUB_RUN_ATTEMPT:?缺少 Actions 尝试序号}"
+if [[ ! "$run_id" =~ ^[1-9][0-9]*$ || ! "$run_attempt" =~ ^[1-9][0-9]*$ ]]; then
+  echo 'Actions 运行 ID 或尝试序号无效' >&2
+  exit 1
+fi
+started_at="$SECONDS"
 apk="$candidate/oreki-android-debug.apk"
 app='net.oreki.antimatterdimensions.debug'
 serial='emulator-5554'
 mkdir -- "$evidence"
 apk_hash="$(sha256sum "$apk" | cut -d ' ' -f 1)"
 apk_bytes="$(stat -c %s "$apk")"
+mod_version="$(jq -er '.mod_version | strings | select(length > 0)' "$candidate/manifest.json")"
 wasm_hash="$(jq -er '.wasm_sha256 | strings | select(test("^[a-f0-9]{64}$"))' "$candidate/manifest.json")"
 jq -e --arg sha "$sha" --arg app "$app" --arg hash "$apk_hash" --argjson bytes "$apk_bytes" '
   .source_sha == $sha and .application_id == $app and .apk == "oreki-android-debug.apk"
@@ -42,8 +50,11 @@ cleanup() {
     fi
     kill "$emulator_pid" 2>/dev/null || true
   fi
-  jq -n --arg sha "$sha" --arg hash "$apk_hash" --arg state "$state" --argjson rc "$rc" '
-    {source_sha:$sha, apk_sha256:$hash, last_phase:$state,
+  jq -n --arg sha "$sha" --arg hash "$apk_hash" --arg state "$state" --argjson rc "$rc" \
+    --arg runId "$run_id" --arg runAttempt "$run_attempt" --arg version "$mod_version" \
+    --arg mode "$mode" --argjson elapsed "$((SECONDS - started_at))" '
+    {source_sha:$sha, apk_sha256:$hash, mod_version:$version, mode:$mode,
+     run_id:$runId, run_attempt:$runAttempt, elapsed_seconds:$elapsed, last_phase:$state,
      outcome:(if $rc == 0 and ($state == "RESUMED" or $state == "RUNNER_PASSED") then "PASS" else "FAIL" end),
      save_compatibility:"NOT RUN", production_upgrade:"NOT RUN",
      game_evidence:(if $state == "RUNNER_ACTIVE" or $state == "RUNNER_PASSED"

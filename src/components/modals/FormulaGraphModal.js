@@ -106,14 +106,12 @@ export default {
       }
       const params = this.formula.params;
       if (params !== undefined) {
-        let needsRedraw = false;
         for (let i = 0; i < params.length; i++) {
-          const previous = this.params[i];
-          const value = params[i].value();
-          if (previous !== undefined && Decimal.neq(previous, value)) needsRedraw = true;
-          this.params[i] = value;
+          const p = this.params[i];
+          const v = params[i].value();
+          if (p !== undefined && Decimal.neq(p, v)) this.initSample();
+          this.params[i] = v;
         }
-        if (needsRedraw) this.initSample();
       }
     },
     initSample() {

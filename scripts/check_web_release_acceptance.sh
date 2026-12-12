@@ -31,7 +31,7 @@ if [[ "${TRIGGER_WORKFLOW:-}" == .github/workflows/gameplay-long-run.yml &&
 fi
 git merge-base --is-ancestor "$tested_sha" HEAD
 if ! git diff --quiet "$tested_sha" HEAD -- index.html src modules public .nojekyll VERSION LICENSE MOD-LICENSE NOTICE.md \
-  crates/oreki-core scripts/check_mod_version.py scripts/prepare_tauri_assets.py scripts/build_web_release.py \
+  crates/oreki-core scripts/check_mod_version.py scripts/prepare_tauri_assets.py scripts/build_web_release.py scripts/font_assets.py \
   .github/workflows/oreki-core-ci.yml .github/workflows/web-static-candidate.yml; then
   echo '::error::BLOCKED：候选部署内容与五项验收所测版本不同'
   exit 1
