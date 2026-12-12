@@ -143,3 +143,35 @@ test("符文定制面板丢弃失效拖放并在卸载时解除订阅", async ({
 
   expect(result).toEqual({ validSelection: true, staleDropCleared: true, invalidations: { old: 0, current: 2 } });
 });
+
+test("献祭预览用累计效果且不会重复计算已有献祭量", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const compared = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: TypeSacrifice } = await import("/src/components/tabs/glyphs/TypeSacrifice.js");
+    const Panel = Vue.extend(TypeSacrifice);
+    const existing = 1e7;
+    const increase = 1e6;
+    return Object.keys(player.reality.glyphs.sac).map(type => {
+      player.reality.glyphs.sac[type] = existing;
+      Object.assign(ui.view.tabs.reality.draggingGlyphInfo, { type, sacrificeValue: increase });
+      const panel = new Panel({ propsData: { type, hasDragover: true } }).$mount();
+      const compare = GlyphSacrifice[type].config;
+      try {
+        const preview = panel.newDescription;
+        player.reality.glyphs.sac[type] = existing + increase;
+        const effectAfter = compare.description(compare.effect());
+        player.reality.glyphs.sac[type] = existing;
+        const doubled = compare.description(compare.effect(existing + increase));
+        return { type, matches: preview === effectAfter, wouldDoubleCount: preview !== doubled };
+      } finally {
+        panel.$destroy();
+      }
+    });
+  });
+
+  expect(compared).toHaveLength(7);
+  expect(compared.filter(result => !result.matches)).toEqual([]);
+  expect(compared.some(result => result.wouldDoubleCount)).toBe(true);
+});
