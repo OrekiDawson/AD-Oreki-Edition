@@ -33,7 +33,8 @@ assert.deepEqual(devices.map(device => device.serial()), [serial]);
 const [device] = devices;
 const receipt = {
   sourceSha: sha, apkSha256, background: "NOT RUN", offlineProgress: "NOT RUN", processRestart: "NOT RUN",
-  portableSaveImport: "NOT RUN", managedAutobuyerRollback: "NOT RUN", backupRestore: "NOT RUN",
+  portableSaveImport: "NOT RUN", portableSaveColdStart: "NOT RUN",
+  managedAutobuyerRollback: "NOT RUN", backupRestore: "NOT RUN",
 };
 
 async function gamePage(pid) {
@@ -248,7 +249,7 @@ async function checkSaveRestarts(page, previousPid, portableImport) {
   try {
     const portable = await withTimeout(() => restartedPage.evaluate(async portableSlot => {
       GameIntervals.stop();
-      // 两个独立槽位共用一次物理重启。先读设备存档，再走生产入口切槽。
+      // 物理重启恢复托管槽。导入槽先核对设备落盘，再走生产入口手动切槽。
       const deviceSave = await GameStorage.clientSaveJournal.read(GameStorage.localStorageKey);
       const importedSlot = GameSaveSerializer.deserialize(deviceSave).saves[portableSlot];
       const progressOf = save => ({
