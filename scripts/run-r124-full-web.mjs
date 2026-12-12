@@ -198,6 +198,29 @@ function initPageProbe(startOffsetMs = 0) {
     const result = Number(value);
     return Number.isFinite(result) ? result : null;
   };
+  const isModalVisible = modal => {
+    try {
+      if (typeof modal.checkVisibility === "function") {
+        return modal.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+      }
+    } catch {
+      // Some WebViews expose the method but cannot use it.
+    }
+    try {
+      if (modal.getClientRects().length === 0) return false;
+      const style = window.getComputedStyle(modal);
+      if (style.visibility !== "visible") return false;
+      for (let element = modal; element; element = element.parentElement) {
+        const ancestorStyle = element === modal ? style : window.getComputedStyle(element);
+        if (ancestorStyle.opacity === "0" ||
+          (element !== modal && ancestorStyle.contentVisibility === "hidden")) return false;
+      }
+      return true;
+    } catch {
+      // A broken candidate must not prevent the next snapshot.
+      return false;
+    }
+  };
 
   setInterval(() => {
     const heartbeatAt = Date.now();
@@ -215,8 +238,7 @@ function initPageProbe(startOffsetMs = 0) {
       if (!window.__r124.offlineCatchupSeen) {
         const modals = document.querySelectorAll("[data-v-modal-progress-bar], .c-modal-message");
         const modal = Array.from(modals).find(candidate =>
-          candidate.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) &&
-          /离线进度模拟|在你离开的/.test(candidate.textContent ?? ""));
+          /离线进度模拟|在你离开的/.test(candidate.textContent ?? "") && isModalVisible(candidate));
         if (modal) {
           window.__r124.offlineCatchupSeen = {
             wallSeconds: pageWallSeconds,
