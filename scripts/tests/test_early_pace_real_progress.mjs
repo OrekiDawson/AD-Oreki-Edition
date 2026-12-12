@@ -18,18 +18,19 @@ test("首次 Break 前按真实无限次数增长 IP，不直接补资源", () =
   assert.doesNotMatch(game, /ip\.max\(DC\.E8\)/);
 });
 
-test("首次现实前的永恒点数兑换连续增长并收敛高指数收益", () => {
-  const previous = input => input / 30 - 0.7;
-  for (const input of [Math.log10(Number.MAX_VALUE), 974, 975]) {
-    assert.equal(eternityPointExponent(input, true, true, 0), previous(input));
+test("首次现实前的永恒点数兑换覆盖挑战二最后目标，并保留其后的原版斜率", () => {
+  const boundary = 1675;
+  const firstReality = input => eternityPointExponent(input, true, 0, boundary);
+  const originalBootstrap = input => input / 30 - 0.7;
+  for (const input of [Math.log10(Number.MAX_VALUE), 975, 1150, 1325, 1500, boundary]) {
+    assert.equal(firstReality(input), originalBootstrap(input));
   }
-  const atPivot = eternityPointExponent(975, true, true, 0);
-  assert.ok(eternityPointExponent(976, true, true, 0) > atPivot);
-  assert.equal(eternityPointExponent(1283, true, true, 0), atPivot + 1);
-  assert.ok(eternityPointExponent(200000, true, true, 0) < previous(200000));
-  assert.ok(eternityPointExponent(3000000, true, true, 0) > eternityPointExponent(200000, true, true, 0));
-  assert.equal(eternityPointExponent(200000, true, false, 1), 200000 / 29 - 0.7);
-  assert.equal(eternityPointExponent(200000, false, false, 1), 200000 / 307 - 0.7);
+  assert.ok(firstReality(boundary + 1) > firstReality(boundary));
+  assert.equal(firstReality(boundary + 308), firstReality(boundary) + 1);
+  assert.ok(firstReality(200000) < originalBootstrap(200000));
+  assert.ok(firstReality(3000000) > firstReality(200000));
+  assert.equal(eternityPointExponent(200000, true, 1), 200000 / 29 - 0.7);
+  assert.equal(eternityPointExponent(200000, false, 1), 200000 / 307 - 0.7);
 });
 
 const firstRun = { bootstrapRun: true, inChallenge: false, doomed: false };

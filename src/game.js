@@ -554,9 +554,16 @@ function totalEPMult() {
 
 export function gainedEternityPoints() {
   const infinityPointExponent = player.records.thisEternity.maxIP.plus(gainedInfinityPoints()).log10();
+  const bootstrapRun = isOrekiBootstrapRun();
+  let firstRealityEpBoundary;
+  if (bootstrapRun && !PlayerProgress.realityUnlocked()) {
+    // 保留直到 EC2 最后一档真实目标的引导期兑换，之后回到原版斜率。
+    const challenge = EternityChallenge(2);
+    firstRealityEpBoundary = challenge.config.goal.exponent +
+      (challenge.maxCompletions - 1) * challenge.config.goalIncrease.exponent;
+  }
   const exponent = eternityPointExponent(
-    infinityPointExponent, isOrekiBootstrapRun(), !PlayerProgress.realityUnlocked(),
-    PelleRifts.recursion.effectValue.toNumber()
+    infinityPointExponent, bootstrapRun, PelleRifts.recursion.effectValue.toNumber(), firstRealityEpBoundary
   );
   let ep = DC.D5.pow(exponent).times(totalEPMult());
 
