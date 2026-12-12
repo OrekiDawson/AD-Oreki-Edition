@@ -133,3 +133,40 @@ test("Shift 状态随真实组合键更新，进入编辑后释放", async ({ pa
   expect(await page.evaluate(() => ui.view.shiftDown)).toBe(false);
   await page.keyboard.up("Shift");
 });
+
+test("存档名称保留实际组字和 Unicode，下载名过滤路径字符", async ({ page }, testInfo) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => Tab.options.saving.show(true));
+
+  const input = page.getByPlaceholder("自定义名称");
+  await input.fill("云端/α:𠀀");
+  await input.evaluate(element => element.setSelectionRange(2, 2));
+  const devTools = await page.context().newCDPSession(page);
+  await devTools.send("Input.imeSetComposition", { text: "存档", selectionStart: 2, selectionEnd: 2 });
+  await page.evaluate(async () => {
+    GameUI.update();
+    await GameUI.flushPromise;
+    await Vue.nextTick();
+  });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("云端存档/α:𠀀");
+  expect(await input.evaluate(element => element.selectionStart)).toBe(4);
+  expect(await page.evaluate(() => player.options.saveFileName)).toBe("");
+  await devTools.send("Input.insertText", { text: "存档" });
+  await input.press("Tab");
+  await expect(input).toHaveValue("云端存档/α:𠀀");
+  expect(await page.evaluate(() => player.options.saveFileName)).toBe("云端存档/α:𠀀");
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "以文件形式导出" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toContain("云端存档_α_𠀀");
+  const filename = testInfo.outputPath("中文目录", "真实新档.txt");
+  await download.saveAs(filename);
+  await input.fill("临时名称");
+  await input.press("Tab");
+  await page.locator("input.c-file-import").setInputFiles(filename);
+  await expect.poll(() => page.evaluate(() => player.options.saveFileName)).toBe("云端存档/α:𠀀");
+});
