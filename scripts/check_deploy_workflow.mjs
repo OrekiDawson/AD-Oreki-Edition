@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const deploy = readFileSync(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
+const dispatch = readFileSync(new URL("./dispatch_web_release.sh", import.meta.url), "utf8");
 assert.match(deploy, /approved_sha:/);
 assert.match(deploy, /workflow_run:\s+workflows: \[Web 持续集成, Web 静态制品验证, Web 云端真实新档长跑, 核验 Kody 审查\]/);
 assert.match(deploy, /github\.event\.workflow_run\.event == 'push'/);
@@ -26,11 +27,13 @@ assert.match(deploy, /^  dispatch:\n    name: [^\n]+\n    needs: gate\n    if: n
 assert.match(deploy, /environment: web-production/);
 assert.match(deploy, /^        id: acceptance\n        if: steps\.ci\.outputs\.sha != ''\n        env:\n(?:          .+\n)+        run: bash scripts\/check_web_release_acceptance\.sh$/m);
 assert.match(deploy, /actions\/create-github-app-token@/);
-assert.match(deploy, /approved-static-deployment/);
-assert.match(deploy, /artifact_digest:\$digest/);
-assert.match(deploy, /build_run_id:\$build/);
-assert.match(deploy, /ci_run_id:\$ci/);
-assert.match(deploy, /delivery_key:\$key/);
+assert.match(deploy, /id: upload_approval\n        if: steps\.plan\.outputs\.required == 'true'/);
+assert.match(deploy, /APPROVAL_UPLOADED: \$\{\{ steps\.upload_approval\.outputs\.artifact-id \}\}/);
+assert.match(dispatch, /approved-static-deployment/);
+assert.match(dispatch, /artifact_digest:\$digest/);
+assert.match(dispatch, /build_run_id:\$build/);
+assert.match(dispatch, /ci_run_id:\$ci/);
+assert.match(dispatch, /delivery_key:\$key/);
 assert.match(deploy, /^          repositories: OrekiDawson\.github\.io$/m);
 assert.match(deploy, /^          PAGES_REPO: OrekiDawson\/OrekiDawson\.github\.io$/m);
 assert.doesNotMatch(deploy, /per_page=1\b|PAGES_DEPLOY_TOKEN/);
@@ -219,17 +222,23 @@ try {
     assert.equal(readFileSync(output, "utf8"), accepted);
   }
 
-  const deliveryShell = deploy.split('        id: delivery\n')[1].split('      - uses: actions/checkout')[0]
-    .split('        run: |\n')[1].replace(/^ {10}/gm, "");
+  writeFileSync(join(workspace, "派发回归脚本.sh"), dispatch);
   const fakeActions = String.raw`
 gh() {
   case "$*" in
     *"/branches/main"*) printf '%s\n' "$SHA" ;;
     *"/commits/$SHA/check-runs"*)
       [[ "$GH_TOKEN" == "$SOURCE_TOKEN" ]] || return 1
+      if [[ "$DELIVERY_MODE" == 计划登记读取失败 ]]; then return 1; fi
       if [[ "$DELIVERY_MODE" == 登记收尾读取失败 && -e receipt_downloaded ]]; then
         printf 'read\n' >> cleanup_attempts
         return 1
+      fi
+      if [[ "$DELIVERY_MODE" == 迟到的发送登记 && -e watched ]]; then
+        jq -cn --arg name "Pages deployment request $ARTIFACT_ID" --arg sha "$SHA" '
+          [{check_runs:[{id:211,app:{id:15368},head_sha:$sha,name:$name,
+            external_id:"99-3",status:"in_progress",conclusion:null}]}]'
+        return
       fi
       if [[ -e 派发登记.jsonl ]]; then
         jq -cs '[{check_runs:.}]' 派发登记.jsonl
@@ -330,6 +339,22 @@ gh() {
       printf '%s\n' dispatched >> sends ;;
     *"run watch"*) printf '%s\n' "$3" > watched ;;
     *"/actions/runs/123 --jq"*|*"/actions/runs/125 --jq"*) printf '2\n' ;;
+    *"/actions/runs/123"|*"/actions/runs/125")
+      local id request_id='99-2' status='completed' conclusion='success'
+      id="$(basename "$2")"
+      if [[ "$DELIVERY_MODE" == 计划内复核暂时失败 || "$DELIVERY_MODE" == 计划内复核持续失败 ]]; then
+        printf 'read\n' >> 精确运行查询
+        if [[ "$DELIVERY_MODE" == 计划内复核持续失败 || ! -e checked ]]; then
+          touch checked
+          return 1
+        fi
+      fi
+      if [[ "$id" == 125 ]]; then request_id='99-3'; status='in_progress'; conclusion=''; fi
+      if [[ "$DELIVERY_MODE" == 计划内复用部署失败 ]]; then conclusion='failure'; fi
+      jq -cn --argjson id "$id" --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" \
+        --arg status "$status" --arg conclusion "$conclusion" '
+        {id:$id,path:".github/workflows/deploy-static-release.yml",head_branch:"main",head_repository:{id:1357167924},
+         event:"repository_dispatch",display_title:$title,status:$status,conclusion:$conclusion}' ;;
     *"/actions/runs/88"*) jq -cn --arg sha "$SHA" '
       {head_sha:$sha,head_repository:{id:1457557422},head_branch:"main",
        path:".github/workflows/ci.yml",event:"push",conclusion:"success"}' ;;
@@ -355,26 +380,36 @@ gh() {
 timeout() { shift; "$@"; }
 sleep() { :; }
 `;
-  const runDelivery = (scenario, attempt = "1") => {
+  const runDelivery = (scenario, attempt = "1", approvalAvailable = true) => {
     rmSync(output, { force: true });
-    const delivery = spawnSync("bash", ["-s"], {
-      cwd: workspace,
-      input: `${fakeActions}\n${deliveryShell}`,
-      env: {
-        ...process.env, GH_TOKEN: "receiver-fixture", SOURCE_TOKEN: "source-fixture", SHA: tested, TESTED_WASM: wasmSha256,
-        GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: attempt, PAGES_REPO: "OrekiDawson/OrekiDawson.github.io",
-        GITHUB_REPOSITORY: "OrekiDawson/Antimatter-Dimensions-Hyperfast", CI_RUN: "89", BUILD_RUN: "45", ARTIFACT_ID: "46",
-        ARTIFACT_DIGEST: `sha256:${"a".repeat(64)}`, VERSION: "1.2.3", DELIVERY_MODE: scenario,
-        RUNNER_TEMP: ".", GITHUB_OUTPUT: "output", GITHUB_STEP_SUMMARY: "summary",
-      },
-      encoding: "utf8",
+    const planOutput = join(workspace, "派发计划输出");
+    rmSync(planOutput, { force: true });
+    rmSync(join(workspace, "pages-dispatch-approval.json"), { force: true });
+    const env = {
+      ...process.env, GH_TOKEN: "receiver-fixture", SOURCE_TOKEN: "source-fixture", SHA: tested, TESTED_WASM: wasmSha256,
+      GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: attempt, PAGES_REPO: "OrekiDawson/OrekiDawson.github.io",
+      GITHUB_REPOSITORY: "OrekiDawson/Antimatter-Dimensions-Hyperfast", CI_RUN: "89", BUILD_RUN: "45", ARTIFACT_ID: "46",
+      ARTIFACT_DIGEST: `sha256:${"a".repeat(64)}`, VERSION: "1.2.3", DELIVERY_MODE: scenario,
+      RUNNER_TEMP: ".", GITHUB_OUTPUT: "output", GITHUB_STEP_SUMMARY: "summary",
+    };
+    const run = (mode, environment) => spawnSync("bash", ["-s"], {
+      cwd: workspace, input: `${fakeActions}\nsource ./派发回归脚本.sh ${mode}`,
+      env: environment, encoding: "utf8",
     });
-    assert.ifError(delivery.error);
-    return delivery;
+    const plan = run("--plan", { ...env, GITHUB_OUTPUT: "派发计划输出" });
+    assert.ifError(plan.error);
+    if (plan.status !== 0) return plan;
+    const result = Object.fromEntries(readFileSync(planOutput, "utf8").trim().split("\n").map(row => row.split("=")));
+    const 派发执行结果 = run("--deliver", {
+      ...env, PLANNED_REUSE_RUN: result.reuse_run ?? "",
+      APPROVAL_UPLOADED: result.required === "true" && approvalAvailable ? "500" : "",
+    });
+    assert.ifError(派发执行结果.error);
+    return 派发执行结果;
   };
   const clearDelivery = () => {
     for (const name of ["dispatched", "watched", "checked", "派发登记.jsonl", "sends", "receiver_visible",
-      "interrupted", "rejected", "request-payload", "receipt_downloaded", "cleanup_attempts"]) {
+      "interrupted", "rejected", "request-payload", "receipt_downloaded", "cleanup_attempts", "精确运行查询"]) {
       rmSync(join(workspace, name), { force: true });
     }
   };
@@ -408,8 +443,54 @@ sleep() { :; }
       const payload = JSON.parse(readFileSync(join(workspace, "dispatched"), "utf8")).client_payload;
       assert.equal(payload.delivery_key, `${tested}-46`);
       assert.equal(payload.request_id, "100-1");
+      assert.deepEqual(payload, JSON.parse(readFileSync(join(workspace, "pages-dispatch-approval.json"), "utf8")));
+    }
+    if (scenario === "existing" || scenario === "历史成功仍有部署") {
+      assert.match(readFileSync(join(workspace, "派发计划输出"), "utf8"), /^reuse_run=\d+\n$/);
+      assert.equal(existsSync(join(workspace, "pages-dispatch-approval.json")), false);
     }
   }
+  clearDelivery();
+  const missingApproval = runDelivery("fresh", "1", false);
+  assert.notEqual(missingApproval.status, 0);
+  assert.match(missingApproval.stdout, /本次尝试没有已上传的批准/);
+  assert.equal(existsSync(join(workspace, "派发登记.jsonl")), false);
+  assert.equal(existsSync(join(workspace, "dispatched")), false);
+
+  clearDelivery();
+  const existingWithoutUpload = runDelivery("existing", "1", false);
+  assert.equal(existingWithoutUpload.status, 0, existingWithoutUpload.stderr);
+  assert.equal(readFileSync(join(workspace, "派发计划输出"), "utf8"), "reuse_run=123\n");
+
+  clearDelivery();
+  const failedPlan = runDelivery("计划登记读取失败");
+  assert.notEqual(failedPlan.status, 0);
+  assert.equal(existsSync(join(workspace, "pages-dispatch-approval.json")), false);
+  assert.equal(existsSync(join(workspace, "dispatched")), false);
+
+  clearDelivery();
+  const failedReuse = runDelivery("计划内复用部署失败");
+  assert.notEqual(failedReuse.status, 0);
+  assert.match(failedReuse.stdout, /原定复用的部署已失败/);
+  assert.equal(existsSync(join(workspace, "dispatched")), false);
+
+  for (const scenario of ["计划内复核暂时失败", "计划内复核持续失败"]) {
+    clearDelivery();
+    const result = runDelivery(scenario);
+    const recovered = scenario === "计划内复核暂时失败";
+    assert.equal(result.status === 0, recovered, result.stderr + result.stdout);
+    assert.equal(readFileSync(join(workspace, "精确运行查询"), "utf8"), "read\n".repeat(recovered ? 2 : 3));
+    assert.equal(existsSync(join(workspace, "dispatched")), false);
+    assert.equal(existsSync(output), recovered);
+  }
+  clearDelivery();
+  const lateIntent = runDelivery("迟到的发送登记");
+  assert.notEqual(lateIntent.status, 0);
+  assert.match(lateIntent.stdout, /已登记的派发尚未出现于接收方运行列表.*99-3/);
+  assert.equal(existsSync(join(workspace, "receipt_downloaded")), false);
+  assert.equal(existsSync(join(workspace, "dispatched")), false);
+  assert.equal(existsSync(output), false);
+
   clearDelivery();
   const pending = runDelivery("接收回执延迟");
   assert.notEqual(pending.status, 0);
