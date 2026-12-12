@@ -144,7 +144,7 @@ jobs:
           preview=''
           if [[ "$result" == failure ]] && jq -e '.state == "open" and .draft == false and .user.id == 49699333' <<< "$pr" >/dev/null; then
             # 可信主干只对 GitHub 元数据和已生成回执做读取核验。原生合并规则仍仲裁。
-            if ! preview="$(python3 -B scripts/check_dependabot_review.py "$number" "$sha")"; then
+            if ! preview="$(timeout --kill-after=5s 45s python3 -B scripts/check_dependabot_review.py "$number" "$sha")"; then
               preview='{"decision":"unavailable","summary":"保留原生审查结果。"}'
             fi
           fi
