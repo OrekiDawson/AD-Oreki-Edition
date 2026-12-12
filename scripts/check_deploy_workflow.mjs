@@ -219,6 +219,10 @@ gh() {
     *"/branches/main"*) printf '%s\n' "$SHA" ;;
     *"/commits/$SHA/check-runs"*)
       [[ "$GH_TOKEN" == "$SOURCE_TOKEN" ]] || return 1
+      if [[ "$DELIVERY_MODE" == 登记收尾读取失败 && -e receipt_downloaded ]]; then
+        printf 'read\n' >> cleanup_attempts
+        return 1
+      fi
       if [[ -e 派发登记.jsonl ]]; then
         jq -cs '[{check_runs:.}]' 派发登记.jsonl
       else
@@ -234,6 +238,10 @@ gh() {
       local target update
       target="$(basename "$4")"
       update="$(cat)"
+      if [[ "$DELIVERY_MODE" == 登记收尾更新失败 && -e receipt_downloaded ]]; then
+        printf 'update\n' >> cleanup_attempts
+        return 1
+      fi
       if [[ "$DELIVERY_MODE" == 登记后中断 && ! -e interrupted &&
           "$(jq -r .status <<< "$update")" == in_progress ]]; then
         touch interrupted
@@ -246,7 +254,10 @@ gh() {
       jq -c --argjson target "$target" 'select(.id == $target)' 派发登记.jsonl ;;
     *"repos/OrekiDawson/OrekiDawson.github.io/actions/workflows/deploy-static-release.yml/runs?"*)
       local request_id='99-2'
-      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|duplicate_new_request|接收回执延迟) request_id='100-1' ;; esac
+      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|duplicate_new_request|接收回执延迟|登记收尾读取失败|登记收尾更新失败) request_id='100-1' ;; esac
+      if [[ "$DELIVERY_MODE" == 登记收尾读取失败 || "$DELIVERY_MODE" == 登记收尾更新失败 ]]; then
+        if [[ ! -e dispatched ]]; then printf '[{"workflow_runs":[]}]\n'; return 0; fi
+      fi
       if [[ "$DELIVERY_MODE" == 登记后中断 || "$DELIVERY_MODE" == 派发明确拒绝 ]]; then
         request_id="100-$GITHUB_RUN_ATTEMPT"
         if [[ ! -e dispatched ]]; then printf '[{"workflow_runs":[]}]\n'; return 0; fi
@@ -316,7 +327,7 @@ gh() {
        path:".github/workflows/ci.yml",event:"push",conclusion:"success"}' ;;
     *"run download"*)
       local request_id='99-2' tested="$TESTED_WASM" run=123
-      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|接收回执延迟) request_id='100-1' ;; esac
+      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|接收回执延迟|登记收尾读取失败|登记收尾更新失败) request_id='100-1' ;; esac
       if [[ "$DELIVERY_MODE" == 登记后中断 || "$DELIVERY_MODE" == 派发明确拒绝 ]]; then
         request_id="100-$GITHUB_RUN_ATTEMPT"
       fi
@@ -328,6 +339,7 @@ gh() {
         {request_id:$request,delivery_key:$key,source_sha:$sha,ci_run_id:"88",build_run_id:"45",artifact_id:"46",
          artifact_digest:$digest,version:"1.2.3",pages_run_id:$run,pages_run_attempt:"2",
          wasm_sha256:$wasm,site:"https://oreki.net/",cd_status:"PASS"}' > pages-delivery-receipt/pages-delivery-receipt.json
+      touch receipt_downloaded
       ;;
     *) printf 'Unexpected GitHub fixture call: %s\n' "$*" >&2; return 1 ;;
   esac
@@ -354,7 +366,7 @@ sleep() { :; }
   };
   const clearDelivery = () => {
     for (const name of ["dispatched", "watched", "checked", "派发登记.jsonl", "sends", "receiver_visible",
-      "interrupted", "rejected", "request-payload"]) {
+      "interrupted", "rejected", "request-payload", "receipt_downloaded", "cleanup_attempts"]) {
       rmSync(join(workspace, name), { force: true });
     }
   };
@@ -424,6 +436,17 @@ sleep() { :; }
     assert.equal(intents[1].status, "completed");
     assert.equal(intents[1].conclusion, "neutral");
     assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
+  }
+  for (const scene of ["登记收尾读取失败", "登记收尾更新失败"]) {
+    clearDelivery();
+    const result = runDelivery(scene);
+    const operation = scene === "登记收尾读取失败" ? "read" : "update";
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    assert.equal(readFileSync(output, "utf8"), `wasm_digest=${wasmSha256}\n`);
+    assert.match(result.stdout, /源仓派发登记待收尾/);
+    assert.deepEqual(readFileSync(join(workspace, "cleanup_attempts"), "utf8").trim().split("\n"),
+      Array(3).fill(operation));
+    assert.equal(JSON.parse(readFileSync(ledgerFile, "utf8")).status, "in_progress");
   }
 } finally {
   rmSync(workspace, { recursive: true });

@@ -373,13 +373,22 @@ jobs:
             ' >/dev/null
           wasm_digest="$(jq -er .wasm_sha256 "$RUNNER_TEMP/pages-delivery-receipt/pages-delivery-receipt.json")"
           [[ "$wasm_digest" == "$TESTED_WASM" ]]
-          confirmed_intent="$(lookup_intents | jq -r --arg request "$request" '
-            .[] | select(.request == $request and .status == "in_progress") | .id
-          ')"
-          if [[ -n "$confirmed_intent" ]]; then
-            update_intent "$confirmed_intent" completed "已与接收仓运行 $pages_run 的正式回执核对。线上验收另行记录。" neutral
-          fi
           echo "wasm_digest=$wasm_digest" >> "$GITHUB_OUTPUT"
+          intent_finalized=false
+          for attempt in 1 2 3; do
+            if confirmed_intent="$(lookup_intents | jq -r --arg request "$request" '
+              .[] | select(.request == $request and .status == "in_progress") | .id
+            ')" && { [[ -z "$confirmed_intent" ]] ||
+              update_intent "$confirmed_intent" completed "已与接收仓运行 $pages_run 的正式回执核对。线上验收另行记录。" neutral; }; then
+              intent_finalized=true
+              break
+            fi
+            if [[ "$attempt" -lt 3 ]]; then sleep 5; fi
+          done
+          if [[ "$intent_finalized" == false ]]; then
+            echo '::warning::接收回执已验证，源仓派发登记待收尾。继续线上验收，后续按原请求对账。'
+            echo '- 源仓登记待收尾，接收回执已验证。' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.gate.outputs.sha }}
