@@ -142,13 +142,13 @@ function parseStoredRecord(raw) {
   return record?.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? record : null;
 }
 
-function legacyConsumptionKey(key, raw) {
-  return key + ":consumed:" + sha512_256(raw);
+function legacyConsumptionKey(key, raw, loadedRevision) {
+  return key + ":consumed:" + sha512_256(raw) + ":" + loadedRevision;
 }
 
-// 旧客户端仍可能写入同一个键。按内容记录已消费值，保留原记录供旧客户端读取。
-function markLegacyConsumed(storage, key, raw) {
-  storage.setItem(legacyConsumptionKey(key, raw), "1");
+// 旧客户端可能向同一个键写回相同字节。只消费实际载入版本认领的记录。
+function markLegacyConsumed(storage, key, raw, loadedRevision) {
+  storage.setItem(legacyConsumptionKey(key, raw, loadedRevision), "1");
 }
 
 function consumeClaimedLegacyRecord(record) {
@@ -156,7 +156,7 @@ function consumeClaimedLegacyRecord(record) {
   try {
     const storage = globalThis.localStorage;
     if (storage?.getItem(ORIGINAL_STORAGE_KEY) === record.claimedLegacy) {
-      markLegacyConsumed(storage, ORIGINAL_STORAGE_KEY, record.claimedLegacy);
+      markLegacyConsumed(storage, ORIGINAL_STORAGE_KEY, record.claimedLegacy, record.loadedRevision);
     }
     delete record.claimedLegacy;
   } catch (e) { /* an unavailable legacy key is independent of the scoped record */ }
@@ -170,10 +170,12 @@ function readOriginalRecord(saveKey) {
     if (scoped?.saveKey === saveKey) return { saveKey, fields: scoped.fields, scopedRaw };
     if (isUniqueLegacySave(saveKey)) {
       const raw = storage?.getItem(ORIGINAL_STORAGE_KEY);
-      const consumed = raw && storage.getItem(legacyConsumptionKey(ORIGINAL_STORAGE_KEY, raw)) === "1";
+      const loadedTime = globalThis.GameStorage?.lastUpdateOnLoad;
+      const loadedRevision = Number.isFinite(loadedTime) ? loadedTime : 0;
+      const consumed = raw && storage.getItem(legacyConsumptionKey(ORIGINAL_STORAGE_KEY, raw, loadedRevision)) === "1";
       const legacy = consumed ? null : parseStoredRecord(raw);
       if (legacy?.saveId === Number(saveKey.split(":")[1])) {
-        return { saveKey, fields: legacy.fields, claimedLegacy: raw };
+        return { saveKey, fields: legacy.fields, claimedLegacy: raw, loadedRevision };
       }
     }
   } catch (e) { /* malformed/unavailable storage is treated as empty */ }
@@ -656,7 +658,8 @@ export function releaseAll({ autobuyers = null } = {}) {
     STATE.originalRecords.delete(saveKey);
     releasedRecords.remember(owner, saveKey, [
       { key: originalStorageKey(saveKey), raw: record.scopedRaw, legacy: false },
-      { key: ORIGINAL_STORAGE_KEY, raw: record.claimedLegacy, legacy: true, consume: markLegacyConsumed },
+      { key: ORIGINAL_STORAGE_KEY, raw: record.claimedLegacy, legacy: true,
+        consume: (storage, key, raw) => markLegacyConsumed(storage, key, raw, record.loadedRevision) },
     ]);
   }
   STATE.lastTick = 0;

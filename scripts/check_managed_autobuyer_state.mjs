@@ -712,6 +712,24 @@ test("旧记录损坏不影响清理已释放的槽位记录", () => {
   assert.equal(registry.tickspeed.mode, 80);
 });
 
+test("旧客户端后续存档写回相同的托管恢复内容仍可再次认领", () => {
+  const key = "oreki.managedAutobuyerOriginals";
+  const raw = JSON.stringify({ saveId: 111, fields: { "tickspeed.mode": { original: 100, written: 1 } } });
+  GameStorage.lastUpdateOnLoad = 1_000;
+  localStorage.setItem(key, raw);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  Managed.captureReleasedAutobuyersSave(player.auto)();
+  registry.tickspeed.mode = 1;
+  Managed.resetForTest();
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), false);
+
+  // 同源旧客户端已保存了新一轮托管时的档案，旁路恢复记录可以是相同字节。
+  GameStorage.lastUpdateOnLoad = 2_000;
+  localStorage.setItem(key, raw);
+  assert.equal(Managed.releaseAll({ autobuyers: registry }), true);
+  assert.equal(registry.tickspeed.mode, 100);
+});
+
 test("迟到的旧保存回执不删除重新接管的回滚记录", () => {
   registry.tickspeed.mode = 100;
   apply(1);
