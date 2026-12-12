@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { EventEmitter } from "node:events";
+import vm from "node:vm";
+import Decimal from "../../modules/break_infinity.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
 import { observedOutcome } from "../web-long-run-observer.mjs";
 import {
@@ -15,6 +18,8 @@ import {
   recordContinuityCheck,
   recordOfflineProgress,
   recordPageContinuity,
+  readPersistedEndgameBaseline,
+  verifyReloadWithPageErrors,
   validateRunnerOptions,
 } from "../web-full-run-policy.mjs";
 
@@ -362,6 +367,73 @@ test("终局后确认回归才判 FAIL，确认不足保持 NOT RUN", () => {
     firstRealityWallSeconds: 4300,
   });
   assert.equal(regressed.postEndgame, "FAIL");
+});
+
+test("终局后稳定性须同时取得持续观察和实际重载的证据", () => {
+  const evidence = {
+    gameEnd: true, gameEndWallSeconds: 10_000, totalWallSeconds: 10_130, maxWallSeconds: 10_800,
+    confirmSeconds: 120, requiredConfirmSeconds: 120, confirmRegressions: 0, firstRealityWallSeconds: 4_300,
+  };
+  assert.equal(buildGateSummary(evidence).postEndgame, "NOT RUN");
+  assert.equal(buildGateSummary({ ...evidence, postEndgameReload: "PASS" }).postEndgame, "PASS");
+  assert.equal(buildGateSummary({ ...evidence, postEndgameReload: "PASS", confirmSeconds: 119 }).postEndgame, "NOT RUN");
+  const failedReload = buildGateSummary({ ...evidence, postEndgameReload: "FAIL" });
+  assert.equal(failedReload.postEndgame, "FAIL");
+  assert.equal(failedReload.endgame, "PASS");
+  assert.equal(overallResult(failedReload, evidence), "POST-ENDGAME-FAIL");
+  assert.equal(failedReload.saveCompatibility, "NOT RUN");
+  const lateEndgameGates = buildGateSummary({ ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "PASS" });
+  assert.equal(lateEndgameGates.endgame, "FAIL");
+  assert.equal(lateEndgameGates.postEndgame, "PASS");
+
+});
+
+test("重载页面异常覆盖探针通过并保留独立的超时结论", async () => {
+  const page = new EventEmitter();
+  const reload = await verifyReloadWithPageErrors(page, async () => {
+    await Promise.resolve();
+    page.emit("pageerror", new Error("重载页面异常"));
+    return { status: "PASS" };
+  });
+  assert.equal(reload.status, "FAIL");
+  assert.deepEqual(reload.pageErrors, ["pageerror: 重载页面异常"]);
+  assert.equal(page.listenerCount("pageerror"), 0);
+  const gates = buildGateSummary({
+    gameEnd: true, gameEndWallSeconds: 10_801, totalWallSeconds: 10_921, maxWallSeconds: 10_800,
+    confirmSeconds: 120, requiredConfirmSeconds: 120, confirmRegressions: 0, postEndgameReload: reload.status,
+  });
+  assert.equal(gates.endgame, "FAIL");
+  assert.equal(gates.postEndgame, "FAIL");
+});
+
+test("终局旧落盘值低于同一存档重载前的真实值时拒绝通过", () => {
+  const currentTotal = new Decimal("2e8999999999999999");
+  const stored = {
+    isGameEnd: true,
+    records: { gameCreatedTime: 42 },
+    celestials: { pelle: { records: { totalAntimatter: "1e8999999999999999" } } },
+  };
+  const probe = new vm.Script(`(${readPersistedEndgameBaseline})()`);
+  const context = {
+    window: {
+      GameStorage: { localStorageKey: "game", currentSlot: 1 },
+      GameSaveSerializer: { deserialize: () => ({ current: 1, saves: { 1: stored } }) },
+      player: { ...stored, celestials: { pelle: { records: { totalAntimatter: currentTotal } } } },
+      GameEnd: { hasReachedOriginalEnd: true },
+      Decimal,
+    },
+    localStorage: { getItem: () => "真实读取入口的单测替身" },
+  };
+  assert.throws(() => probe.runInNewContext(context), /累计反物质落后/);
+  stored.celestials.pelle.records.totalAntimatter = currentTotal.toString();
+  const baseline = probe.runInNewContext(context);
+  assert.equal(baseline.slot, 1);
+  assert.equal(baseline.createdAt, 42);
+  assert.equal(baseline.pelleTotalAntimatter, currentTotal.toString());
+  stored.celestials.pelle.records.totalAntimatter = "3e8999999999999999";
+  const newerDiskValue = probe.runInNewContext(context).pelleTotalAntimatter;
+  assert.ok(new Decimal(stored.celestials.pelle.records.totalAntimatter).eq(newerDiskValue));
+  assert.equal(currentTotal.gte(newerDiskValue), false);
 });
 
 test("运行错误必须覆盖 GAMEEND-PASS", () => {
