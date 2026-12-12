@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 const permissiveLicenses = new Set([
   "0BSD", "Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "ISC", "MIT", "Unlicense",
 ]);
+const npmRegistry = "https://registry.npmjs.org";
 
 function readPackages(lock) {
   if (lock?.lockfileVersion !== 3 || !lock.packages?.[""]) {
@@ -19,15 +20,35 @@ function publishedPackage(entry) {
     .exec(entry.resolved ?? "")?.[1];
 }
 
-export function checkDependencyLicenses(before, after) {
+export async function checkDependencyLicenses(before, after, fetchVersion = globalThis.fetch) {
   const previous = readPackages(before);
   const updated = readPackages(after);
-  const previousLicenses = new Map();
+  const previousPackages = new Map();
   for (const [path, pkg] of Object.entries(previous)) {
     const name = path && publishedPackage(pkg);
-    if (!name || !pkg.license || (pkg.name && pkg.name !== name)) continue;
-    if (!previousLicenses.has(name)) previousLicenses.set(name, new Set());
-    previousLicenses.get(name).add(pkg.license);
+    if (!name || (pkg.name && pkg.name !== name)) continue;
+    if (!previousPackages.has(name)) previousPackages.set(name, []);
+    previousPackages.get(name).push(pkg);
+  }
+
+  const versions = new Map();
+  async function registryLicense(name, entry) {
+    const version = entry.version;
+    if (typeof version !== "string" || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/u.test(version)) {
+      throw new Error(`${name} 缺少精确的 npm 发布版本`);
+    }
+    const url = `${npmRegistry}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
+    if (!versions.has(url)) {
+      const response = await fetchVersion(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+      if (!response.ok) throw new Error(`${name}@${version} 无法读取 npm 发布元数据：HTTP ${response.status}`);
+      versions.set(url, await response.json());
+    }
+    const receipt = versions.get(url);
+    if (receipt?.name !== name || receipt.version !== version ||
+        receipt.dist?.tarball !== entry.resolved || receipt.dist?.integrity !== entry.integrity) {
+      throw new Error(`${name}@${version} 的锁定来源或摘要与 npm 发布元数据不一致`);
+    }
+    return typeof receipt.license === "string" ? receipt.license : null;
   }
 
   const checked = [];
@@ -42,10 +63,22 @@ export function checkDependencyLicenses(before, after) {
         !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(pkg.integrity ?? "")) {
       throw new Error(`${path} 缺少可核验的 npm 发布来源或完整性摘要`);
     }
-    if (!permissiveLicenses.has(pkg.license) && !previousLicenses.get(name)?.has(pkg.license)) {
-      throw new Error(`${name}@${pkg.version} 的许可证需要人工核对：${pkg.license ?? "未声明"}`);
+    const license = await registryLicense(name, pkg);
+    if (pkg.license !== undefined && pkg.license !== license) {
+      throw new Error(`${name}@${pkg.version} 的锁定许可证与 npm 发布元数据不一致`);
     }
-    checked.push({ name, version: pkg.version, license: pkg.license });
+    if (!permissiveLicenses.has(license)) {
+      let retained = false;
+      if (license) {
+        for (const existing of previousPackages.get(name) ?? []) {
+          if (await registryLicense(name, existing) !== license) continue;
+          retained = true;
+          break;
+        }
+      }
+      if (!retained) throw new Error(`${name}@${pkg.version} 的许可证需要人工核对：${license ?? "未声明"}`);
+    }
+    checked.push({ name, version: pkg.version, license });
   }
   return checked;
 }
@@ -53,7 +86,7 @@ export function checkDependencyLicenses(before, after) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [baseLock, candidateLock] = process.argv.slice(2);
   const readLock = file => JSON.parse(readFileSync(file, "utf8"));
-  const checked = checkDependencyLicenses(readLock(baseLock), readLock(candidateLock));
+  const checked = await checkDependencyLicenses(readLock(baseLock), readLock(candidateLock));
   for (const { name, version, license } of checked) console.log(`${name}@${version} ${license}`);
   console.log(`依赖许可证与来源检查通过，共 ${checked.length} 项新增或变更条目。`);
 }

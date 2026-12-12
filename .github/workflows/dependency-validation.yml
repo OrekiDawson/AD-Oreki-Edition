@@ -83,11 +83,11 @@ jobs:
         run: |
           set -euo pipefail
           base="$RUNNER_TEMP/base-package-lock.json"
-          if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA:package-lock.json"; then
-            git show "$BASE_SHA:package-lock.json" > "$base"
-          else
-            printf '%s\n' '{"lockfileVersion":3,"packages":{"":{}}}' > "$base"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            BASE_SHA="$(git rev-parse --verify refs/remotes/origin/main)"
           fi
+          [[ "$BASE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git show "$BASE_SHA:package-lock.json" > "$base"
           node --test scripts/tests/npm-dependencies.test.mjs
           node scripts/check-npm-dependencies.mjs "$base" package-lock.json
           npm audit --ignore-scripts --audit-level=high --registry=https://registry.npmjs.org

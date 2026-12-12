@@ -2,51 +2,89 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkDependencyLicenses } from "../check-npm-dependencies.mjs";
 
-const packageAt = (version, license, overrides = {}) => ({
-  version, license, resolved: `https://registry.npmjs.org/example/-/example-${version}.tgz`,
-  integrity: "sha512-c29tZXRoaW5n", ...overrides,
+const 构造锁定包条目 = (版本, 许可证, 覆盖字段 = {}) => ({
+  version: 版本, license: 许可证, resolved: `https://registry.npmjs.org/example/-/example-${版本}.tgz`,
+  integrity: "sha512-c29tZXRoaW5n", ...覆盖字段,
 });
-const lock = (packages = {}) => ({ lockfileVersion: 3, packages: { "": { name: "wiki" }, ...packages } });
+const lock = (packages = {}) => ({ lockfileVersion: 3, packages: { "": { name: "ad-hyperfast" }, ...packages } });
+const release = (entry, name = "example") => ({
+  name, version: entry.version, license: entry.license,
+  dist: { tarball: entry.resolved, integrity: entry.integrity },
+});
+const registry = (...releases) => async (url, options) => {
+  assert.equal(options.redirect, "error");
+  const 地址 = new URL(url);
+  assert.equal(地址.origin, "https://registry.npmjs.org");
+  const [, encodedName, encodedVersion] = 地址.pathname.split("/");
+  const entry = releases.find(({ name, version }) =>
+    name === decodeURIComponent(encodedName) && version === decodeURIComponent(encodedVersion));
+  return entry ? Response.json(entry) : new Response(null, { status: 404 });
+};
 
-test("同一依赖升级可保留已审版本的许可证", () => {
-  const before = lock({ "node_modules/example": packageAt("1.0.0", "LGPL-3.0-or-later") });
-  const after = lock({ "node_modules/example": packageAt("1.1.0", "LGPL-3.0-or-later") });
-  assert.deepEqual(checkDependencyLicenses(before, after), [
+test("同一依赖升级可沿用注册表核实的原许可证", async () => {
+  const old = 构造锁定包条目("1.0.0", "LGPL-3.0-or-later");
+  const next = 构造锁定包条目("1.1.0", "LGPL-3.0-or-later");
+  const before = lock({ "node_modules/example": old });
+  const after = lock({ "node_modules/example": next });
+  assert.deepEqual(await checkDependencyLicenses(before, after, registry(release(old), release(next))), [
     { name: "example", version: "1.1.0", license: "LGPL-3.0-or-later" },
   ]);
 });
 
-test("已知许可证的新依赖可进入构建", () => {
-  const after = lock({ "node_modules/example": packageAt("1.0.0", "MIT") });
-  assert.equal(checkDependencyLicenses(lock(), after).length, 1);
-  assert.deepEqual(checkDependencyLicenses(after, after), []);
+test("以注册表 SPDX 许可证核验新依赖，未变更的条目无需联网", async () => {
+  const entry = 构造锁定包条目("1.0.0", undefined, {
+    name: "@scope/example", resolved: "https://registry.npmjs.org/@scope/example/-/example-1.0.0.tgz",
+  });
+  const after = lock({ "node_modules/@scope/example": entry });
+  const metadata = { ...release(entry, "@scope/example"), license: "MIT" };
+  assert.deepEqual(await checkDependencyLicenses(lock(), after, registry(metadata)), [
+    { name: "@scope/example", version: "1.0.0", license: "MIT" },
+  ]);
+  assert.deepEqual(await checkDependencyLicenses(after, after, registry()), []);
 });
 
-test("npm 安装别名不能将原实际包的许可证例外转给另一包", () => {
+test("npm 安装别名不能将原实际包的许可证例外转给另一包", async () => {
   const license = "LGPL-3.0-or-later";
-  const before = lock({ "node_modules/alias": packageAt("1.0.0", license, { name: "example" }) });
-  const after = lock({ "node_modules/alias": packageAt("1.1.0", license, {
+  const before = lock({ "node_modules/alias": 构造锁定包条目("1.0.0", license, { name: "example" }) });
+  const entry = 构造锁定包条目("1.1.0", license, {
     name: "replacement", resolved: "https://registry.npmjs.org/replacement/-/replacement-1.1.0.tgz",
-  }) });
-  assert.throws(() => checkDependencyLicenses(before, after), /replacement.*许可证需要人工核对/);
+  });
+  await assert.rejects(checkDependencyLicenses(
+    before, lock({ "node_modules/alias": entry }), registry(release(entry, "replacement")),
+  ), /replacement.*许可证需要人工核对/);
 });
 
-test("未声明或需人工确认的许可证及来源被拒绝", () => {
+test("未声明或需人工确认的许可证及来源被拒绝", async () => {
   for (const license of [undefined, "UNLICENSED", "SEE LICENSE IN LICENSE", "LGPL-3.0-or-later"]) {
-    assert.throws(() => checkDependencyLicenses(lock(), lock({
-      "node_modules/example": packageAt("1.0.0", license),
-    })), /许可证需要人工核对/);
+    const entry = 构造锁定包条目("1.0.0", undefined);
+    await assert.rejects(checkDependencyLicenses(
+      lock(), lock({ "node_modules/example": entry }), registry({ ...release(entry), license }),
+    ), /许可证需要人工核对/);
   }
   for (const overrides of [{ resolved: "file:../example" }, { integrity: null }, { link: true }]) {
-    assert.throws(() => checkDependencyLicenses(lock(), lock({
-      "node_modules/example": packageAt("1.0.0", "MIT", overrides),
-    })), /缺少可核验的 npm 发布来源/);
+    await assert.rejects(checkDependencyLicenses(lock(), lock({
+      "node_modules/example": 构造锁定包条目("1.0.0", "MIT", overrides),
+    }), registry()), /缺少可核验的 npm 发布来源/);
   }
 });
 
-test("更改已锁定的实际包名仍核验其发布地址", () => {
-  const original = packageAt("1.0.0", "MIT", { name: "example" });
+test("更改已锁定的实际包名仍核验发布地址", async () => {
+  const original = 构造锁定包条目("1.0.0", "MIT", { name: "example" });
   const before = lock({ "node_modules/example": original });
   const after = lock({ "node_modules/example": { ...original, name: "replacement" } });
-  assert.throws(() => checkDependencyLicenses(before, after), /缺少可核验的 npm 发布来源/);
+  await assert.rejects(checkDependencyLicenses(before, after, registry()), /缺少可核验的 npm 发布来源/);
+});
+
+test("锁文件提交的许可证和摘要必须匹配精确发布版本", async () => {
+  const published = release(构造锁定包条目("1.0.0", "LGPL-3.0-or-later"));
+  const entry = 构造锁定包条目("1.0.0", "MIT");
+  await assert.rejects(checkDependencyLicenses(
+    lock(), lock({ "node_modules/example": entry }), registry(published),
+  ), /锁定许可证与 npm 发布元数据不一致/);
+  await assert.rejects(checkDependencyLicenses(lock(), lock({
+    "node_modules/example": { ...entry, integrity: "sha512-c29tZXRoaW5nZWxzZQ==" },
+  }), registry(published)), /锁定来源或摘要与 npm 发布元数据不一致/);
+  await assert.rejects(checkDependencyLicenses(
+    lock(), lock({ "node_modules/example": entry }), registry(),
+  ), /无法读取 npm 发布元数据：HTTP 404/);
 });
