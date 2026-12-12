@@ -71,10 +71,10 @@ class DependabotReviewTests(TestCase):
             "base": {"ref": "main", "repo": {"id": REPO_ID}},
         }
 
-        def read_blob(endpoint, *_args):
-            if "/package-lock.json?" not in endpoint:
-                return b"{}" if "/package.json?" in endpoint else b"[package]"
-            version = "1.0.1" if endpoint.endswith(SOURCE) else "1.0.0"
+        def 读取模拟文件内容(接口路径, *_额外参数):
+            if "/package-lock.json?" not in 接口路径:
+                return b"{}" if "/package.json?" in 接口路径 else b"[package]"
+            version = "1.0.1" if 接口路径.endswith(SOURCE) else "1.0.0"
             lock = {"lockfileVersion": 3, "packages": {
                 "": {"devDependencies": {"test-runner": version}},
                 "node_modules/test-runner": {"dev": True, "version": version},
@@ -89,7 +89,7 @@ class DependabotReviewTests(TestCase):
             ({"tauri"}, False, {"Windows 安装并验证客户端窗口", "Android 双 ABI Debug APK"}, False),
         ]
         with (mock.patch("check_dependabot_review.github") as github,
-              mock.patch("check_dependabot_review.request_github", side_effect=read_blob),
+              mock.patch("check_dependabot_review.request_github", side_effect=读取模拟文件内容),
               mock.patch("check_dependabot_review.trusted_scope") as select_scope,
               mock.patch("check_dependabot_review.matching_run", return_value=12) as checks,
               mock.patch("check_dependabot_review.find_result") as long_run,
@@ -143,6 +143,27 @@ class DependabotReviewTests(TestCase):
             self.assertEqual(matching_run(REPO, REPO_ID, workflow, SOURCE, base, 20, {job_name}), 33)
             jobs.assert_called_with(f"repos/{REPO}/actions/runs/33/attempts/2/jobs?per_page=100")
             self.assertIsNone(matching_run(REPO, REPO_ID, workflow, SOURCE, "d" * 40, 20, {job_name}))
+
+    def test_missing_test_merge_waits_and_access_errors_fail(self):
+        base = "b" * 40
+        pr = {
+            "state": "open", "draft": False, "user": BOT, "head": {"sha": SOURCE, "repo": {"id": REPO_ID}},
+            "base": {"ref": "main", "repo": {"id": REPO_ID}},
+        }
+        attached = [{**pr, "number": 20}]
+        with (mock.patch("check_dependabot_review.github") as api,
+              mock.patch("check_dependabot_review.paginated", return_value=[attached]),
+              mock.patch("check_dependabot_review.request_github", return_value=b"[package]"),
+              mock.patch("check_dependabot_review.trusted_scope", return_value={"tauri"}),
+              mock.patch("check_dependabot_review.matching_run", return_value=12),
+              mock.patch("check_dependabot_review.kody_skipped_for_license", return_value=True)):
+            primary = [pr, {"commit": {"sha": base}}, {"merge_base_commit": {"sha": base}}]
+            api.side_effect = [*primary, None]
+            self.assertEqual(evaluate(REPO, REPO_ID, 20, SOURCE)[0], "waiting")
+            api.assert_called_with(f"repos/{REPO}/git/ref/pull/20/merge", allow_missing=True)
+            api.side_effect = [*primary, RuntimeError("HTTP 403")]
+            with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
+                evaluate(REPO, REPO_ID, 20, SOURCE)
 
     def test_long_run_requires_a_legitimate_in_budget_pass(self):
         from hashlib import sha256

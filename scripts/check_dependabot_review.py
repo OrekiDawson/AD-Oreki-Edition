@@ -34,8 +34,9 @@ AUDIT_STEPS = {
 }
 
 
-def github(endpoint, *options):
-    return json.loads(request_github(endpoint, *options))
+def github(endpoint, *options, **kwargs):
+    reply = request_github(endpoint, *options, **kwargs)
+    return json.loads(reply) if reply is not None else None
 
 
 def paginated(endpoint):
@@ -188,7 +189,10 @@ def evaluate(repository, repo_id, number, source):
                 and item["base"]["ref"] == "main"}
     if eligible != {number}:
         return "waiting", "", "此提交的主干 PR 归属不唯一，依赖例外未生效。"
-    merge_sha = github(f"repos/{repository}/git/ref/pull/{number}/merge")["object"]["sha"]
+    merge_ref = github(f"repos/{repository}/git/ref/pull/{number}/merge", allow_missing=True)
+    if merge_ref is None:
+        return "waiting", "", "GitHub 尚未提供该 PR 的测试合并提交。"
+    merge_sha = merge_ref["object"]["sha"]
     if not re.fullmatch(r"[0-9a-f]{40}", merge_sha) or merge_sha == source:
         return "waiting", "", waiting
     merge = github(f"repos/{repository}/git/commits/{merge_sha}")
