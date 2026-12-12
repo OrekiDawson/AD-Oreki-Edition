@@ -4,7 +4,7 @@ import { checkDependencyLicenses } from "../check-npm-dependencies.mjs";
 
 const 构造锁定包条目 = (版本, 许可证, 覆盖字段 = {}) => ({
   version: 版本, license: 许可证, resolved: `https://registry.npmjs.org/example/-/example-${版本}.tgz`,
-  integrity: "sha512-c29tZXRoaW5n", ...覆盖字段,
+  integrity: "sha512-" + Buffer.alloc(64, 1).toString("base64"), ...覆盖字段,
 });
 const lock = (packages = {}) => ({ lockfileVersion: 3, packages: { "": { name: "ad-hyperfast" }, ...packages } });
 const release = (entry, name = "example") => ({
@@ -146,7 +146,10 @@ test("未声明或需人工确认的许可证及来源被拒绝", async () => {
       lock(), lock({ "node_modules/example": entry }), registry({ ...release(entry), license }),
     ), /许可证需要人工核对/);
   }
-  for (const overrides of [{ resolved: "file:../example" }, { integrity: null }, { link: true }]) {
+  for (const overrides of [
+    { resolved: "file:../example" }, { integrity: null }, { link: true },
+    { integrity: "sha512-YWJj" }, { integrity: "sha512-" + Buffer.alloc(63).toString("base64") },
+  ]) {
     await assert.rejects(checkDependencyLicenses(lock(), lock({
       "node_modules/example": 构造锁定包条目("1.0.0", "MIT", overrides),
     }), registry()), /缺少可核验的 npm 发布来源/);
@@ -167,7 +170,7 @@ test("锁文件提交的许可证和摘要必须匹配精确发布版本", async
     lock(), lock({ "node_modules/example": entry }), registry(published),
   ), /锁定许可证与 npm 发布元数据不一致/);
   await assert.rejects(checkDependencyLicenses(lock(), lock({
-    "node_modules/example": { ...entry, integrity: "sha512-c29tZXRoaW5nZWxzZQ==" },
+    "node_modules/example": { ...entry, integrity: "sha512-" + Buffer.alloc(64, 2).toString("base64") },
   }), registry(published)), /锁定来源或摘要与 npm 发布元数据不一致/);
   await assert.rejects(checkDependencyLicenses(
     lock(), lock({ "node_modules/example": entry }), registry(),

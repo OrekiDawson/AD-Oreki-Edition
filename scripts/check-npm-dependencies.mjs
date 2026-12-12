@@ -21,6 +21,13 @@ function publishedPackage(entry) {
     .exec(entry.resolved ?? "")?.[1];
 }
 
+function hasSha512Integrity(integrity) {
+  if (typeof integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/u.test(integrity)) return false;
+  const payload = integrity.slice("sha512-".length);
+  const digest = Buffer.from(payload, "base64");
+  return digest.length === 64 && digest.toString("base64") === payload;
+}
+
 export async function checkDependencyLicenses(before, after, fetchVersion = globalThis.fetch) {
   const previous = readPackages(before);
   const updated = readPackages(after);
@@ -68,8 +75,7 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
       continue;
     }
     const name = publishedPackage(pkg);
-    if (pkg.link || !name || (pkg.name && pkg.name !== name) ||
-        !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(pkg.integrity ?? "")) {
+    if (pkg.link || !name || (pkg.name && pkg.name !== name) || !hasSha512Integrity(pkg.integrity)) {
       throw new Error(`${path} 缺少可核验的 npm 发布来源或完整性摘要`);
     }
     changes.push({ name, pkg });
