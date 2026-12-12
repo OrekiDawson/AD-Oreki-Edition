@@ -50,7 +50,7 @@ def build(destination: Path, run_id: str, run_attempt: str) -> None:
     sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     subprocess.run(["git", "diff", "--exit-code", sha, "--", "scripts/build_web_release.py",
                     "scripts/check_mod_version.py", "scripts/check_pages_staging.py",
-                    "scripts/prepare_tauri_assets.py"], cwd=ROOT, check=True)
+                    "scripts/prepare_tauri_assets.py", "scripts/font_assets.py"], cwd=ROOT, check=True)
     version, wasm = build_release_wasm(sha)
     if not wasm.startswith(WASM_HEADER):
         raise ValueError("共享核心 WASM 文件头无效")

@@ -1,4 +1,5 @@
 import importlib.util
+from io import BytesIO
 from pathlib import Path
 import subprocess
 import sys
@@ -13,8 +14,30 @@ assets = importlib.util.module_from_spec(spec)
 sys.path.insert(0, str(SCRIPT.parent))
 try:
     spec.loader.exec_module(assets)
+    import font_assets
 finally:
     sys.path.remove(str(SCRIPT.parent))
+
+
+class FontDownloadTest(unittest.TestCase):
+    def test_unannounced_overflow_is_rejected_before_writing_it(self):
+        response = BytesIO(b"too long")
+        response.headers = {}
+        with tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response):
+            output = Path(directory) / "font.part"
+            with self.assertRaisesRegex(ValueError, "超过锁定长度"):
+                font_assets.download(output, "https://example.invalid/font", 3)
+            self.assertEqual(output.stat().st_size, 0)
+
+    def test_successive_reads_cannot_continue_past_the_deadline(self):
+        response = BytesIO(b"abc")
+        response.headers = {"Content-Length": "3"}
+        with (tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response),
+              patch.object(font_assets, "monotonic", side_effect=[0, 1, font_assets.DOWNLOAD_SECONDS + 1])):
+            output = Path(directory) / "font.part"
+            with self.assertRaises(TimeoutError):
+                font_assets.download(output, "https://example.invalid/font", 3)
+            self.assertEqual(output.stat().st_size, 0)
 
 
 class PrepareTauriAssetsTest(unittest.TestCase):

@@ -5,7 +5,7 @@ from os import environ
 from pathlib import Path, PurePosixPath
 from shutil import copyfileobj
 from tempfile import NamedTemporaryFile, gettempdir
-from time import sleep
+from time import monotonic, sleep
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -20,38 +20,43 @@ OPEN_FILES = {
     "NotoSansCJKsc-Regular.otf": (
         NOTO + "Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf",
         "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+        16_437_364,
     ),
     "NotoSansCJKtc-Regular.otf": (
         NOTO + "Sans/OTF/TraditionalChinese/NotoSansCJKtc-Regular.otf",
         "dce08bd4fd91aa8aa76ed8fea4b694c2dfb8550f67871e326843212ddbeb88b4",
+        16_435_884,
     ),
-    "NotoSansCJK-OFL.txt": (NOTO + "LICENSE", "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"),
+    "NotoSansCJK-OFL.txt": (NOTO + "LICENSE", "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2", 4_301),
     "JetBrainsMono.woff2": (
         JETBRAINS + "fonts/webfonts/JetBrainsMono-Regular.woff2",
         "a9cb1cd82332b23a47e3a1239d25d13c86d16c4220695e34b243effa999f45f2",
+        92_164,
     ),
-    "JetBrainsMono-OFL.txt": (JETBRAINS + "OFL.txt", "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad"),
+    "JetBrainsMono-OFL.txt": (JETBRAINS + "OFL.txt", "30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad", 4_399),
     "MaterialSymbolsRounded-Close.woff2": (
         "https://fonts.gstatic.com/l/font?kit=syl0-zNym6YjUruM-QrEh7-nyTnjDwKNJ_190FjpZIvDmUSVOK7BDB_"
         "Qb9vUSzq3wzLK-P0J-V_Zs-QtQth3-jOcbTCVpeRL2w5rwZu2rIelXxeRKfsHdcF541MqS91y6Q"
         "&skey=70ddea8fe54d532e&v=v390",
         "f6377f3cb5dca92b2ae6d4e4ddb828858d17fb98271fbda0a5c299227e35888e",
+        1_104,
     ),
     "MaterialSymbols-Apache.txt": (
-        SYMBOLS + "LICENSE", "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+        SYMBOLS + "LICENSE", "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd", 11_357,
     ),
 }
 MISANS_LICENSE = (
     XIAOMI + "MiSans%E5%AD%97%E4%BD%93%E7%9F%A5%E8%AF%86%E4%BA%A7%E6%9D%83"
     "%E8%AE%B8%E5%8F%AF%E5%8D%8F%E8%AE%AE.pdf",
     "4a93a27cd2bd81b3b5ecfd0a853144a876fa26938a93a68443c67d74172fcb86",
+    79_535,
 )
 MISANS_FONTS = (
-    ("MiSans.zip", "b6aa1fc827035922612df8edf36e5609bca1c5441e25cd57572204569b7b81d9",
+    ("MiSans.zip", "b6aa1fc827035922612df8edf36e5609bca1c5441e25cd57572204569b7b81d9", 227_880_072,
      "MiSansVF.ttf", "MiSans-Variable.ttf", "0ddef90648998900175cfdca9a6f087a2544c182f130b0ad4f7e94a03a115e79"),
-    ("MiSans_TC.zip", "417831f033601f1738fefb2ce9158586d0143385a9dd0c4cfa985bcc16c7443b",
+    ("MiSans_TC.zip", "417831f033601f1738fefb2ce9158586d0143385a9dd0c4cfa985bcc16c7443b", 114_017_249,
      "MisansTC VF.ttf", "MiSans-TC-Variable.ttf", "4236ee573cdc4fd7ef631e9b884fc112c8c2125824e3a4f3b47dc6c496e7467f"),
-    ("MiSans_L3.zip", "467fe0171ec9ea21d925aba9c032b1a775a3e756c458f075e7a2ee57568b0c79",
+    ("MiSans_L3.zip", "467fe0171ec9ea21d925aba9c032b1a775a3e756c458f075e7a2ee57568b0c79", 25_282_366,
      "MiSans L3.otf", "MiSans-L3.otf", "4c4d71526d260d13525f141f2333025c6c77368f598841e110e25c2cae02b29a"),
 )
 
@@ -59,6 +64,8 @@ FONT_DIR = Path("public/fonts")
 OPEN_STYLESHEET = Path("public/stylesheets/oreki-open-fonts.css")
 NATIVE_STYLESHEET = Path("public/stylesheets/oreki-native-fonts.css")
 HTML_INSERTION_POINT = '  <link rel="stylesheet" href="./public/stylesheets/oreki-typography.css">\n'
+DOWNLOAD_SECONDS = 300
+READ_TIMEOUT_SECONDS = 15
 
 
 def verify(path: Path, expected: str) -> None:
@@ -68,7 +75,31 @@ def verify(path: Path, expected: str) -> None:
         raise ValueError(f"字体资源 SHA-256 不匹配: {path.name} ({actual})")
 
 
-def cached_file(cache: Path, filename: str, url: str, digest: str) -> Path:
+def download(destination: Path, url: str, expected_size: int) -> None:
+    deadline = monotonic() + DOWNLOAD_SECONDS
+    request = Request(url, headers={"Accept-Encoding": "identity"})
+    with urlopen(request, timeout=READ_TIMEOUT_SECONDS) as response, destination.open("wb") as output:
+        announced_size = response.headers.get("Content-Length")
+        if announced_size is not None and int(announced_size) != expected_size:
+            raise ValueError("字体资源声明的长度与锁定值不符")
+        remaining = expected_size
+        while monotonic() < deadline:
+            # read1 limits each pass to at most one buffered network read.
+            chunk = response.read1(min(256 * 1024, remaining + 1))
+            if monotonic() >= deadline:
+                break
+            if not chunk:
+                if remaining:
+                    raise ValueError("字体下载提前结束")
+                return
+            if len(chunk) > remaining:
+                raise ValueError("字体下载超过锁定长度")
+            output.write(chunk)
+            remaining -= len(chunk)
+        raise TimeoutError("字体下载超过整次尝试时限")
+
+
+def cached_file(cache: Path, filename: str, url: str, digest: str, expected_size: int) -> Path:
     path = cache / filename
     offline = environ.get("OREKI_FONT_OFFLINE") == "1"
     if path.exists():
@@ -86,9 +117,7 @@ def cached_file(cache: Path, filename: str, url: str, digest: str) -> Path:
         with NamedTemporaryFile(dir=cache, suffix=".part", delete=False) as handle:
             temporary = Path(handle.name)
         try:
-            request = Request(url, headers={"Accept-Encoding": "identity"})
-            with urlopen(request, timeout=60) as response, temporary.open("wb") as output:
-                copyfileobj(response, output)
+            download(temporary, url, expected_size)
             verify(temporary, digest)
         except (OSError, ValueError) as error:
             if attempt == 2:
@@ -111,12 +140,12 @@ def stage_fonts(site: Path, *, native: bool = False) -> None:
     cache = Path(environ.get("OREKI_FONT_CACHE", Path(gettempdir()) / "oreki-official-font-cache"))
     fonts = site / FONT_DIR
     fonts.mkdir()
-    for filename, (url, digest) in OPEN_FILES.items():
-        copy_verified(cached_file(cache, filename, url, digest), fonts / filename, digest)
+    for filename, (url, digest, size) in OPEN_FILES.items():
+        copy_verified(cached_file(cache, filename, url, digest, size), fonts / filename, digest)
     sheets = [OPEN_STYLESHEET]
     if native:
-        for archive, archive_digest, member_name, output_name, output_digest in MISANS_FONTS:
-            source = cached_file(cache, archive, XIAOMI + archive, archive_digest)
+        for archive, archive_digest, archive_size, member_name, output_name, output_digest in MISANS_FONTS:
+            source = cached_file(cache, archive, XIAOMI + archive, archive_digest, archive_size)
             with ZipFile(source) as package:
                 members = [item for item in package.infolist() if not item.is_dir()
                            and "__MACOSX" not in PurePosixPath(item.filename).parts
@@ -127,9 +156,9 @@ def stage_fonts(site: Path, *, native: bool = False) -> None:
                 with package.open(members[0]) as original, output.open("xb") as extracted:
                     copyfileobj(original, extracted)
                 verify(output, output_digest)
-        url, digest = MISANS_LICENSE
+        url, digest, size = MISANS_LICENSE
         filename = "MiSans-License.pdf"
-        copy_verified(cached_file(cache, filename, url, digest), fonts / filename, digest)
+        copy_verified(cached_file(cache, filename, url, digest, size), fonts / filename, digest)
         native_css = Path(__file__).with_name(NATIVE_STYLESHEET.name)
         (site / NATIVE_STYLESHEET).write_bytes(native_css.read_bytes())
         sheets.append(NATIVE_STYLESHEET)
