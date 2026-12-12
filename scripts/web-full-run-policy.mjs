@@ -195,6 +195,46 @@ export function classifyFirstReality(wallSeconds, observation) {
   };
 }
 
+export async function verifyReloadWithPageErrors(page, verifyReload) {
+  const 重载阶段异常 = [];
+  const recordPageError = error => 重载阶段异常.push(`pageerror: ${error.message}`);
+  page.on("pageerror", recordPageError);
+  try {
+    const verification = await verifyReload();
+    if (重载阶段异常.length === 0) return verification;
+    return {
+      ...verification,
+      status: "FAIL",
+      reason: verification.reason ?? 重载阶段异常[0],
+      pageErrors: 重载阶段异常,
+    };
+  } finally {
+    page.off("pageerror", recordPageError);
+  }
+}
+
+export function readPersistedEndgameBaseline() {
+  const { GameStorage, GameSaveSerializer, player, GameEnd, Decimal } = window;
+  const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));
+  const stored = root?.saves?.[root.current];
+  if (player.isGameEnd !== true || GameEnd.hasReachedOriginalEnd !== true ||
+      root?.current !== GameStorage.currentSlot || stored?.isGameEnd !== true ||
+      !Number.isFinite(stored.records?.gameCreatedTime) ||
+      stored.records.gameCreatedTime !== player.records.gameCreatedTime) {
+    throw new Error("终局未在当前游戏槽位持久化");
+  }
+  const currentTotal = player.celestials.pelle.records.totalAntimatter;
+  const storedTotal = new Decimal(stored.celestials.pelle.records.totalAntimatter);
+  if (!storedTotal.gte(currentTotal)) {
+    throw new Error("当前槽位写盘的佩勒累计反物质落后于重载前游戏状态");
+  }
+  return {
+    slot: root.current,
+    createdAt: stored.records.gameCreatedTime,
+    pelleTotalAntimatter: storedTotal.toString(),
+  };
+}
+
 /**
  * 五项门禁独立汇总。PACING 只有在完整时间线经人工核验后才可另行记 PASS；
  * 本工具可以确定 Reality 过早或阶段截止后仍未取得为 FAIL，终局按自身证据判断。
@@ -207,6 +247,7 @@ export function buildGateSummary({
   confirmSeconds,
   requiredConfirmSeconds = 120,
   confirmRegressions,
+  postEndgameReload,
   firstRealityWallSeconds,
   realityObservation,
 }) {
@@ -222,11 +263,10 @@ export function buildGateSummary({
 
   let postEndgame = "NOT RUN";
   if (gameEnd === true) {
-    if (confirmRegressions > 0) {
+    if (confirmRegressions > 0 || postEndgameReload === "FAIL") {
       postEndgame = "FAIL";
-    } else if (confirmSeconds >= requiredConfirmSeconds) {
-      // 仅持续观察 isGameEnd 不能证明终局后的存档保存、重载和状态恢复。
-      postEndgame = "NOT RUN";
+    } else if (confirmSeconds >= requiredConfirmSeconds && postEndgameReload === "PASS") {
+      postEndgame = "PASS";
     }
   }
 
