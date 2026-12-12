@@ -4,6 +4,8 @@ from hashlib import file_digest
 from os import environ
 from pathlib import Path, PurePosixPath
 from shutil import copyfileobj
+import subprocess
+from sys import argv, executable
 from tempfile import NamedTemporaryFile, gettempdir
 from time import monotonic, sleep
 from urllib.request import Request, urlopen
@@ -65,6 +67,17 @@ def verify(path: Path, expected: str) -> None:
 def download(destination: Path, url: str, expected_size: int) -> None:
     scaled_budget = DOWNLOAD_SETUP_SECONDS + expected_size / MIN_DOWNLOAD_BYTES_PER_SECOND
     budget = min(MAX_DOWNLOAD_SECONDS, max(MIN_DOWNLOAD_SECONDS, scaled_budget))
+    try:
+        subprocess.run([executable, __file__, str(destination), url, str(expected_size), str(budget)],
+                       timeout=budget, check=True, capture_output=True, text=True, encoding="utf-8",
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired as error:
+        raise TimeoutError("字体下载超过整次尝试时限") from error
+    except subprocess.CalledProcessError as error:
+        raise OSError(error.stderr.strip().splitlines()[-1] if error.stderr.strip() else "字体传输失败") from error
+
+
+def transfer(destination: Path, url: str, expected_size: int, budget: float) -> None:
     deadline = monotonic() + budget
     request = Request(url, headers={"Accept-Encoding": "identity"})
     with urlopen(request, timeout=READ_TIMEOUT_SECONDS) as response, destination.open("wb") as output:
@@ -102,34 +115,36 @@ def cached_file(cache: Path, filename: str, url: str, digest: str, expected_size
     if offline:
         raise FileNotFoundError(f"离线字体缓存缺少 {filename}: {cache}")
     cache.mkdir(parents=True, exist_ok=True)
-    for attempt in range(3):
-        with NamedTemporaryFile(dir=cache, suffix=".part", delete=False) as handle:
-            temporary = Path(handle.name)
-        try:
-            download(temporary, url, expected_size)
-            verify(temporary, digest)
-            for publication_attempt in range(3):
-                try:
-                    temporary.replace(path)
-                except PermissionError:
-                    # Windows may deny replacing an entry another build just opened.
-                    try:
-                        verify(path, digest)
-                    except (OSError, ValueError):
-                        if publication_attempt == 2:
-                            raise
-                        sleep(2 ** publication_attempt)
-                        continue
+    with NamedTemporaryFile(dir=cache, suffix=".part", delete=False) as handle:
+        temporary = Path(handle.name)
+    try:
+        for attempt in range(3):
+            try:
+                download(temporary, url, expected_size)
+                verify(temporary, digest)
+            except (OSError, ValueError) as error:
+                if attempt == 2:
+                    raise RuntimeError(f"无法获取已锁定的字体资源 {filename}: {error}") from error
+                sleep(2 ** attempt)
+            else:
                 break
-            verify(path, digest)
-        except (OSError, ValueError) as error:
-            if attempt == 2:
-                raise RuntimeError(f"无法获取已锁定的字体资源 {filename}: {error}") from error
-        else:
-            return path
-        finally:
-            temporary.unlink(missing_ok=True)
-        sleep(2 ** attempt)
+        for attempt in range(3):
+            try:
+                temporary.replace(path)
+            except PermissionError as error:
+                try:
+                    verify(path, digest)
+                except (OSError, ValueError):
+                    if attempt == 2:
+                        raise OSError(f"无法发布已验证的字体缓存 {filename}：{error}") from error
+                    sleep(2 ** attempt)
+                else:
+                    return path
+            else:
+                verify(path, digest)
+                return path
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def copy_verified(source: Path, destination: Path, digest: str) -> None:
@@ -174,3 +189,8 @@ def stage_fonts(site: Path, *, native: bool = False) -> None:
     links = "".join(f'  <link rel="stylesheet" href="./{sheet.as_posix()}">\n' for sheet in sheets)
     index.write_text(html.replace(HTML_INSERTION_POINT, HTML_INSERTION_POINT + links),
                      encoding="utf-8", newline="\n")
+
+
+if __name__ == "__main__":
+    _, destination, url, size, budget = argv
+    transfer(Path(destination), url, int(size), float(budget))

@@ -1,10 +1,12 @@
 import importlib.util
 from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from threading import Event, Thread
 import unittest
 from unittest.mock import patch
 
@@ -46,7 +48,7 @@ class FontDownloadTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response):
             output = Path(directory) / "font.part"
             with self.assertRaisesRegex(ValueError, "超过锁定长度"):
-                font_assets.download(output, "https://example.invalid/font", 3)
+                font_assets.transfer(output, "https://example.invalid/font", 3, 300)
             self.assertEqual(output.stat().st_size, 0)
 
     def test_successive_reads_cannot_continue_past_the_deadline(self):
@@ -56,18 +58,13 @@ class FontDownloadTest(unittest.TestCase):
               patch.object(font_assets, "monotonic", side_effect=[0, 1, font_assets.MAX_DOWNLOAD_SECONDS + 1])):
             output = Path(directory) / "font.part"
             with self.assertRaises(TimeoutError):
-                font_assets.download(output, "https://example.invalid/font", 3)
+                font_assets.transfer(output, "https://example.invalid/font", 3, 300)
             self.assertEqual(output.stat().st_size, 0)
 
     def test_large_archive_allows_progress_at_five_megabits_per_second(self):
-        response = BytesIO(b"abc")
-        response.headers = {}
-        with (tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response),
-              patch.object(font_assets, "monotonic", side_effect=[0, 365, 366, 367, 368])):
-            output = Path(directory) / "font.part"
-            with self.assertRaisesRegex(ValueError, "提前结束"):
-                font_assets.download(output, "https://example.invalid/font", 227_880_072)
-            self.assertEqual(output.read_bytes(), b"abc")
+        with patch.object(font_assets.subprocess, "run") as launch:
+            font_assets.download(Path("font.part"), "https://example.invalid/font", 227_880_072)
+            self.assertGreater(launch.call_args.kwargs["timeout"], 365)
 
     def test_web_noto_font_allows_one_megabit_per_second(self):
         size = font_assets.OPEN_FILES["NotoSansCJKsc-Regular.otf"][2]
@@ -75,10 +72,67 @@ class FontDownloadTest(unittest.TestCase):
         response.headers = {"Content-Length": str(size)}
         times = [0] + [131 + tick / 256 for tick in range(256)]
         with (tempfile.TemporaryDirectory() as directory, patch.object(font_assets, "urlopen", return_value=response),
-              patch.object(font_assets, "monotonic", side_effect=times)):
+              patch.object(font_assets, "monotonic", side_effect=times),
+              patch.object(font_assets.subprocess, "run") as launch):
             output = Path(directory) / "font.part"
             font_assets.download(output, "https://example.invalid/font", size)
+            font_assets.transfer(output, "https://example.invalid/font", size, launch.call_args.kwargs["timeout"])
             self.assertEqual(output.stat().st_size, size)
+
+    def test_total_timeout_terminates_a_blocking_transfer(self):
+        streaming = Event()
+        release = Event()
+
+        class PendingResponse(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "3")
+                self.end_headers()
+                self.wfile.write(b"a")
+                self.wfile.flush()
+                streaming.set()
+                release.wait(5)
+
+            def log_message(self, *_):
+                pass
+
+        with tempfile.TemporaryDirectory() as directory, ThreadingHTTPServer(("127.0.0.1", 0), PendingResponse) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with patch.object(font_assets, "MAX_DOWNLOAD_SECONDS", 1.5):
+                    with self.assertRaisesRegex(TimeoutError, "整次尝试时限"):
+                        font_assets.download(Path(directory) / "font.part", f"http://127.0.0.1:{server.server_port}", 3)
+                self.assertTrue(streaming.is_set())
+            finally:
+                release.set()
+                server.shutdown()
+                thread.join()
+
+    def test_corrupt_locked_entry_reuses_download_until_publication_recovers(self):
+        payload = b"verified font"
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            expected = cache / "font.bin"
+            expected.write_bytes(b"corrupt")
+            replace = Path.replace
+            attempts = 0
+
+            def release_after_two_attempts(source, target):
+                nonlocal attempts
+                attempts += 1
+                if attempts < 3:
+                    raise PermissionError("cache entry open")
+                return replace(source, target)
+
+            with (patch.object(font_assets, "download", side_effect=lambda dest, *_: dest.write_bytes(payload)) as get,
+                  patch.object(font_assets, "sleep"),
+                  patch.object(Path, "replace", autospec=True, side_effect=release_after_two_attempts)):
+                cached = font_assets.cached_file(cache, expected.name, "https://example.invalid/font",
+                                                sha256(payload).hexdigest(), len(payload))
+            self.assertEqual(cached.read_bytes(), payload)
+            self.assertEqual(get.call_count, 1)
+            self.assertEqual(attempts, 3)
 
 
 class PrepareTauriAssetsTest(unittest.TestCase):
