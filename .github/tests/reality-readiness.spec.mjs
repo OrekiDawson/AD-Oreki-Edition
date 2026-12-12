@@ -708,3 +708,30 @@ test("现实弹窗一帧生成一次并按实际可选符文刷新预览", async
     { count: 4, generations: 1, matches: true, sameSeed: true },
   ]);
 });
+
+test("莱特拉按钮可用键盘打开确认，毁灭状态仍拒绝", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: LaitelaRunButton } = await import("/src/components/tabs/celestial-laitela/LaitelaRunButton.js");
+    const component = new (Vue.extend(LaitelaRunButton))().$mount();
+    component.$el.style.cssText = "position:fixed; top:8px; left:8px; z-index:2";
+    document.body.append(component.$el);
+  });
+  const action = page.locator("button.o-laitela-run-button");
+  for (const key of ["Enter", "Space"]) {
+    await action.focus();
+    await action.press(key);
+    await expect.poll(() => page.evaluate(() => Modal.celestials.isOpen)).toBe(true);
+    await page.evaluate(() => Modal.hideAll());
+  }
+  await page.evaluate(async () => {
+    player.celestials.pelle.doomed = true;
+    GameUI.update();
+    await GameUI.flushPromise;
+  });
+  await action.focus();
+  await action.press("Enter");
+  expect(await page.evaluate(() => Modal.celestials.isOpen)).toBe(false);
+});
