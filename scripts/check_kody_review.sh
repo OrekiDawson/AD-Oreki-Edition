@@ -117,7 +117,7 @@ if ! comments="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$num
 fi
 if ! jq -e --arg sha "$head_sha" '
     [.[][]] as $comments |
-    reduce ($comments[] | select(.author_association == "OWNER") | .body | split("\n")[] |
+    reduce ($comments[] | select(.author_association == "OWNER") | .body | split("\n")[] | sub("\r$"; "") |
       select(startswith("Kody disposition ") and endswith(" " + $sha))) as $line
       ({}; .[$line] = true) as $dispositions |
     all($comments[] | select(.user.login == "kody-ai[bot]" and
