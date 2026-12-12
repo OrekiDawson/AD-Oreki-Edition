@@ -38,6 +38,9 @@ export default {
       <br>
       <br>
       特别感谢安卓版翻译者对反物质维度中文社区做出的贡献。
+      <br>
+      <br>
+      界面使用小米 MiSans 字体。<a href="https://hyperos.mi.com/font/zh/download/" target="_blank" rel="noopener noreferrer">字体与许可协议</a>。
     </div>
     <div
       class="l-socials"
