@@ -118,3 +118,105 @@ test("地图外层经过 CSS 缩放时仍跟随指针的屏幕位移", async ({ 
   expect(end.x - start.pan.x).toBeCloseTo(40);
   expect(end.y - start.pan.y).toBeCloseTo(20);
 });
+
+test("天神地图忽略缺失和不可逆的矩阵，恢复后继续响应", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const observed = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const svg = document.querySelector("#map");
+    const map = createMap(svg, { fit: false, center: false, dblClickZoomEnabled: false });
+    const nativeScreenMatrix = svg.getScreenCTM.bind(svg);
+    const state = () => ({ pan: map.getPan(), zoom: map.getZoom() });
+    const original = state();
+    function mouse(type, x, y) {
+      svg.dispatchEvent(new MouseEvent(type, { button: 0, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+    }
+    function drag() {
+      mouse("mousedown", 50, 50);
+      mouse("mousemove", 80, 70);
+      mouse("mouseup", 80, 70);
+    }
+
+    svg.getScreenCTM = () => null;
+    drag();
+    const hidden = state();
+
+    svg.getScreenCTM = nativeScreenMatrix;
+    mouse("mousedown", 50, 50);
+    svg.style.transform = "scale(0)";
+    mouse("mousemove", 80, 70);
+    const collapsedWhileDragging = state();
+    mouse("mouseup", 80, 70);
+    drag();
+    const wheel = new WheelEvent("wheel", { deltaY: -1, clientX: 80, clientY: 70, bubbles: true, cancelable: true });
+    svg.dispatchEvent(wheel);
+    const collapsed = state();
+    svg.style.transform = "";
+    drag();
+    return { original, hidden, collapsed, collapsedWhileDragging, recovered: state(), wheelPrevented: wheel.defaultPrevented };
+  });
+  expect(errors).toEqual([]);
+  expect(observed.hidden).toEqual(observed.original);
+  expect(observed.collapsedWhileDragging).toEqual(observed.original);
+  expect(observed.collapsed).toEqual(observed.original);
+  expect(observed.wheelPrevented).toBe(false);
+  expect(observed.recovered.pan.x - observed.original.pan.x).toBeCloseTo(30);
+  expect(observed.recovered.pan.y - observed.original.pan.y).toBeCloseTo(20);
+  expect(observed.recovered.zoom).toBe(observed.original.zoom);
+});
+
+test("无效按下不参与双击，恢复后的首次有效按下可拖动", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const svg = document.querySelector("#map");
+    const map = createMap(svg, { fit: false, center: false });
+    const getScreenMatrix = svg.getScreenCTM.bind(svg);
+    const initial = map.getZoom();
+    function mouse(type, point, detail = 1) {
+      svg.dispatchEvent(new MouseEvent(type, {
+        button: 0, clientX: point.x, clientY: point.y, detail, bubbles: true, cancelable: true,
+      }));
+    }
+
+    const start = { x: 80, y: 80 };
+    const end = { x: 110, y: 95 };
+    svg.getScreenCTM = () => null;
+    mouse("mousedown", start);
+    mouse("mouseup", start);
+    svg.getScreenCTM = getScreenMatrix;
+    mouse("mousedown", start, 2);
+    mouse("mousemove", end, 0);
+    mouse("mouseup", end, 2);
+    const afterDrag = { pan: map.getPan(), zoom: map.getZoom() };
+
+    mouse("mousedown", end);
+    mouse("mouseup", end);
+    mouse("mousedown", end, 2);
+    mouse("mouseup", end, 2);
+    return { initial, afterDrag, afterDoubleClick: map.getZoom() };
+  });
+  expect(result.afterDrag.zoom).toBe(result.initial);
+  expect(result.afterDrag.pan.x).toBeCloseTo(30);
+  expect(result.afterDrag.pan.y).toBeCloseTo(15);
+  expect(result.afterDoubleClick).toBeGreaterThan(result.initial);
+});
+
+test("天神地图没有有效坐标时仍遵循按下事件的默认行为设置", async ({ page }) => {
+  const result = await page.evaluate(async () => {
+    const { default: createMap } = await import("/modules/svg-pan-zoom.js");
+    const svg = document.querySelector("#map");
+    svg.getScreenCTM = () => null;
+    return [true, false].map(preventMouseEventsDefault => {
+      const map = createMap(svg, { eventsListenerElement: document.body, preventMouseEventsDefault });
+      const events = [
+        new MouseEvent("mousedown", { button: 0, bubbles: true, cancelable: true }),
+        new TouchEvent("touchstart", { bubbles: true, cancelable: true }),
+      ];
+      for (const event of events) document.body.dispatchEvent(event);
+      map.destroy();
+      return events.map(event => event.defaultPrevented);
+    });
+  });
+  expect(result).toEqual([[true, true], [false, false]]);
+});

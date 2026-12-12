@@ -1,5 +1,69 @@
 import { expect, test } from "@playwright/test";
 
+for (const scenario of ["片尾关闭", "门槛失效", "结算成功"]) {
+  test(`永恒动画的后续操作只接受成功结算：${scenario}`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    const result = await page.evaluate(async scenario => {
+      GameIntervals.stop();
+      player.dilation.active = scenario !== "门槛失效";
+      player.options.animations.dilation = true;
+      player.options.animations.eternity = true;
+      Currency.infinityPoints.value = new Decimal("1e350");
+      Currency.timeTheorems.value = new Decimal(100);
+      TimeStudy(11).purchase();
+      const sequence = [];
+      EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => sequence.push("结算"));
+      const animated = animateAndEternity(() => sequence.push("后续"), { respecStudies: true });
+      if (scenario === "片尾关闭") GameEnd.creditsEverClosed = true;
+      if (scenario === "门槛失效") {
+        Currency.infinityPoints.value = new Decimal(0);
+        player.records.thisEternity.maxIP = new Decimal(0);
+      }
+      await new Promise(resolve => setTimeout(resolve, scenario === "门槛失效" ? 2300 : 1050));
+      return { animated, sequence, studies: [...player.timestudy.studies], respec: player.respec };
+    }, scenario);
+    const settled = scenario === "结算成功";
+    expect(result).toEqual({
+      animated: true, sequence: settled ? ["结算", "后续"] : [], studies: settled ? [] : [11], respec: false,
+    });
+  });
+}
+
+for (const scenario of ["普通永恒", "退出膨胀", "进入膨胀"]) {
+  test(`切换存档后原档的${scenario}动画不结算到新档`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#loading")).toBeHidden();
+    const result = await page.evaluate(async scenario => {
+      GameIntervals.stop();
+      player.dilation.studies = [1];
+      player.dilation.active = scenario === "退出膨胀";
+      player.options.animations.dilation = true;
+      player.options.animations.eternity = true;
+      Currency.infinityPoints.value = new Decimal("1e350");
+      const target = GameSaveSerializer.deserialize(GameSaveSerializer.serialize(player));
+      target.options.saveFileName = "目标存档";
+      let resets = 0;
+      let followups = 0;
+      EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_AFTER, () => resets++);
+      if (scenario === "进入膨胀") animateAndDilate();
+      else animateAndEternity(() => { followups++; }, { respecStudies: true });
+      GameStorage.loadPlayerObject(target, { skipOffline: true });
+      GameIntervals.stop();
+      const before = Currency.infinityPoints.value.toString();
+      await new Promise(resolve => setTimeout(resolve, scenario === "普通永恒" ? 2400 : 1150));
+      return {
+        before, after: Currency.infinityPoints.value.toString(), resets, followups,
+        name: player.options.saveFileName, dilated: player.dilation.active,
+      };
+    }, scenario);
+    expect(result).toEqual({
+      before: "1e+350", after: "1e+350", resets: 0, followups: 0,
+      name: "目标存档", dilated: scenario === "退出膨胀",
+    });
+  });
+}
+
 test("a failed eternity challenge study purchase leaves the challenge locked", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
@@ -25,6 +89,34 @@ test("normal challenges read their own unlock threshold, including the final cha
     id => NormalChallenge(id).lockedAt.toNumber()
   ));
   expect(thresholds).toEqual([0, 16, 16]);
+});
+
+test("现实升级 12 和 13 按本次永恒收益核对解锁条件", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(() => {
+    GameIntervals.stop();
+    player.realities = 1;
+    player.dilation.studies = [6];
+    Currency.eternityPoints.value = new Decimal("1e5000");
+    const upgrades = [RealityUpgrade(12), RealityUpgrade(13)];
+    const unlocked = () => upgrades.map(upgrade => upgrade.isAvailableForPurchase);
+    const settle = requested => {
+      Currency.infinityPoints.value = requiredIPForEP(new Decimal(requested));
+      const completed = eternity(false, true);
+      return { completed, exponent: player.records.recentEternities[0][2].exponent, unlocked: unlocked() };
+    };
+    eternity(true, false);
+    const noReward = unlocked();
+    const low = settle("2e69");
+    const first = settle("2e71");
+    const both = settle("2e4001");
+    return { noReward, low, first, both };
+  });
+  expect(result.noReward).toEqual([false, false]);
+  expect(result.low).toEqual({ completed: true, exponent: 69, unlocked: [false, false] });
+  expect(result.first).toEqual({ completed: true, exponent: 71, unlocked: [true, false] });
+  expect(result.both).toEqual({ completed: true, exponent: 4001, unlocked: [true, true] });
 });
 
 test("achievement 71 rejects any additional antimatter dimension", async ({ page }) => {
@@ -313,4 +405,57 @@ test("研究树导入只有有效目标才允许重新分配并永恒", async ({
   expect(final.studies).toEqual([11, 22]);
   expect(Number(final.eternities)).toBeGreaterThan(Number(original.eternities));
   expect(final.respec).toBe(false);
+});
+
+test("研究导入被永恒门禁拒绝时保留当前研究及原有洗点选项", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: StudyStringModal } = await import("/src/components/modals/StudyStringModal.js");
+    const { default: PresetButton } =
+      await import("/src/components/tabs/time-studies/tt-shop/TimeStudySaveLoadButton.js");
+    Currency.infinityPoints.value = new Decimal("1e350");
+    Currency.timeTheorems.value = new Decimal(100);
+    TimeStudy(11).purchase();
+    TimeStudy(21).purchase();
+    RealityUpgrade(10).hasPlayerLock = true;
+    if (!Player.canEternity || !RealityUpgrade(10).isLockingMechanics || !TimeStudy(21).isBought) {
+      throw new Error("用例需要真实研究树和处于限制中的永恒");
+    }
+    const calls = [
+      () => PresetButton.methods.respecAndLoad.call({ hideContextMenu() {}, preset: { studies: "11,22" } }),
+      () => StudyStringModal.methods.confirm.call({
+        isImporting: true, respecAndLoad: true, inputIsValidTree: true, truncatedInput: "11,22",
+      }),
+    ];
+    return calls.flatMap(call => [false, true].map(alreadyRequested => {
+      player.respec = alreadyRequested;
+      call();
+      return { alreadyRequested, respec: player.respec, studies: [...player.timestudy.studies] };
+    }));
+  });
+  for (const outcome of result) {
+    expect(outcome.studies).toEqual([11, 21]);
+    expect(outcome.respec).toBe(outcome.alreadyRequested);
+  }
+});
+
+test("可以从确认框删除无法解析的旧研究预设，并保留其他槽位", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => {
+    GameIntervals.stop();
+    player.timestudy.presets[0] = { name: "旧格式", studies: "坏掉的研究树" };
+    player.timestudy.presets[1] = { name: "保留", studies: "11,21" };
+    Modal.studyString.show({ id: 0, deleting: true });
+  });
+  const modal = page.locator(".c-modal-import-tree");
+  await expect(modal.locator(".c-modal-import-tree__input")).toBeDisabled();
+  await expect(modal.getByRole("button", { name: "删除", exact: true })).toBeVisible({ timeout: 4000 });
+  await modal.getByRole("button", { name: "删除", exact: true }).click();
+  await expect(modal).toBeHidden();
+  expect(await page.evaluate(() => player.timestudy.presets.slice(0, 2))).toEqual([
+    { name: "", studies: "" }, { name: "保留", studies: "11,21" },
+  ]);
 });

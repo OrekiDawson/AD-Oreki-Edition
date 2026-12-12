@@ -13,7 +13,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "node ../serve.mjs 41719 --no-open",
+    command: "node ../serve.mjs 41719 --no-open --with-tauri-assets",
     url: "http://127.0.0.1:41719/",
     reuseExistingServer: false,
     timeout: 30_000,

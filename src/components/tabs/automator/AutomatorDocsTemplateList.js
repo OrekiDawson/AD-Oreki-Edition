@@ -4,7 +4,6 @@ export default {
     return {
       isBlock: false,
       blockTemplates: [],
-      selectedTemplateID: -1,
     };
   },
   computed: {
@@ -23,29 +22,8 @@ export default {
     showModal(template) {
       Modal.automatorScriptTemplate.show(template);
     },
-    unpackTemplateBlocks(event) {
-      const templateBlocks = this.blockTemplates[this.selectedTemplateID].blocks;
-      const beforeBlocks = BlockAutomator.lines.slice(0, event.newIndex);
-      // Note that slice will also pick up the Vue observer, so we need to remove that as well
-      const afterBlocks = BlockAutomator.lines.slice(event.newIndex).filter(b => b.cmd);
-
-      // Remap IDs, in case the template gets added more than once
-      const maxExistingID = Math.max(...BlockAutomator._idArray.filter(id => id));
-      const minTemplateID = Math.min(...templateBlocks.map(b => b.id));
-      const blocksToAdd = [];
-      for (const block of templateBlocks) {
-        blocksToAdd.push({
-          ...block,
-          id: block.id + maxExistingID - minTemplateID + 1
-        });
-      }
-      BlockAutomator.lines = beforeBlocks;
-      BlockAutomator.lines.push(...blocksToAdd);
-      BlockAutomator.lines.push(...afterBlocks);
-      BlockAutomator.updateIdArray();
-    },
-    setIndex(index) {
-      this.selectedTemplateID = index;
+    cloneTemplate(template) {
+      return { templateBlocks: template.blocks };
     }
   },
   template: `
@@ -70,14 +48,13 @@ export default {
       :list="blockTemplates"
       :group="{ name: 'code-blocks', pull: 'clone', put: false }"
       :sort="false"
-      @end="unpackTemplateBlocks"
+      :clone="cloneTemplate"
       data-v-automator-docs-template-list
     >
       <div
         v-for="(template, i) in blockTemplates"
         :key="i"
         class="o-automator-command o-automator-block-list draggable-blocks"
-        @dragstart="setIndex(i)"
         data-v-automator-docs-template-list
       >
         {{ template.name }}

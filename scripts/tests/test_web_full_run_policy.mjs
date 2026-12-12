@@ -130,6 +130,25 @@ test("连续正常页面不会被页面心跳门禁误报", () => {
   assert.deepEqual(summary.runtimeErrors, []);
 });
 
+test("页面心跳或双时钟读数缺失、非数值或为负时使长跑证据失效", () => {
+  for (const invalid of [undefined, null, "", "0", Number.NaN, Infinity, -1]) {
+    const cases = [
+      { snapshot: { maxHeartbeatGapMs: invalid, pageWallSeconds: 0 }, nodeWall: 0, prefix: /^page-heartbeat:/ },
+      { snapshot: { maxHeartbeatGapMs: 0, pageWallSeconds: invalid }, nodeWall: 0, prefix: /^page-clock:/ },
+      { snapshot: { maxHeartbeatGapMs: 0, pageWallSeconds: 0 }, nodeWall: invalid, prefix: /^page-clock:/ },
+    ];
+    for (const { snapshot, nodeWall, prefix } of cases) {
+      const summary = { runtimeErrors: [] };
+      recordPageContinuity(summary, snapshot, nodeWall);
+      assert.equal(summary.runtimeErrors.length, 1);
+      assert.match(summary.runtimeErrors[0], prefix);
+      const gates = quarantineRuntimeGates({ pacing: "PASS", endgame: "PASS" }, summary.runtimeErrors.length);
+      assert.equal(gates.pacing, "NOT RUN");
+      assert.equal(gates.endgame, "NOT RUN");
+    }
+  }
+});
+
 test("连续性失效后五项独立门禁全部作废", () => {
   const gates = buildGateSummary({
     gameEnd: true,
@@ -220,6 +239,31 @@ test("Reality 在 70–75 分钟仅记首现实时间带 PASS-BAND", () => {
 
 test("Reality 晚于 75 分钟不能自动冒充整套 PACING PASS", () => {
   assert.equal(classifyFirstReality(4501).status, "NOT RUN");
+});
+
+test("超过第三阶段容差且真实观测到零次 Reality 时才判节奏失败", () => {
+  assert.equal(classifyFirstReality(null).status, "NOT RUN");
+  assert.equal(classifyFirstReality(null, { realities: 0, wallSeconds: 8100 }).status, "NOT RUN");
+  assert.equal(classifyFirstReality(null, { realities: 1, wallSeconds: 8101 }).status, "NOT RUN");
+  assert.equal(classifyFirstReality(null, { realities: null, wallSeconds: 8101 }).status, "NOT RUN");
+  assert.equal(classifyFirstReality(8100).status, "NOT RUN");
+  assert.equal(classifyFirstReality(8100.1).status, "NOT RUN");
+
+  const evidence = {
+    gameEnd: false, gameEndWallSeconds: null, totalWallSeconds: 8102.1, maxWallSeconds: 10800,
+    confirmSeconds: 0, confirmRegressions: 0, firstRealityWallSeconds: null,
+    realityObservation: { realities: 0, wallSeconds: 8102.1 },
+  };
+  const gates = buildGateSummary(evidence);
+  assert.equal(gates.pacing, "FAIL");
+  assert.equal(gates.endgame, "NOT RUN");
+  assert.deepEqual(gates.firstReality, {
+    status: "FAIL", reason: "reality-stage-deadline-missed", observedWallSeconds: 8102.1, realities: 0,
+  });
+  const outcome = overallResult(gates, evidence);
+  assert.equal(outcome, "PACING-FAIL");
+  assert.equal(observedOutcome({ result: outcome }, { code: 2 }).status, "PACING-FAIL");
+  assert.equal(classifyFirstReality(8104, evidence.realityObservation).status, "FAIL");
 });
 
 test("180 分钟未通关为 ENDGAME FAIL，提前停止为 NOT RUN", () => {

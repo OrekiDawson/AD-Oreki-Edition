@@ -1,3 +1,5 @@
+import { isCompositionKey } from "../../../utility/ime-keys.js";
+
 export default {
   name: "AutomatorTextEditor",
   props: {
@@ -25,16 +27,8 @@ export default {
   watch: {
     currentScriptId: {
       handler(id, oldId) {
-        this.unmarkActiveLine();
-        const storedScripts = player.reality.automator.scripts;
-        if (!this.UI.documents[id] || this.UI.documents[id].getValue() !== storedScripts[id].content) {
-          this.UI.documents[id] = CodeMirror.Doc(storedScripts[id].content, "automato");
-        }
-        if (this.UI.editor.getDoc() !== this.UI.documents[id]) this.UI.editor.swapDoc(this.UI.documents[id]);
-        // When a script gets deleted, get rid of the old document object
-        if (this.UI.documents[oldId] !== undefined && storedScripts[oldId] === undefined) {
-          delete this.UI.documents[oldId];
-        }
+        this.loadScriptDocument(id);
+        if (player.reality.automator.scripts[oldId] === undefined) delete this.UI.documents[oldId];
       },
       immediate: true,
     },
@@ -71,8 +65,25 @@ export default {
         this.setActiveState("", -1);
       }
     },
+    loadScriptDocument(id) {
+      this.unmarkActiveLine();
+      const script = player.reality.automator.scripts[id];
+      if (!script) {
+        this.UI.editor.swapDoc(CodeMirror.Doc("", "automato"));
+        return;
+      }
+      const documents = this.UI.documents;
+      if (!documents[id] || documents[id].getValue() !== script.content) {
+        documents[id] = CodeMirror.Doc(script.content, "automato");
+      }
+      if (this.UI.editor.getDoc() !== documents[id]) this.UI.editor.swapDoc(documents[id]);
+    },
     onGameLoad() {
       this.UI.documents = {};
+      // 先让父组件应用新存档的脚本选择，再绑定本实例仍持有的编辑器。
+      this.$nextTick(() => {
+        if (this.$refs.container?.contains(this.UI.container)) this.loadScriptDocument(this.currentScriptId);
+      });
     },
     unmarkActiveLine() {
       AutomatorHighlighter.updateHighlightedLine(-1, LineEnum.Active);
@@ -138,6 +149,7 @@ export const AutomatorTextUI = {
       if (event.origin === "undo") event.cancel();
     });
     this.editor.on("keydown", (editor, event) => {
+      if (isCompositionKey(event)) return;
       const key = event.key;
       if (event.ctrlKey && ["z", "y"].includes(key)) {
         if (key === "z") AutomatorData.undoScriptEdit();

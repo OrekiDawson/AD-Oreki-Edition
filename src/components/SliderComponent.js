@@ -205,6 +205,7 @@ export default {
   data() {
     return {
       flag: false,
+      dragTouchId: null,
       dragFlag: false,
       crossFlag: false,
       keydownFlag: null,
@@ -551,6 +552,7 @@ export default {
     bindEvents() {
       document.addEventListener('touchmove', this.moving, { passive: false })
       document.addEventListener('touchend', this.moveEnd, { passive: false })
+      document.addEventListener('touchcancel', this.cancelTouchDrag)
       document.addEventListener('mousedown', this.blurSlider)
       document.addEventListener('mousemove', this.moving)
       document.addEventListener('mouseup', this.moveEnd)
@@ -566,6 +568,7 @@ export default {
     unbindEvents() {
       document.removeEventListener('touchmove', this.moving)
       document.removeEventListener('touchend', this.moveEnd)
+      document.removeEventListener('touchcancel', this.cancelTouchDrag)
       document.removeEventListener('mousedown', this.blurSlider)
       document.removeEventListener('mousemove', this.moving)
       document.removeEventListener('mouseup', this.moveEnd)
@@ -579,7 +582,7 @@ export default {
       }
     },
     handleKeydown(e) {
-      if (!this.useKeyboard || !this.focusFlag) {
+      if (!this.useKeyboard || !this.focusFlag || this.isCompositionKey(e)) {
         return false
       }
       switch (e.keyCode) {
@@ -627,7 +630,7 @@ export default {
       }
     },
     blurSlider(e) {
-      const dot = this.isRange ? this.$refs[`dot${this.focusSlider}`] : this.$refs.dot
+      const dot = this.$refs[`dot${this.isRange ? this.focusSlider : 0}`]
       if (!dot || dot === e.target || dot.contains(e.target)) {
         return false
       }
@@ -668,17 +671,26 @@ export default {
       }
       this.setValueOnPos(pos)
       if (this.isRange && this.tooltipMerge) {
-        const timer = setInterval(() => this.handleOverlapTooltip(), 16.7)
-        setTimeout(() => window.clearInterval(timer), this.speed * 1000)
+        this.stopTooltipPolling()
+        this.tooltipInterval = window.setInterval(() => this.handleOverlapTooltip(), 16.7)
+        this.tooltipTimeout = window.setTimeout(this.stopTooltipPolling, this.speed * 1000)
       }
     },
+    stopTooltipPolling() {
+      window.clearInterval(this.tooltipInterval)
+      window.clearTimeout(this.tooltipTimeout)
+    },
     moveStart(e, index = 0, isProcess) {
+      const isTouch = e.type === 'touchstart'
+      const touch = isTouch ? e.changedTouches[0] : null
       if (this.disabledArray[index]) {
         return false
       }
       if (this.stopPropagation) {
         e.stopPropagation()
       }
+      if (this.flag && (isTouch || this.dragTouchId !== null)) return false
+      if (isTouch && !touch) return false
       if (this.isRange) {
         this.currentSlider = index
         if (isProcess) {
@@ -688,7 +700,7 @@ export default {
           this.processFlag = true
           this.processSign = {
             pos: this.position,
-            start: this.getPos((e.targetTouches && e.targetTouches[0]) ? e.targetTouches[0] : e)
+            start: this.getPos(touch ?? e)
           }
         }
         if (!this.enableCross && this.val[0] === this.val[1]) {
@@ -700,41 +712,59 @@ export default {
         this.focusSlider = index
       }
       this.flag = true
+      this.dragTouchId = touch?.identifier ?? null
       this.$emit('drag-start', this)
     },
+    findDragTouch(e) {
+      return Array.prototype.find.call(e.changedTouches, touch => touch.identifier === this.dragTouchId)
+    },
     moving(e) {
+      const isTouch = e.type === 'touchmove'
+      if (!this.flag || isTouch !== (this.dragTouchId !== null)) return false
+      const pointer = isTouch ? this.findDragTouch(e) : e
+      if (!pointer) return false
       if (this.stopPropagation) {
         e.stopPropagation()
       }
-      if (!this.flag) return false
       e.preventDefault()
-      if (e.targetTouches && e.targetTouches[0]) e = e.targetTouches[0]
       if (this.processFlag) {
         this.currentSlider = 0
-        this.setValueOnPos(this.processSign.pos[0] + this.getPos(e) - this.processSign.start, true)
+        this.setValueOnPos(this.processSign.pos[0] + this.getPos(pointer) - this.processSign.start, true)
         this.currentSlider = 1
-        this.setValueOnPos(this.processSign.pos[1] + this.getPos(e) - this.processSign.start, true)
+        this.setValueOnPos(this.processSign.pos[1] + this.getPos(pointer) - this.processSign.start, true)
       } else {
         this.dragFlag = true
-        this.setValueOnPos(this.getPos(e), true)
+        this.setValueOnPos(this.getPos(pointer), true)
       }
       if (this.isRange && this.tooltipMerge) {
         this.handleOverlapTooltip()
       }
     },
+    cancelTouchDrag(e) {
+      if (!this.flag || this.dragTouchId === null || !this.findDragTouch(e)) return
+      if (this.stopPropagation) e.stopPropagation()
+      this.flag = false
+      this.dragTouchId = null
+      this.crossFlag = false
+      this.dragFlag = false
+      this.processFlag = false
+      if (this.lazy) this.setValue(this.value, true, 0)
+      else this.setPosition()
+      this.$emit('drag-end', this)
+    },
     moveEnd(e) {
+      const isTouch = e.type === 'touchend'
+      if (!this.flag || isTouch !== (this.dragTouchId !== null)) return false
+      if (isTouch && !this.findDragTouch(e)) return false
       if (this.stopPropagation) {
         e.stopPropagation()
       }
-      if (this.flag) {
-        this.$emit('drag-end', this)
-        if (this.lazy && this.isDiff(this.val, this.value)) {
-          this.syncValue()
-        }
-      } else {
-        return false
+      this.$emit('drag-end', this)
+      if (this.lazy && this.isDiff(this.val, this.value)) {
+        this.syncValue()
       }
       this.flag = false
+      this.dragTouchId = null
       window.setTimeout(() => {
         this.crossFlag = false
         this.dragFlag = false
@@ -1023,6 +1053,7 @@ export default {
   },
   beforeDestroy() {
     this.isComponentExists = false
+    this.stopTooltipPolling()
     this.unbindEvents()
   },
   template: `

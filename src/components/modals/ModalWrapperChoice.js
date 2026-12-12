@@ -46,10 +46,8 @@ export default {
       default: undefined
     },
     /**
-     * 是否把全局「确认弹窗」热键（Enter）接到 doConfirm。
-     *
-     * 默认 true，保持所有既有弹窗的行为不变。纯阅读类弹窗（按 Enter 并没有「确认」
-     * 语义，只是误关）传 false —— 否则玩家读教程时随手按一下回车，弹窗就没了。
+     * 显示默认确认按钮时，允许使用全局 Enter 触发该按钮。
+     * 自定义按钮可在自己的输入区绑定键盘动作。
      */
     useEnterToConfirm: {
       type: Boolean,
@@ -58,7 +56,9 @@ export default {
     }
   },
   created() {
-    if (this.useEnterToConfirm) this.on$(GAME_EVENT.ENTER_PRESSED, this.doConfirm);
+    this.on$(GAME_EVENT.ENTER_PRESSED, () => {
+      if (this.useEnterToConfirm && this.showConfirm) this.doConfirm();
+    });
   },
   methods: {
     doConfirm() {

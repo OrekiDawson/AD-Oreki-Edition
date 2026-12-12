@@ -174,7 +174,8 @@ export const realityUpgrades = [
     cost: 50,
     requirement: () => `不完成永恒挑战 1, 一次永恒获得至少 ${format(DC.E70)} 永恒点数`,
     hasFailed: () => EternityChallenge(1).completions !== 0,
-    checkRequirement: () => Currency.eternityPoints.exponent >= 70 && EternityChallenge(1).completions === 0,
+    checkRequirement: settlement => (settlement?.awardedEP?.gte(DC.E70) ?? false) &&
+      EternityChallenge(1).completions === 0,
     checkEvent: GAME_EVENT.ETERNITY_RESET_AFTER,
     canLock: true,
     lockEvent: "完成永恒挑战 1",
@@ -190,7 +191,7 @@ export const realityUpgrades = [
     cost: 50,
     requirement: () => `没有第 5-8 时间维度时，一次永恒获得 ${format(DC.E4000)} 永恒点数`,
     hasFailed: () => !Array.range(5, 4).every(i => TimeDimension(i).amount.equals(0)),
-    checkRequirement: () => Currency.eternityPoints.exponent >= 4000 &&
+    checkRequirement: settlement => (settlement?.awardedEP?.gte(DC.E4000) ?? false) &&
       Array.range(5, 4).every(i => TimeDimension(i).amount.equals(0)),
     checkEvent: GAME_EVENT.ETERNITY_RESET_AFTER,
     canLock: true,

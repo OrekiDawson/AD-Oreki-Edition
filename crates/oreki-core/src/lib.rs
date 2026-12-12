@@ -25,6 +25,75 @@ pub extern "C" fn oreki_offline_simulation_mode(remaining_ms: f64) -> i32 {
     offline_simulation_mode(remaining_ms) as i32
 }
 
+pub fn offline_tick_limit(simulated_ms: f64, configured_ticks: f64) -> f64 {
+    if simulated_ms.is_nan() || configured_ticks.is_nan() {
+        return f64::NAN;
+    }
+    configured_ticks.min((simulated_ms / 33.0).floor().min(1_000_000.0))
+}
+
+pub fn offline_simulation_ticks(
+    scaled_seconds: f64,
+    speed_factor: f64,
+    configured_ticks: f64,
+    fast: bool,
+) -> f64 {
+    if fast {
+        return 50.0;
+    }
+    let natural_ticks = (scaled_seconds / speed_factor * 20.0).floor();
+    let limit = offline_tick_limit(1_000.0 * scaled_seconds / speed_factor, configured_ticks);
+    if natural_ticks > limit {
+        limit
+    } else {
+        natural_ticks
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreki_offline_tick_limit(simulated_ms: f64, configured_ticks: f64) -> f64 {
+    offline_tick_limit(simulated_ms, configured_ticks)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreki_offline_simulation_ticks(
+    scaled_seconds: f64,
+    speed_factor: f64,
+    configured_ticks: f64,
+    fast: i32,
+) -> f64 {
+    offline_simulation_ticks(scaled_seconds, speed_factor, configured_ticks, fast != 0)
+}
+
+/// Amount of actual wall time consumed to store real time without exceeding capacity.
+pub fn offline_time_to_store_ms(
+    elapsed_ms: f64,
+    stored_ms: f64,
+    capacity_ms: f64,
+    efficiency: f64,
+) -> f64 {
+    if !elapsed_ms.is_finite()
+        || !stored_ms.is_finite()
+        || !capacity_ms.is_finite()
+        || !efficiency.is_finite()
+        || elapsed_ms < 0.0
+        || efficiency <= 0.0
+    {
+        return f64::NAN;
+    }
+    elapsed_ms.min(((capacity_ms - stored_ms) / efficiency).max(0.0))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreki_offline_time_to_store_ms(
+    elapsed_ms: f64,
+    stored_ms: f64,
+    capacity_ms: f64,
+    efficiency: f64,
+) -> f64 {
+    offline_time_to_store_ms(elapsed_ms, stored_ms, capacity_ms, efficiency)
+}
+
 #[derive(Default)]
 pub struct HostingClock {
     sequence: f64,
@@ -104,7 +173,51 @@ pub unsafe extern "C" fn oreki_hosting_clock_anchor(clock: *const HostingClock) 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn storable_wall_time_respects_capacity_efficiency_and_elapsed_time() {
+        assert_eq!(
+            offline_time_to_store_ms(1_000.0, 1_250.0, 10_000.0, 0.7),
+            1_000.0
+        );
+        assert_eq!(
+            offline_time_to_store_ms(1_000.0, 9_930.0, 10_000.0, 0.7),
+            100.0
+        );
+        assert_eq!(
+            offline_time_to_store_ms(1_000.0, 10_000.0, 10_000.0, 0.7),
+            0.0
+        );
+        assert_eq!(
+            offline_time_to_store_ms(1_000.0, 10_030.0, 10_000.0, 0.7),
+            0.0
+        );
+        assert!(offline_time_to_store_ms(1_000.0, 4.0, 10.0, 0.0).is_nan());
+        assert!(offline_time_to_store_ms(f64::INFINITY, 4.0, 10.0, 0.7).is_nan());
+    }
+
     use super::*;
+
+    #[test]
+    fn offline_tick_budget_preserves_speed_and_precision_limits() {
+        assert_eq!(offline_tick_limit(32.99, 100.0), 0.0);
+        assert_eq!(offline_tick_limit(33.0, 100.0), 1.0);
+        assert_eq!(offline_tick_limit(90_000_000.0, 3_000_000.0), 1_000_000.0);
+        assert!(offline_tick_limit(33.0, f64::NAN).is_nan());
+        for factor in [1.0, 21.0, 3_000.0] {
+            assert_eq!(
+                offline_simulation_ticks(60.0 * factor, factor, 5_000.0, false),
+                1_200.0
+            );
+            assert_eq!(
+                offline_simulation_ticks(60.0 * factor, factor, 240.0, false),
+                240.0
+            );
+            assert_eq!(
+                offline_simulation_ticks(15.0 * factor, factor, 4.0, true),
+                50.0
+            );
+        }
+    }
 
     #[test]
     fn offline_simulation_preserves_thresholds_with_fractional_milliseconds() {

@@ -1,5 +1,6 @@
 export const FIRST_REALITY_MIN_SECONDS = 70 * 60;
 export const FIRST_REALITY_TOLERANCE_SECONDS = 5 * 60;
+export const REALITY_STAGE_DEADLINE_SECONDS = (130 + 5) * 60;
 export const FULL_RUN_SECONDS = 180 * 60;
 export const MAX_CONTINUITY_GAP_SECONDS = 60;
 export const OFFLINE_PROGRESS_TOLERANCE_MS = 10_000;
@@ -73,17 +74,21 @@ export function recordOfflineProgress(summary, snapshot) {
  * 因此同时检查页面心跳、页面/Node 墙钟偏差和离线弹窗，捕获渲染进程单独冻结。
  */
 export function recordPageContinuity(summary, snapshot, nodeWallSeconds) {
-  const heartbeatGapSeconds = Number(snapshot?.maxHeartbeatGapMs) / 1000;
-  if (Number.isFinite(heartbeatGapSeconds)
-      && heartbeatGapSeconds > MAX_CONTINUITY_GAP_SECONDS) {
+  const heartbeatGapMs = snapshot?.maxHeartbeatGapMs;
+  if (!Number.isFinite(heartbeatGapMs) || heartbeatGapMs < 0) {
+    pushRuntimeError(summary, "page-heartbeat:", "page-heartbeat: 页面心跳读数缺失或无效");
+  } else if (heartbeatGapMs > MAX_CONTINUITY_GAP_SECONDS * 1000) {
     pushRuntimeError(
       summary,
       "page-heartbeat:",
-      `page-heartbeat: 页面心跳中断 ${Math.round(heartbeatGapSeconds)} 秒`,
+      `page-heartbeat: 页面心跳中断 ${Math.round(heartbeatGapMs / 1000)} 秒`,
     );
   }
-  const pageWallSeconds = Number(snapshot?.pageWallSeconds);
-  if (Number.isFinite(pageWallSeconds) && Number.isFinite(nodeWallSeconds)) {
+  const pageWallSeconds = snapshot?.pageWallSeconds;
+  if (!Number.isFinite(pageWallSeconds) || pageWallSeconds < 0
+      || !Number.isFinite(nodeWallSeconds) || nodeWallSeconds < 0) {
+    pushRuntimeError(summary, "page-clock:", "page-clock: 页面或 Node 墙钟读数缺失或无效");
+  } else {
     const divergence = Math.max(0, pageWallSeconds - nodeWallSeconds);
     if (divergence > MAX_CONTINUITY_GAP_SECONDS) {
       pushRuntimeError(
@@ -154,21 +159,28 @@ export function recordCheckpointExport(summary, reason, checkpoint) {
 }
 
 /**
- * 只按页面内观测到的真实首次 Reality 时刻判断提前/正常/偏晚。
- *
- * 偏晚不等于五阶段 PACING 已 PASS；还需要后续检查完整阶段时间线。
+ * 以首个真实 Reality 事件与实际阶段采样判定明确的节奏失败。
+ * 未观察到阶段失败时，仍须核查五阶段时间线。
  */
-export function classifyFirstReality(wallSeconds) {
-  if (!Number.isFinite(wallSeconds) || wallSeconds < 0) {
-    return { status: "NOT RUN", reason: "missing-first-reality-time" };
-  }
-  if (wallSeconds < FIRST_REALITY_MIN_SECONDS) {
+export function classifyFirstReality(wallSeconds, observation) {
+  const 已记录现实时间 = Number.isFinite(wallSeconds) && wallSeconds >= 0;
+  if (已记录现实时间 && wallSeconds < FIRST_REALITY_MIN_SECONDS) {
     return {
       status: "FAIL",
       reason: "first-reality-before-70-minutes",
       wallSeconds,
     };
   }
+  if (observation?.realities === 0 && Number.isFinite(observation.wallSeconds) &&
+      observation.wallSeconds > REALITY_STAGE_DEADLINE_SECONDS) {
+    return {
+      status: "FAIL",
+      reason: "reality-stage-deadline-missed",
+      observedWallSeconds: observation.wallSeconds,
+      realities: 0,
+    };
+  }
+  if (!已记录现实时间) return { status: "NOT RUN", reason: "missing-first-reality-time" };
   if (wallSeconds <= FIRST_REALITY_MIN_SECONDS + FIRST_REALITY_TOLERANCE_SECONDS) {
     return {
       status: "PASS-BAND",
@@ -185,7 +197,7 @@ export function classifyFirstReality(wallSeconds) {
 
 /**
  * 五项门禁独立汇总。PACING 只有在完整时间线经人工核验后才可另行记 PASS；
- * 本工具可以确定提前 Reality 为 FAIL，也能独立判断 ENDGAME 与终局后稳定性。
+ * 本工具可以确定 Reality 过早或阶段截止后仍未取得为 FAIL，终局按自身证据判断。
  */
 export function buildGateSummary({
   gameEnd,
@@ -196,8 +208,9 @@ export function buildGateSummary({
   requiredConfirmSeconds = 120,
   confirmRegressions,
   firstRealityWallSeconds,
+  realityObservation,
 }) {
-  const firstReality = classifyFirstReality(firstRealityWallSeconds);
+  const firstReality = classifyFirstReality(firstRealityWallSeconds, realityObservation);
   const fullBudgetRequested = maxWallSeconds >= FULL_RUN_SECONDS;
 
   let endgame = "NOT RUN";

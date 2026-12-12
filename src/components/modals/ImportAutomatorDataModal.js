@@ -30,14 +30,11 @@ export default {
       return (this.importedConstants?.length ?? 0) !== 0;
     },
     isImportingExtraData() {
-      // These two checks differ because we suppress the preset import warning when importing into an empty
-      // slot, but we use this prop for information on importing rather than overwriting
-      const hasNewConstants = this.willOverwriteConstant || this.constantCountAfterImport > this.currentConstants;
-      const isImportingPresets = this.importedPresets ? !this.ignorePresets : false;
-      const isImportingConstants = this.importedConstants
-        ? !this.ignoreConstants && hasNewConstants
-        : false;
-      return this.isValid && this.hasExtraData && (isImportingPresets || isImportingConstants);
+      if (!this.isValid || !this.hasExtraData) return false;
+      const isImportingPresets = this.hasPresets && !this.ignorePresets;
+      const isImportingConstants = this.hasConstants && !this.ignoreConstants &&
+        (this.willOverwriteConstant || this.constantCountAfterImport > this.currentConstants.length);
+      return isImportingPresets || isImportingConstants;
     },
     currentPresets: () => player.timestudy.presets,
     currentConstants: () => Object.keys(player.reality.automator.constants),
@@ -152,8 +149,8 @@ export default {
       v-model="input"
       type="text"
       class="c-modal-input c-modal-import__input"
-      @keyup.enter="importSave"
-      @keyup.esc="emitClose"
+      @keyup.enter="!isCompositionKey($event) && importSave()"
+      @keyup.esc="!isCompositionKey($event) && emitClose()"
     >
     <div v-if="isValid">
       脚本名称：{{ scriptName }}

@@ -27,8 +27,10 @@ if ($installer.Length -le 0 -or $installer.Name -notlike "*_${version}_x64-setup
 }
 if (Test-Path -LiteralPath $OutputDirectory) { throw '复用输出目录可能混入旧安装包' }
 New-Item -ItemType Directory -Path $OutputDirectory | Out-Null
-Copy-Item -LiteralPath $installer.FullName -Destination $OutputDirectory
-$copied = Get-Item -LiteralPath (Join-Path $OutputDirectory $installer.Name)
+$installerName = "AD-Hyperfast_${version}_x64-setup.exe"
+$installerOutput = Join-Path $OutputDirectory $installerName
+Copy-Item -LiteralPath $installer.FullName -Destination $installerOutput
+$copied = Get-Item -LiteralPath $installerOutput
 [ordered]@{
     source_sha = $sourceSha
     mod_version = $version

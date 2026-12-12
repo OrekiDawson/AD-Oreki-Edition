@@ -3,6 +3,26 @@ import Mousetrap from "../../modules/mousetrap.js";
 import { ElectronRuntime } from "../steam/index.js";
 
 import { GameKeyboard } from "./keyboard.js";
+import { installCompositionTracking, isCompositionKey, isEditingControl, isEditorShortcut } from "../utility/ime-keys.js";
+
+installCompositionTracking(document);
+
+function ignoreGameplayShortcut(event) {
+  return isCompositionKey(event) || isEditorShortcut(event) ||
+    isEditingControl(document.activeElement);
+}
+
+function releaseGameplayKeys() {
+  GameKeyboard.stopSpins();
+  setShiftKey(false);
+  setHoldingR(false);
+}
+
+document.addEventListener("focusin", event => {
+  if (isEditingControl(event.composedPath()[0])) releaseGameplayKeys();
+});
+document.addEventListener("compositionstart", releaseGameplayKeys);
+window.addEventListener("blur", releaseGameplayKeys);
 
 // Add your hotkeys and combinations here
 // GameKeyboard.bind for single press combinations
@@ -350,13 +370,14 @@ for (const hotkey of shortcuts) {
 // The keydown version is above, with the replicantiGalaxyRequest, as otherwise it would be overridden
 GameKeyboard.bind("r", () => setHoldingR(false), "keyup");
 
-// Same thing with Shift; we need to double-up on ctrl-shift as well since they're technically different keybinds
-GameKeyboard.bind("shift", () => setShiftKey(true), "keydown");
-GameKeyboard.bind("shift", () => setShiftKey(false), "keyup");
-GameKeyboard.bind("ctrl+shift", () => setShiftKey(true), "keydown");
-GameKeyboard.bind("ctrl+shift", () => setShiftKey(false), "keyup");
-GameKeyboard.bind("alt+shift", () => setShiftKey(true), "keydown");
-GameKeyboard.bind("alt+shift", () => setShiftKey(false), "keyup");
+// Shift 是界面状态，直接跟踪浏览器事件，组合键无需逐一注册。
+document.addEventListener("keydown", event => {
+  if (event.key !== "Shift" || ignoreGameplayShortcut(event)) return;
+  setShiftKey(true);
+}, true);
+document.addEventListener("keyup", event => {
+  if (event.key === "Shift" && !event.shiftKey) setShiftKey(false);
+}, true);
 
 
 GameKeyboard.bindHotkey("alt+t", () => toggleAutobuyer(Autobuyer.tickspeed));
@@ -577,6 +598,7 @@ function testKonami(character) {
 // all keys so the konami code functions entirely separately from the normal handling.
 const originalHandleKey = Mousetrap.prototype.handleKey;
 Mousetrap.prototype.handleKey = function(character, modifiers, e) {
+  if (ignoreGameplayShortcut(e)) return;
   if (e.type === "keydown") testKonami(character);
   return originalHandleKey.apply(this, [character, modifiers, e]);
 };

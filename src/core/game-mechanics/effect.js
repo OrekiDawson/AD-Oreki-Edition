@@ -40,7 +40,6 @@ export class Effect {
       Object.defineProperty(this, "cap", capProperty);
     }
     const effectValueProperty = createProperty();
-    addGetter(effectValueProperty, effect);
     if (isConstant(cap)) {
       if (isNumber(effect)) {
         effectValueProperty.get = () => Math.min(effect, this.cap);
@@ -97,6 +96,8 @@ export class Effect {
           return specializedProperty.get();
         };
       }
+    } else {
+      addGetter(effectValueProperty, effect);
     }
     Object.defineProperty(this, "effectValue", effectValueProperty);
   }

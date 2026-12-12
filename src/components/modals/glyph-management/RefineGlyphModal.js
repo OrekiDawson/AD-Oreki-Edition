@@ -6,8 +6,8 @@ export default {
     ModalWrapperChoice
   },
   props: {
-    idx: {
-      type: Number,
+    getSelectedGlyph: {
+      type: Function,
       required: true
     }
   },
@@ -15,51 +15,45 @@ export default {
     return {
       resourceAmount: 0,
       resourceUnlocked: false,
-      gain: 0,
+      resourceName: "",
       after: 0,
-      cap: 0,
-      confirmedRefine: false
+      cap: 0
     };
-  },
-  computed: {
-    glyph() {
-      return Glyphs.findByInventoryIndex(this.idx);
-    },
-    resource() {
-      return GlyphSacrificeHandler.glyphAlchemyResource(this.glyph);
-    },
-    resourceName() {
-      return this.resource.name;
-    },
   },
   methods: {
     update() {
-      const resource = this.resource;
+      if (!Modal.glyphRefine.isOpen) return;
+      const glyph = this.getSelectedGlyph();
+      if (!glyph) {
+        this.selectedGlyphChanged();
+        return;
+      }
+      const resource = GlyphSacrificeHandler.glyphAlchemyResource(glyph);
+      this.resourceName = resource.name;
       this.resourceAmount = resource.amount;
       this.resourceUnlocked = resource.isUnlocked;
-      this.gain = GlyphSacrificeHandler.glyphRefinementGain(this.glyph);
-      this.cap = GlyphSacrificeHandler.glyphEffectiveCap(this.glyph);
-
-      this.after = this.resourceAmount + this.gain;
-
-      const newGlyph = Glyphs.findByInventoryIndex(this.idx);
-      if (this.glyph !== newGlyph && !this.confirmedRefine) {
-
-        // Why is confirmedRefine here: refer to SacrificeGlyphModal.vue
-
-        this.emitClose();
-        Modal.message.show("选中的符文改变了位置或发生了其他变化。");
-      }
+      this.cap = GlyphSacrificeHandler.glyphEffectiveCap(glyph);
+      this.after = resource.amount + GlyphSacrificeHandler.glyphRefinementGain(glyph);
+    },
+    selectedGlyphChanged() {
+      this.emitClose();
+      Modal.message.show("选中的符文改变了位置或发生了其他变化。");
     },
     handleYesClick() {
-      this.confirmedRefine = true;
-      GlyphSacrificeHandler.refineGlyph(this.glyph);
+      if (!Modal.glyphRefine.isOpen) return;
+      const glyph = this.getSelectedGlyph();
+      if (!glyph) {
+        this.selectedGlyphChanged();
+        return;
+      }
+      this.emitClose();
+      GlyphSacrificeHandler.refineGlyph(glyph);
     },
   },
   template: `
   <ModalWrapperChoice
     option="glyphRefine"
-    @confirm="handleYesClick"
+    :confirm-fn="handleYesClick"
   >
     <template #header>
       你即将精炼符文

@@ -23,6 +23,7 @@ class Validator extends BaseVisitor {
     const tokens = lexResult.tokens;
     parser.input = tokens;
     this.parseResult = parser.script();
+    this.hasSyntaxErrors = lexResult.errors.length > 0 || parser.errors.length > 0;
     this.visit(this.parseResult);
     this.addLexerErrors(lexResult.errors);
     this.addParserErrors(parser.errors, tokens);
@@ -445,19 +446,9 @@ class Compiler extends BaseVisitor {
       if (typeof val === "string") return () => player.reality.automator.constants[val];
       return () => val;
     });
-    // Some currencies are locked and should always evaluate to false if they're attempted to be used
-    const canUseInComp = ctx.compareValue.map(cv => {
-      if (cv.children.AutomatorCurrency) {
-        const unlockedFn = cv.children.AutomatorCurrency[0].tokenType.$unlocked;
-        return unlockedFn ? unlockedFn() : true;
-      }
-      // In this case, it's a constant (either automator-defined or literal)
-      return true;
-    });
-
-    if (!canUseInComp[0] || !canUseInComp[1]) return () => false;
+    const unlockChecks = ctx.compareValue.map(cv => cv.children.AutomatorCurrency?.[0].tokenType.$unlocked);
     const compareFun = ctx.ComparisonOperator[0].tokenType.$compare;
-    return () => compareFun(getters[0](), getters[1]());
+    return () => unlockChecks.every(check => !check || check()) && compareFun(getters[0](), getters[1]());
   }
 
   block(ctx) {
@@ -581,12 +572,13 @@ export function blockifyTextAutomator(input) {
     return 1 + block.nest.map(b => visitedCount(b)).reduce((sum, val) => sum + val, 0);
   };
   // Note: top-level structure is slightly different than the nesting structure
-  const validatedBlocks = validator.parseResult.children.block[0].children.command
+  const topLevelCommands = validator.parseResult.children.block?.[0].children.command ?? [];
+  const validatedBlocks = topLevelCommands
     .map(c => validatedCount(c) + 1)
     .reduce((sum, val) => sum + val, 0);
   const visitedBlocks = blocks.map(b => visitedCount(b)).reduce((sum, val) => sum + val, 0);
 
-  return { blocks, validatedBlocks, visitedBlocks };
+  return { blocks, validatedBlocks, visitedBlocks, hasSyntaxErrors: validator.hasSyntaxErrors };
 }
 
 export function validateLine(input) {

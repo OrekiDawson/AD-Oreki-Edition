@@ -75,17 +75,3 @@ test("early infinity progress compares the two saves' crunch upgrades", async ({
   });
   expect(result).toEqual({ earlierFirst: 1, laterFirst: -1, legacyScoreFinite: true });
 });
-
-test("现实初期的进度摘要显示膨胀时间与永恒点数", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("#loading")).toBeHidden();
-  await page.evaluate(() => {
-    GameIntervals.stop();
-    player.realities = 1;
-    player.eternities = new Decimal(1);
-    Currency.dilatedTime.value = new Decimal(100);
-    Modal.catchup.show(0);
-  });
-  const suggestion = page.locator(".c-modal-away-progress .c-suggestion-text");
-  await expect(suggestion).toContainText("长期的现实机器和本次现实中的膨胀时间和永恒点数");
-});

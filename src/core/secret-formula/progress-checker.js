@@ -99,7 +99,7 @@ export const progressStages = [
       const prefix = "长期的现实机器和本次现实中的";
       if (player.eternities.eq(0)) return `${prefix}无限点数`;
       if (player.dilation.dilatedTime.eq(0)) return `${prefix}永恒点数`;
-      return `${prefix}膨胀时间和永恒点数`;
+      return `${suffix}膨胀时间和永恒点数`;
     },
     subProgressValue: save => Math.clampMax(save.realities / 100, 1),
   },

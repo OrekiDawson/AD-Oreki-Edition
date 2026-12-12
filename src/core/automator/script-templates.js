@@ -163,10 +163,9 @@ export class ScriptTemplate {
     this.storeTreeData(params);
     this.lines.push(this.storedTreeStr);
     this.lines.push("auto eternity 0 ep");
-    // We give it a bit of an extra "safety factor" of 5x in order to make sure it doesn't end up repeatedly going
-    // to something like 1.6e308 due to poor rounding. The startingValue may fluctuate based on achievements, but
-    // this can be a significant time save that we want to actually give the player if they have the e130 perk
-    const gapToEternity = Number.MAX_VALUE / Currency.infinityPoints.startingValue.toNumber() * 5;
+    // 零起始值以 1 为倍率基准。保留五倍余量，避免舍入后卡在永恒门槛以下。
+    const startingIP = Decimal.max(Currency.infinityPoints.startingValue, 1);
+    const gapToEternity = Decimal.NUMBER_MAX_VALUE.dividedBy(startingIP).times(5);
     this.lines.push(`auto infinity ${this.format(
       Decimal.pow(gapToEternity, 1 / params.crunchesPerEternity))} x highest`);
     this.lines.push(`wait eternities > ${this.format(params.eternities)}`);

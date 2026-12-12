@@ -74,6 +74,40 @@ test("初始路线先买四步可达的膨胀复兴相邻节点", async ({ page 
     永恒升级一复兴已购买: true,
     膨胀复兴仍未购买: true,
     余额: 0,
+test("表情记数法的累计星系数等于实际购买量", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { requestGalaxyReset } = await import("/src/core/galaxy.js");
+    player.eternities = new Decimal(9);
+    player.break = true;
+    const buy = (bulk, limit, amount) => {
+      AntimatterDimension(Galaxy.requiredTier).amount = new Decimal(amount);
+      const before = player.galaxies;
+      const recordedBefore = player.requirementChecks.permanent.emojiGalaxies;
+      const purchased = requestGalaxyReset(bulk, limit);
+      return {
+        purchased,
+        gained: player.galaxies - before,
+        recorded: player.requirementChecks.permanent.emojiGalaxies - recordedBefore,
+      };
+    };
+    Notation.emoji.setAsCurrent(true);
+    const single = buy(false, 1, 1000);
+    const cappedBulk = buy(true, 2, 1000);
+    const multi = buy(true, 5, 1000);
+    const insufficient = buy(true, 8, 0);
+    Notation.scientific.setAsCurrent(true);
+    const scientific = buy(true, 7, 1000);
+    return { single, cappedBulk, multi, insufficient, scientific };
+  });
+  expect(results).toEqual({
+    single: { purchased: true, gained: 1, recorded: 1 },
+    cappedBulk: { purchased: true, gained: 1, recorded: 1 },
+    multi: { purchased: true, gained: 3, recorded: 3 },
+    insufficient: { purchased: false, gained: 0, recorded: 0 },
+    scientific: { purchased: true, gained: 2, recorded: 0 },
   });
 });
 

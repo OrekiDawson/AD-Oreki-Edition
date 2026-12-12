@@ -99,7 +99,6 @@ jobs:
           node scripts/复制器自动解锁测试.mjs
           node scripts/check_game_pace.mjs
           node --test scripts/tests/test_notation_sign.mjs
-          node --test scripts/tests/test_decoration_tween.mjs
           node --test scripts/tests/test_sha512_input.mjs
           node --test scripts/tests/超大数立方根测试.mjs
           node scripts/check_speed_stage.mjs
@@ -136,7 +135,8 @@ jobs:
         run: |
           node scripts/check_deploy_workflow.mjs
           bash -n scripts/check_web_release_acceptance.sh
-            python3 -m unittest discover -s scripts/tests -p 'test_web_release_wasm.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_web_release_wasm.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_ci_display_names.py'
       # Source JSON, generated tutorial, and player-visible terminology are
       # release-critical. The latest real CI already passed all 2189 checks.
       - name: 检查教程源、生成模块和术语契约

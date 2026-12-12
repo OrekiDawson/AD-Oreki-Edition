@@ -9,12 +9,12 @@ test("暗物质全购按实际余额停止补购", async ({ page }) => {
     const 购买 = Currency.darkMatter.purchase;
     const 初始费用 = 维度.intervalCost;
     const 初始升级数 = 维度.data.intervalUpgrades;
-    let 失败扣费 = 0;
+    let 购买失败次数 = 0;
     Object.defineProperty(维度, "isUnlocked", { configurable: true, value: true });
     Currency.darkMatter.value = 初始费用;
     Currency.darkMatter.purchase = function (费用) {
       const 已购买 = 购买.call(this, 费用);
-      if (!已购买) 失败扣费++;
+      if (!已购买) 购买失败次数++;
       return 已购买;
     };
     try {
@@ -22,14 +22,14 @@ test("暗物质全购按实际余额停止补购", async ({ page }) => {
       return {
         余额为零: Currency.darkMatter.eq(0),
         购买间隔升级: 维度.data.intervalUpgrades - 初始升级数,
-        失败扣费,
+        购买失败次数,
       };
     } finally {
       Currency.darkMatter.purchase = 购买;
       delete 维度.isUnlocked;
     }
   });
-  expect(结果).toEqual({ 余额为零: true, 购买间隔升级: 1, 失败扣费: 0 });
+  expect(结果).toEqual({ 余额为零: true, 购买间隔升级: 1, 购买失败次数: 0 });
 });
 
 test("暗物质全购跳过被拒绝的升级并继续购买其他升级", async ({ page }) => {
@@ -92,4 +92,31 @@ test("暗物质全购以单买的实际扣费为准购买到最后一笔", async
     }
   });
   expect(结果).toEqual({ 前两笔成交: true, 全购成交次数: 2, 余额为零: true });
+});
+
+test("自动湮灭输入拒绝无穷阈值并保留最后一次合法设置", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: AnnihilationButton } =
+      await import("/src/components/tabs/celestial-laitela/AnnihilationButton.js");
+    const Button = Vue.extend(AnnihilationButton);
+    const widget = new Button().$mount();
+    widget.darkMatterMult = 2;
+    widget.autobuyerUnlocked = true;
+    document.body.append(widget.$el);
+  });
+  const threshold = page.locator(".c-laitela-annihilation-input");
+  const apply = async value => {
+    await threshold.fill(value);
+    await threshold.press("Tab");
+  };
+  await apply("3.5");
+  await expect.poll(() => page.evaluate(() => player.auto.annihilation.multiplier)).toBe(3.5);
+  for (const overflow of ["1e309", "-1e309", "Infinity", "无效输入"]) {
+    await apply(overflow);
+    await expect(threshold).toHaveValue("3.5");
+    expect(await page.evaluate(() => player.auto.annihilation.multiplier)).toBe(3.5);
+  }
 });

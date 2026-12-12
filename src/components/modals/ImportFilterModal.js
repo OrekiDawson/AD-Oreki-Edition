@@ -51,7 +51,7 @@ export default {
       return { select, simple, trash, types: typeInfo };
     },
     selectStr() {
-      return this.changedValue(this.parsedSettings.select, this.currentSettings.select,
+      return this.changedValue(this.currentSettings.select, this.parsedSettings.select,
         x => AutoGlyphProcessor.filterModeName(x));
     },
     basicCountStr() {
@@ -59,7 +59,7 @@ export default {
         value => Number.isInteger(value) ? formatInt(value) : String(value));
     },
     trashStr() {
-      return this.changedValue(this.parsedSettings.trash, this.currentSettings.trash,
+      return this.changedValue(this.currentSettings.trash, this.parsedSettings.trash,
         x => AutoGlyphProcessor.trashModeDesc(x));
     },
     // Hide effarig if it hasn't been unlocked yet
@@ -81,8 +81,7 @@ export default {
       if (oldVal === newVal) return "（无变化）";
       return `${applyFn(oldVal)} ➜ ${applyFn(newVal)}`;
     },
-    importFilter(event) {
-      if (event?.isComposing || event?.keyCode === 229) return;
+    importFilter() {
       if (this.parsedSettings === null) return;
       this.emitClose();
       player.reality.glyphs.filter = this.parsedSettings;
@@ -102,8 +101,8 @@ export default {
       v-model="input"
       type="text"
       class="c-modal-input c-modal-import__input"
-      @keydown.enter="importFilter"
-      @keyup.esc="emitClose"
+      @keydown.enter="!isCompositionKey($event) && importFilter()"
+      @keyup.esc="!isCompositionKey($event) && emitClose()"
     >
     <div class="c-modal-import__save-info">
       <div v-if="!input" />

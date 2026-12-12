@@ -1,5 +1,139 @@
 import { test, expect } from "@playwright/test";
 
+test("系统取消长按特蕾莎进贡时停止扣除现实机器", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    Currency.realityMachines.value = new Decimal(1e6);
+    const { default: TeresaTab } = await import("/src/components/tabs/celestial-teresa/TeresaTab.js");
+    const Widget = Vue.extend(TeresaTab);
+    const widget = new Widget().$mount();
+    widget.$el.id = "teresa-pour-test";
+    widget.$el.style.cssText = "position:fixed;inset:0;z-index:100000;background:white;overflow:auto";
+    document.body.append(widget.$el);
+    window.teresaPourProbe = widget;
+  });
+  const button = page.locator("#teresa-pour-test .c-teresa-pour");
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const session = await page.context().newCDPSession(page);
+  const advance = () => page.evaluate(() => {
+    const widget = window.teresaPourProbe;
+    widget.time -= 500;
+    widget.update();
+    return { balance: Currency.realityMachines.value.toNumber(), poured: Teresa.pouredAmount };
+  });
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  const first = await advance();
+  expect(first.poured).toBeGreaterThan(0);
+  await session.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  expect(await advance()).toEqual(first);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  const second = await advance();
+  expect(second.balance).toBeLessThan(first.balance);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  expect(await advance()).toEqual(second);
+});
+
+test("关闭终局片尾后不能通过按钮或公共入口请求时间膨胀", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: DilationButton } = await import("/src/components/tabs/time-dilation/DilationButton.js");
+    player.dilation.studies = [1];
+    player.options.confirmations.dilation = true;
+    const Button = Vue.extend(DilationButton);
+    const component = new Button().$mount();
+    component.update();
+    document.body.append(component.$el);
+  });
+  const button = page.locator(".o-dilation-btn");
+  await expect(button).toContainText("进入时间膨胀");
+  await button.click();
+  expect(await page.evaluate(() => Modal.enterDilation.isOpen)).toBe(true);
+  await page.evaluate(() => {
+    Modal.hide();
+    GameEnd.creditsEverClosed = true;
+  });
+  await button.click();
+  const afterClick = await page.evaluate(() => Modal.enterDilation.isOpen);
+  const directRequests = await page.evaluate(() => {
+    Modal.hide();
+    startDilatedEternityRequest();
+    const entered = Modal.enterDilation.isOpen;
+    Modal.hide();
+    player.dilation.active = true;
+    startDilatedEternityRequest();
+    const exited = Modal.exitDilation.isOpen;
+    const reset = eternity(false, false, { switchingDilation: true });
+    return { entered, exited, reset, stillActive: player.dilation.active };
+  });
+  expect(afterClick).toBe(false);
+  expect(directRequests).toEqual({ entered: false, exited: false, reset: false, stillActive: true });
+});
+
+test("复制器星系容量在真空裂隙折扣下批买和单买使用同价", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const results = await page.evaluate(() => {
+    GameIntervals.stop();
+    const upgrade = ReplicantiUpgrade.galaxies;
+    const vacuum = PelleRifts.vacuum;
+    player.celestials.pelle.doomed = true;
+    function buy(initialIP, bulk) {
+      upgrade.value = 0;
+      upgrade.baseCost = upgrade.baseCostAfterCount(0);
+      Currency.infinityPoints.value = new Decimal(initialIP);
+      if (bulk) upgrade.autobuyerTick();
+      else for (let index = 0; index < 4 && upgrade.canBeBought; index++) upgrade.purchase();
+      return { count: upgrade.value, base: upgrade.baseCost, balance: Currency.infinityPoints.value };
+    }
+    return [false, true].map(discount => {
+      vacuum.totalFill = new Decimal(discount ? "1e130" : 0);
+      const milestoneApplied = vacuum.milestones[1].canBeApplied;
+      const budget = discount ? "1.2e95" : "1.2e225";
+      const single = buy(budget, false);
+      const bulk = buy(budget, true);
+      return {
+        milestoneApplied,
+        single: single.count,
+        bulk: bulk.count,
+        sameNextBaseCost: bulk.base.eq(single.base),
+        balanceRatio: bulk.balance.div(single.balance).toNumber(),
+      };
+    });
+  });
+  for (const [index, result] of results.entries()) {
+    expect(result).toMatchObject({
+      milestoneApplied: index === 1, single: 3, bulk: 3, sameNextBaseCost: true,
+    });
+    expect(result.balanceRatio).toBeCloseTo(1, 12);
+  }
+});
+
+test("虚幻机器余额清零后仍显示已取得的上限记录", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const expected = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: GlyphRecords } = await import("/src/components/tabs/glyph-set-records/GlyphSetRecordsTab.js");
+    player.reality.iMCap = 1234;
+    Currency.imaginaryMachines.value = 0;
+    const Records = Vue.extend(GlyphRecords);
+    const records = new Records().$mount();
+    records.update();
+    records.$el.id = "glyph-record-test";
+    document.body.append(records.$el);
+    return `${format(1234, 2, 2)} 虚幻机器`;
+  });
+  const row = page.locator("#glyph-record-test .l-glyph-set-entry").filter({ hasText: "虚幻机器数量上限的最大值" });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText(expected);
+});
+
 test("下一轮现实重新开始膨胀准备窗口", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();
@@ -172,6 +306,10 @@ test("符文筛选导入拒绝不完整的词条预览并保留玩家设置", as
   }
   await input.fill(fixture.valid);
   await expect(page.getByRole("button", { name: "导入", exact: true })).toBeVisible();
+  await input.blur();
+  await page.keyboard.press("Enter");
+  await expect(input).toBeVisible();
+  expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
   await input.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
   expect(await page.evaluate(type => player.reality.glyphs.filter.types[type].effectScores[0], fixture.firstType)).toBe(0);
   await input.press("Enter");
@@ -207,6 +345,40 @@ test("存档选择未解锁的符文面板时仍可管理仓库", async ({ page 
   await expect(filterTab).toHaveClass(/c-glyph-sidebar-button--active/);
   await expect(inventory).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => player.reality.showSidebarPanel)).toBe(savedSelection);
+});
+
+test("符文筛选导入按当前到新值的顺序预览模式和勾选变化", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const fixture = await page.evaluate(() => {
+    GameIntervals.stop();
+    const current = player.reality.glyphs.filter;
+    const updated = JSON.parse(JSON.stringify(current));
+    updated.select = AUTO_GLYPH_SCORE.SPECIFIED_EFFECT;
+    updated.trash = AUTO_GLYPH_REJECT.REFINE_TO_CAP;
+    const firstType = ALCHEMY_BASIC_GLYPH_TYPES[0];
+    const effectBit = 1 << AutoGlyphProcessor.bitmaskIndexOffset(firstType);
+    updated.types[firstType].specifiedMask ^= effectBit;
+    const typeRows = ALCHEMY_BASIC_GLYPH_TYPES.map(type => {
+      const info = updated.types[type];
+      return [info.rarity, info.score, info.effectCount, info.specifiedMask, info.effectScores.join("/")].join(",");
+    });
+    const effectScore = formatInt(current.types[firstType].effectScores[0]);
+    const wasChecked = Boolean(current.types[firstType].specifiedMask & effectBit);
+    Modal.importFilter.show();
+    return {
+      encoded: GameSaveSerializer.encodeText(
+        [updated.select, updated.simple, updated.trash, ...typeRows].join("|"), "glyph filter"),
+      select: `${AutoGlyphProcessor.filterModeName(current.select)} ➜ ${AutoGlyphProcessor.filterModeName(updated.select)}`,
+      trash: `${AutoGlyphProcessor.trashModeDesc(current.trash)} ➜ ${AutoGlyphProcessor.trashModeDesc(updated.trash)}`,
+      effect: wasChecked ? `✔${effectScore}➜✘${effectScore}` : `✘${effectScore}➜✔${effectScore}`,
+    };
+  });
+  await page.locator(".c-modal-import__input").fill(fixture.encoded);
+  const preview = page.locator(".c-modal-import__save-info");
+  await expect(preview).toContainText(fixture.select);
+  await expect(preview).toContainText(fixture.trash);
+  await expect(preview.locator(".c-single-score.o-cell--changed")).toHaveText(fixture.effect);
 });
 
 test("符文筛选从界面导出后可重新导入小数词条阈值", async ({ page }) => {
