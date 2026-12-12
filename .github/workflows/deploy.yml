@@ -234,10 +234,25 @@ jobs:
               "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" \
               -f check_name="$intent_name" -f filter=all -F per_page=100 |
               jq -ec --arg name "$intent_name" --arg sha "$SHA" '
-                [.[].check_runs[] | select(.app.id == 15368 and .head_sha == $sha and .name == $name) | .external_id] |
-                if all(.[]; type == "string" and test("^[1-9][0-9]*-[1-9][0-9]*$"))
-                  and length == (unique | length) then .
+                [.[].check_runs[] | select(.app.id == 15368 and .head_sha == $sha and .name == $name) |
+                  {id, request: .external_id, status, conclusion}] |
+                if all(.[]; (.id | tostring | test("^[1-9][0-9]*$")) and
+                  (.request | type == "string" and test("^[1-9][0-9]*-[1-9][0-9]*$")) and
+                  (.status == "queued" or .status == "in_progress" or
+                    (.status == "completed" and (.conclusion == "cancelled" or .conclusion == "neutral"))))
+                  and length == (unique_by(.request) | length) then .
                 else error("同一制品的派发登记重复或格式无效") end'
+          }
+          update_intent() {
+            local id="$1" state="$2" reason="$3"
+            jq -n --arg state "$state" --arg reason "$reason" '
+              {status:$state,output:{title:"Pages 派发登记",summary:$reason}} +
+              (if $state == "completed" then {conclusion:"cancelled"} else {} end)
+            ' | GH_TOKEN="$SOURCE_TOKEN" gh api --method PATCH "repos/$GITHUB_REPOSITORY/check-runs/$id" --input - |
+              jq -e --arg id "$id" --arg state "$state" '
+                (.id | tostring) == $id and .app.id == 15368 and .status == $state and
+                ($state != "completed" or .conclusion == "cancelled")
+              ' >/dev/null
           }
           verify_unique_requests() {
             jq -e 'group_by(.display_title) | all(.[]; length == 1)' >/dev/null || {
@@ -255,8 +270,14 @@ jobs:
           [[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
           verify_unique_requests <<< "$matches"
           intents="$(lookup_intents)"
+          unsent="$(jq -r '[.[] | select(.status == "queued") | .id] | join(" ")' <<< "$intents")"
+          # jq 已限定为十进制 ID；逐项关闭仅登记、未开始发送的旧请求。
+          for id in $unsent; do
+            update_intent "$id" completed "此前仅登记，尚未开始发送。由当前检查关闭旧登记。"
+          done
           pending="$(jq -c --argjson intents "$intents" --arg prefix "$title_prefix" '
-            $intents - map(.display_title | ltrimstr($prefix))
+            [$intents[] | select(.status == "in_progress" or .conclusion == "neutral") | .request] -
+              map(.display_title | ltrimstr($prefix))
           ' <<< "$matches")"
           if [[ "$pending" != '[]' ]]; then
             echo "::error::仍有已登记的派发尚未出现于接收方运行列表：$pending"
@@ -276,20 +297,28 @@ jobs:
             dispatched_since="$(date -u -d '1 minute ago' +%Y-%m-%dT%H:%M:%SZ)"
             request="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             # 先登记预定派发，再跨仓发送。接收运行延迟可见时，重跑不能重新派发。
-            jq -n --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
-              {name:$name,head_sha:$sha,status:"completed",conclusion:"neutral",external_id:$request,
-               output:{title:"Pages 派发登记",summary:"此记录仅用于防止重复派发，交付须以接收仓回执核验。"}}' |
+            intent_id="$(jq -n --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
+              {name:$name,head_sha:$sha,status:"queued",external_id:$request,
+               output:{title:"Pages 派发登记",summary:"已登记，尚未开始发送。"}}' |
               GH_TOKEN="$SOURCE_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input - |
-              jq -e --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
-                .app.id == 15368 and .name == $name and .head_sha == $sha and .external_id == $request
-              ' >/dev/null
-            jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
+              jq -er --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
+                select(.app.id == 15368 and .name == $name and .head_sha == $sha and
+                  .external_id == $request and .status == "queued") | .id | tostring | select(test("^[1-9][0-9]*$"))
+              ')"
+            update_intent "$intent_id" in_progress "开始发送。若派发结果不明，须使用接收端的同一请求对账。"
+            if ! response="$(jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
               --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
               --arg request "$request" --arg key "$delivery_key" \
               '{event_type:"approved-static-deployment",client_payload:{source_sha:$sha,ci_run_id:$ci,
                 build_run_id:$build,artifact_id:$artifact,artifact_digest:$digest,mod_version:$version,
                 request_id:$request,delivery_key:$key}}' |
-              gh api --method POST "repos/$PAGES_REPO/dispatches" --input -
+              gh api --include --method POST "repos/$PAGES_REPO/dispatches" --input -)"; then
+              if [[ "$response" =~ ^HTTP/[0-9.]+[[:blank:]](400|401|403|404|422)([[:space:]]|$) ]]; then
+                update_intent "$intent_id" completed "接收端明确拒绝派发，HTTP ${BASH_REMATCH[1]}。"
+              fi
+              echo '::error::发送失败；只有未发送或明确被拒绝的登记可安全重试'
+              exit 1
+            fi
             printf '### 已发送静态部署请求 %s\n\n- 主工程 %s\n- 制品 %s (%s)\n' \
               "$request" "$SHA" "$ARTIFACT_ID" "$ARTIFACT_DIGEST" >> "$GITHUB_STEP_SUMMARY"
             queried=false

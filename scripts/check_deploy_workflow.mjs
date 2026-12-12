@@ -219,18 +219,38 @@ gh() {
     *"/branches/main"*) printf '%s\n' "$SHA" ;;
     *"/commits/$SHA/check-runs"*)
       [[ "$GH_TOKEN" == "$SOURCE_TOKEN" ]] || return 1
-      if [[ -e intent ]]; then
-        jq -c '[{check_runs:[. + {app:{id:15368}}]}]' intent
+      if [[ -e 派发登记.jsonl ]]; then
+        jq -cs '[{check_runs:.}]' 派发登记.jsonl
       else
         printf '[{"check_runs":[]}]\n'
       fi ;;
     *"/check-runs --input -"*)
-      [[ "$GH_TOKEN" == "$SOURCE_TOKEN" && ! -e intent ]] || return 1
-      cat > intent
-      jq -c '. + {app:{id:15368}}' intent ;;
+      [[ "$GH_TOKEN" == "$SOURCE_TOKEN" ]] || return 1
+      local intent_count=0
+      if [[ -e 派发登记.jsonl ]]; then intent_count="$(wc -l < 派发登记.jsonl)"; fi
+      jq -c --argjson id "$((200 + intent_count))" '. + {id:$id,app:{id:15368}}' | tee -a 派发登记.jsonl ;;
+    *"/check-runs/"*"--input -"*)
+      [[ "$GH_TOKEN" == "$SOURCE_TOKEN" && -e 派发登记.jsonl ]] || return 1
+      local target update
+      target="$(basename "$4")"
+      update="$(cat)"
+      if [[ "$DELIVERY_MODE" == 登记后中断 && ! -e interrupted &&
+          "$(jq -r .status <<< "$update")" == in_progress ]]; then
+        touch interrupted
+        return 1
+      fi
+      jq -c --argjson target "$target" --argjson update "$update" '
+        if .id == $target then . + $update else . end
+      ' 派发登记.jsonl > 更新后派发登记.jsonl || return 1
+      mv 更新后派发登记.jsonl 派发登记.jsonl
+      jq -c --argjson target "$target" 'select(.id == $target)' 派发登记.jsonl ;;
     *"repos/OrekiDawson/OrekiDawson.github.io/actions/workflows/deploy-static-release.yml/runs?"*)
       local request_id='99-2'
       case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|duplicate_new_request|接收回执延迟) request_id='100-1' ;; esac
+      if [[ "$DELIVERY_MODE" == 登记后中断 || "$DELIVERY_MODE" == 派发明确拒绝 ]]; then
+        request_id="100-$GITHUB_RUN_ATTEMPT"
+        if [[ ! -e dispatched ]]; then printf '[{"workflow_runs":[]}]\n'; return 0; fi
+      fi
       if [[ "$DELIVERY_MODE" == temporary_query_failure && -e dispatched && ! -e checked ]]; then
         touch checked
         return 1
@@ -277,8 +297,17 @@ gh() {
       fi
       ;;
     *"repos/OrekiDawson/OrekiDawson.github.io/dispatches --input -"*)
-      cat > dispatched
-      jq -e --arg request "$(jq -er .client_payload.request_id dispatched)" '.external_id == $request' intent >/dev/null
+      cat > request-payload
+      local expected_request
+      expected_request="$(jq -er .client_payload.request_id request-payload)"
+      jq -es --arg request "$expected_request" 'any(.[]; .external_id == $request and .status == "in_progress")' \
+        派发登记.jsonl >/dev/null || return 1
+      if [[ "$DELIVERY_MODE" == 派发明确拒绝 && ! -e rejected ]]; then
+        touch rejected
+        printf 'HTTP/2.0 403 Forbidden\n'
+        return 1
+      fi
+      cp request-payload dispatched
       printf '%s\n' dispatched >> sends ;;
     *"run watch"*) printf '%s\n' "$3" > watched ;;
     *"/actions/runs/123 --jq"*|*"/actions/runs/125 --jq"*) printf '2\n' ;;
@@ -288,6 +317,9 @@ gh() {
     *"run download"*)
       local request_id='99-2' tested="$TESTED_WASM" run=123
       case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|接收回执延迟) request_id='100-1' ;; esac
+      if [[ "$DELIVERY_MODE" == 登记后中断 || "$DELIVERY_MODE" == 派发明确拒绝 ]]; then
+        request_id="100-$GITHUB_RUN_ATTEMPT"
+      fi
       if [[ "$DELIVERY_MODE" == 历史成功仍有部署 && "$3" == 125 ]]; then request_id='99-3'; run=125; fi
       [[ "$DELIVERY_MODE" != bad_wasm ]] || tested="$(printf '%064d' 0)"
       mkdir -p pages-delivery-receipt
@@ -321,7 +353,8 @@ sleep() { :; }
     return delivery;
   };
   const clearDelivery = () => {
-    for (const name of ["dispatched", "watched", "checked", "intent", "sends", "receiver_visible"]) {
+    for (const name of ["dispatched", "watched", "checked", "派发登记.jsonl", "sends", "receiver_visible",
+      "interrupted", "rejected", "request-payload"]) {
       rmSync(join(workspace, name), { force: true });
     }
   };
@@ -370,6 +403,20 @@ sleep() { :; }
   const recovered = runDelivery("接收回执延迟", "3");
   assert.equal(recovered.status, 0, recovered.stderr + recovered.stdout);
   assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
+  for (const scenario of ["登记后中断", "派发明确拒绝"]) {
+    clearDelivery();
+    const interrupted = runDelivery(scenario);
+    assert.notEqual(interrupted.status, 0);
+    assert.equal(existsSync(join(workspace, "sends")), false);
+    const recovered = runDelivery(scenario, "2");
+    assert.equal(recovered.status, 0, scenario + ": " + recovered.stderr + recovered.stdout);
+    const intents = readFileSync(join(workspace, "派发登记.jsonl"), "utf8").trim()
+      .split("\n").map(row => JSON.parse(row));
+    assert.equal(intents.length, 2);
+    assert.equal(intents[0].conclusion, "cancelled");
+    assert.match(intents[0].output.summary, scenario === "登记后中断" ? /尚未开始发送/ : /HTTP 403/);
+    assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
+  }
 } finally {
   rmSync(workspace, { recursive: true });
 }
