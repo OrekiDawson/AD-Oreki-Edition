@@ -280,9 +280,13 @@ player.challenge.eternity.unlocked = 0;
 {
   const savedChallenge = globalThis.EternityChallenge;
   const savedTimeStudy = globalThis.TimeStudy;
+  const savedRealities = player.realities;
+  const savedPerk = globalThis.Perk;
   const savedRealEternityAllowed = A.realEternityAllowed;
   const purchases = [];
   let started = 0;
+  let buyableIds = [5];
+  let ownsStudy181 = false;
   player.challenge.eternity.unlocked = 0;
   env.ecCompletions = [5, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   globalThis.EternityChallenge = Object.assign(id => ({
@@ -295,20 +299,20 @@ player.challenge.eternity.unlocked = 0;
   }), { isRunning: false });
   globalThis.TimeStudy = Object.assign(
     id => ({
-      get isBought() { return false; },
+      get isBought() { return id === 181 && ownsStudy181; },
       purchaseUntil() { purchases.push(`until:${id}`); return false; },
       purchase() { purchases.push(`purchase:${id}`); return false; },
     }),
     {
       eternityChallenge: id => ({
         get isBought() { return false; },
-        get canBeBought() { return id === 5; },
+        get canBeBought() { return buyableIds.includes(id); },
         config: { requirement: id === 4 ? [143] : [171] },
         purchaseUntil() { purchases.push(`ec-until:${id}`); return false; },
         purchase() {
           purchases.push(`ec:${id}`);
-          if (id === 5) {
-            player.challenge.eternity.unlocked = 5;
+          if (buyableIds.includes(id)) {
+            player.challenge.eternity.unlocked = id;
             return true;
           }
           return false;
@@ -316,6 +320,7 @@ player.challenge.eternity.unlocked = 0;
       }),
     },
   );
+  globalThis.Perk = { bypassECDilation: { canBeApplied: false } };
   A.realEternityAllowed = () => true;
   const advanced = A.buyEcStudiesAndStart();
   check("[R126] EC4 不可买时仍推进一个可购买的原版 EC",
@@ -323,7 +328,32 @@ player.challenge.eternity.unlocked = 0;
       && purchases.includes("ec:5")
       && started === 5,
     `advanced=${advanced} started=${started} purchases=${purchases.join(",")}`);
+  // 直接经过原购买/开始调用，确保优先级不替代前置或结算，也不影响已选关卡。
+  for (const [label, ec3, research, candidates, unlocked, expected, realities = 0] of [
+    ["首轮先等 EC3", 0, false, [7, 9], 0, 0],
+    ["首轮继续合法的其他 EC", 0, false, [6, 7, 9], 0, 6],
+    ["完成 EC3 后恢复 EC7", 1, false, [7, 9], 0, 7],
+    ["已有研究 181 时可选 EC9", 0, true, [9], 0, 9],
+    ["保留玩家已经选择的 EC7", 0, false, [], 7, 7],
+    ["已经完成现实时沿用原挑战调度", 0, false, [7], 0, 7, 1],
+  ]) {
+    env.ecCompletions = [5, 5, ec3, 0, 5, 0, 0, 0, 0, 0, 0, 0];
+    player.realities = realities;
+    buyableIds = candidates;
+    ownsStudy181 = research;
+    player.challenge.eternity.unlocked = unlocked;
+    purchases.length = 0;
+    started = 0;
+    const advanced = A.buyEcStudiesAndStart();
+    const deferred = realities === 0 && ec3 === 0 && !research && unlocked === 0;
+    check(label, advanced === (expected !== 0) && started === expected &&
+      (!deferred || (!purchases.includes("ec:7") && !purchases.includes("ec:9"))),
+    `advanced=${advanced} started=${started} purchases=${purchases.join(",")}`);
+  }
+  player.realities = savedRealities;
   A.realEternityAllowed = savedRealEternityAllowed;
+  if (savedPerk === undefined) delete globalThis.Perk;
+  else globalThis.Perk = savedPerk;
   globalThis.TimeStudy = savedTimeStudy;
   globalThis.EternityChallenge = savedChallenge;
   player.challenge.eternity.unlocked = 0;

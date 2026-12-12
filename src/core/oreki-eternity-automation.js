@@ -663,13 +663,19 @@ export const OrekiEternityAutomation = {
         if (dilationPrerequisite.canBeBought) dilationPrerequisite.purchase(true);
       }
 
-      // 1) 能买的 EC 研究都买掉（canBeBought 会自己校验：unlocked 为 0 / 主研究已买 / 二级资源达标）
+      // 首次现实前，先完成能解锁研究 181 的 EC3，再由调度器主动买入 EC7 和 EC9。
+      // 研究 181 提供真实的被动无限点数，两关仍按原版条件购买、启动及结算。
+      const prioritizeEc3 = !PlayerProgress.realityUnlocked() &&
+        EternityChallenge(3).completions === 0 && !TimeStudy(181).isBought;
+
+      // 1) 按可用条件买入 EC 研究；同一时刻只解锁一关。
       for (let id = 1; id <= 12; id++) {
         try {
           // 【R36 修复】已经解锁了某一关就不能再买别的 EC 研究
           // （ec-time-study.js:80 `if (player.challenge.eternity.unlocked !== 0) return false;`）。
           // 不 break 的话，后面的 id 会白跑一轮「补前置研究」，白白烧掉 TT。
           if (player.challenge.eternity.unlocked !== 0) break;
+          if (prioritizeEc3 && (id === 7 || id === 9)) continue;
 
           const study = TimeStudy.eternityChallenge(id);
           if (!study || study.isBought) continue;
