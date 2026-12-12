@@ -142,12 +142,21 @@ function parseStoredRecord(raw) {
   return record?.fields && typeof record.fields === "object" && !Array.isArray(record.fields) ? record : null;
 }
 
-function clearClaimedLegacyRecord(record) {
+function legacyConsumptionKey(key, raw) {
+  return key + ":consumed:" + sha512_256(raw);
+}
+
+// 旧客户端仍可能写入同一个键。按内容记录已消费值，保留原记录供旧客户端读取。
+function markLegacyConsumed(storage, key, raw) {
+  storage.setItem(legacyConsumptionKey(key, raw), "1");
+}
+
+function consumeClaimedLegacyRecord(record) {
   if (record.claimedLegacy === undefined) return;
   try {
     const storage = globalThis.localStorage;
     if (storage?.getItem(ORIGINAL_STORAGE_KEY) === record.claimedLegacy) {
-      storage.removeItem(ORIGINAL_STORAGE_KEY);
+      markLegacyConsumed(storage, ORIGINAL_STORAGE_KEY, record.claimedLegacy);
     }
     delete record.claimedLegacy;
   } catch (e) { /* an unavailable legacy key is independent of the scoped record */ }
@@ -161,7 +170,8 @@ function readOriginalRecord(saveKey) {
     if (scoped?.saveKey === saveKey) return { saveKey, fields: scoped.fields, scopedRaw };
     if (isUniqueLegacySave(saveKey)) {
       const raw = storage?.getItem(ORIGINAL_STORAGE_KEY);
-      const legacy = parseStoredRecord(raw);
+      const consumed = raw && storage.getItem(legacyConsumptionKey(ORIGINAL_STORAGE_KEY, raw)) === "1";
+      const legacy = consumed ? null : parseStoredRecord(raw);
       if (legacy?.saveId === Number(saveKey.split(":")[1])) {
         return { saveKey, fields: legacy.fields, claimedLegacy: raw };
       }
@@ -197,7 +207,7 @@ function persistOriginalRecord(record) {
     const serialized = JSON.stringify({ saveKey, fields });
     globalThis.localStorage?.setItem(originalStorageKey(saveKey), serialized);
     record.scopedRaw = serialized;
-    clearClaimedLegacyRecord(record);
+    consumeClaimedLegacyRecord(record);
   } catch (e) { /* persistence failure leaves the in-memory baseline usable */ }
 }
 
@@ -646,7 +656,7 @@ export function releaseAll({ autobuyers = null } = {}) {
     STATE.originalRecords.delete(saveKey);
     releasedRecords.remember(owner, saveKey, [
       { key: originalStorageKey(saveKey), raw: record.scopedRaw, legacy: false },
-      { key: ORIGINAL_STORAGE_KEY, raw: record.claimedLegacy, legacy: true },
+      { key: ORIGINAL_STORAGE_KEY, raw: record.claimedLegacy, legacy: true, consume: markLegacyConsumed },
     ]);
   }
   STATE.lastTick = 0;
