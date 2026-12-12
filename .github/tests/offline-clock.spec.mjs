@@ -99,3 +99,44 @@ test("离线黑洞活跃段保留非黑洞的基础速度倍率", async ({ page 
   expect(result.tickSeconds).toBe(4);
   expect(result.tickSpeedup).toBeCloseTo(result.gameTime / 4, 8);
 });
+
+test("第二黑洞的启动倒计时不包含达到目标后的冷却", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+
+  const samples = await page.evaluate(() => {
+    GameIntervals.stop();
+    const [first, second] = [BlackHole(1), BlackHole(2)];
+    player.blackHole[0].unlocked = true;
+    player.blackHole[1].unlocked = true;
+    const duration = first.duration;
+    const interval = first.interval;
+    const partialRemaining = duration / 2;
+    const firstState = player.blackHole[0];
+    const secondState = player.blackHole[1];
+    const setNeeded = required => {
+      secondState.active = false;
+      secondState.phase = second.interval - required;
+      return second.timeToNextStateChange;
+    };
+    firstState.active = true;
+    firstState.phase = partialRemaining;
+    const exactPartial = setNeeded(partialRemaining);
+    const pastPartial = setNeeded(partialRemaining + 1);
+    firstState.active = false;
+    firstState.phase = interval - 10;
+    const zero = setNeeded(0);
+    const exactCycle = setNeeded(duration);
+    const twoCycles = setNeeded(duration * 2);
+    const partialCycle = setNeeded(duration + 1);
+    return {
+      actual: [exactPartial, pastPartial, zero, exactCycle, twoCycles, partialCycle],
+      expected: [partialRemaining, partialRemaining + interval + 1, 0, 10 + duration,
+        10 + 2 * duration + interval, 11 + duration + interval],
+    };
+  });
+
+  for (const [index, seconds] of samples.actual.entries()) {
+    expect(seconds).toBeCloseTo(samples.expected[index], 8);
+  }
+});
