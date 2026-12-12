@@ -84,6 +84,7 @@ export default {
       this.achMultToTT = Ra.unlocks.achievementTTMult.canBeApplied;
     },
     startRowRendering() {
+      cancelAnimationFrame(this.renderAnimationId);
       const unlockedRows = [];
       const lockedRows = [];
       for (let i = 0; i < this.rows.length; i++) {

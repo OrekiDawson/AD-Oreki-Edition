@@ -66,3 +66,44 @@ test("成就 135 按每秒计数频率判定严格边界", async ({ page }) => {
     { exceedsThreshold: true, unlocked: true },
   ]);
 });
+
+test("成就列表快速切换后只保留最新渲染帧，离开时全部取消", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const counts = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: AchievementsTab } = await import(
+      "/src/components/tabs/normal-achievements/NormalAchievementsTab.js"
+    );
+    const originalRequest = window.requestAnimationFrame;
+    const originalCancel = window.cancelAnimationFrame;
+    const pending = new Set();
+    window.requestAnimationFrame = callback => {
+      const id = originalRequest(time => {
+        pending.delete(id);
+        callback(time);
+      });
+      pending.add(id);
+      return id;
+    };
+    window.cancelAnimationFrame = id => {
+      pending.delete(id);
+      originalCancel(id);
+    };
+    const tab = new (Vue.extend(AchievementsTab))();
+    try {
+      tab.hideCompletedRows = true;
+      await Vue.nextTick();
+      tab.hideCompletedRows = false;
+      await Vue.nextTick();
+      const whileMounted = pending.size;
+      tab.$destroy();
+      return { whileMounted, afterDestroy: pending.size };
+    } finally {
+      for (const id of pending) originalCancel(id);
+      window.requestAnimationFrame = originalRequest;
+      window.cancelAnimationFrame = originalCancel;
+    }
+  });
+  expect(counts).toEqual({ whileMounted: 1, afterDestroy: 0 });
+});
