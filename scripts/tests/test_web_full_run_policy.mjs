@@ -380,9 +380,14 @@ test("终局后稳定性须同时取得持续观察和实际重载的证据", ()
   assert.equal(failedReload.endgame, "PASS");
   assert.equal(overallResult(failedReload, evidence), "POST-ENDGAME-FAIL");
   assert.equal(failedReload.saveCompatibility, "NOT RUN");
-  const lateReload = buildGateSummary({ ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "PASS" });
-  assert.equal(lateReload.endgame, "FAIL");
-  assert.equal(lateReload.postEndgame, "PASS");
+  const lateEndgameGates = buildGateSummary({ ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "PASS" });
+  assert.equal(lateEndgameGates.endgame, "FAIL");
+  assert.equal(lateEndgameGates.postEndgame, "PASS");
+  const lateEndgameWithReloadError = buildGateSummary({
+    ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "FAIL",
+  });
+  assert.equal(lateEndgameWithReloadError.endgame, "FAIL");
+  assert.equal(lateEndgameWithReloadError.postEndgame, "FAIL");
 });
 
 test("终局旧落盘值低于同一存档重载前的真实值时拒绝通过", () => {
