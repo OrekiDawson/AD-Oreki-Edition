@@ -183,3 +183,51 @@ test("献祭预览用累计效果且不会重复计算已有献祭量", async ({
   expect(compared.filter(result => !result.matches)).toEqual([]);
   expect(compared.some(result => result.wouldDoubleCount)).toBe(true);
 });
+
+test("单符文符号选项保护固定外观及已失效的选择", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const result = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: GlyphWindow } = await import(
+      "/src/components/modals/options/glyph-appearance/GlyphCustomizationSlidingWindow.js"
+    );
+    const OptionBar = Vue.extend(GlyphWindow);
+    const makeActualOption = (glyph, symbol) => {
+      const bar = new OptionBar({
+        propsData: { type: glyph.type, isSymbol: true, options: [[symbol]], glyphId: glyph.id },
+      }).$mount();
+      const select = () => bar.$el.querySelector(".c-single-set .o-symbol").click();
+      return { bar, select };
+    };
+    Glyphs.addToInventory(GlyphGenerator.startingGlyph(1), 0);
+    const fixed = Glyphs.findByInventoryIndex(0);
+    fixed.fixedCosmetic = "companion";
+    fixed.cosmetic = "companion";
+    const fixedOptions = makeActualOption(fixed, "X");
+    fixedOptions.select();
+    const preserved = fixed.cosmetic === fixed.fixedCosmetic && fixed.symbol === undefined;
+    fixedOptions.bar.$destroy();
+
+    Glyphs.addToInventory(GlyphGenerator.startingGlyph(1), 1);
+    const mutable = Glyphs.findByInventoryIndex(1);
+    mutable.cosmetic = "dilation";
+    const mutableOptions = makeActualOption(mutable, "Y");
+    mutableOptions.select();
+    const updated = mutable.cosmetic === undefined && mutable.symbol === "Y";
+    Glyphs.removeFromInventory(mutable);
+    let safeAfterRemoval = true;
+    try {
+      mutableOptions.bar.update();
+      mutableOptions.select();
+      mutableOptions.bar.updateSelected();
+      safeAfterRemoval = !mutableOptions.bar.isActive;
+    } catch {
+      safeAfterRemoval = false;
+    } finally {
+      mutableOptions.bar.$destroy();
+    }
+    return { preserved, updated, safeAfterRemoval };
+  });
+  expect(result).toEqual({ preserved: true, updated: true, safeAfterRemoval: true });
+});
