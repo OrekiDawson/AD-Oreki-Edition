@@ -185,6 +185,7 @@ jobs:
     timeout-minutes: 55
     permissions:
       contents: read
+      checks: write
     steps:
       - name: 生成限于 Web 发布仓的短期凭据
         id: pages_token
@@ -216,6 +217,7 @@ jobs:
           [[ "$(GH_TOKEN="$SOURCE_TOKEN" gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$SHA" ]]
           delivery_key="$SHA-$ARTIFACT_ID"
           title_prefix="静态交付 $delivery_key · "
+          intent_name="Pages deployment request $ARTIFACT_ID"
           lookup_delivery() {
             local since="${1:-}"
             local endpoint="repos/$PAGES_REPO/actions/workflows/deploy-static-release.yml/runs?branch=main&event=repository_dispatch&per_page=100"
@@ -227,6 +229,22 @@ jobs:
                   .head_repository.id == 1357167924 and .head_branch == "main" and .event == "repository_dispatch") |
                   select(.display_title | startswith($prefix))] | unique_by(.id)'
           }
+          lookup_intents() {
+            GH_TOKEN="$SOURCE_TOKEN" gh api --paginate --slurp --method GET \
+              "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" \
+              -f check_name="$intent_name" -f filter=all -F per_page=100 |
+              jq -ec --arg name "$intent_name" --arg sha "$SHA" '
+                [.[].check_runs[] | select(.app.id == 15368 and .head_sha == $sha and .name == $name) | .external_id] |
+                if all(.[]; type == "string" and test("^[1-9][0-9]*-[1-9][0-9]*$"))
+                  and length == (unique | length) then .
+                else error("同一制品的派发登记重复或格式无效") end'
+          }
+          verify_unique_requests() {
+            jq -e 'group_by(.display_title) | all(.[]; length == 1)' >/dev/null || {
+              echo '::error::同一发布请求对应多个部署运行'
+              return 1
+            }
+          }
 
           # 瞬时读取故障不能被当作没有运行，否则会重复派发。
           matches=''
@@ -235,8 +253,13 @@ jobs:
             sleep 5
           done
           [[ -n "$matches" ]] || { echo '::error::无法查询已有发布回执'; exit 1; }
-          if jq -e 'group_by(.display_title) | any(length > 1)' <<< "$matches" >/dev/null; then
-            echo '::error::历史回执中同一发布请求对应多个运行'
+          verify_unique_requests <<< "$matches"
+          intents="$(lookup_intents)"
+          pending="$(jq -c --argjson intents "$intents" --arg prefix "$title_prefix" '
+            $intents - map(.display_title | ltrimstr($prefix))
+          ' <<< "$matches")"
+          if [[ "$pending" != '[]' ]]; then
+            echo "::error::仍有已登记的派发尚未出现于接收方运行列表：$pending"
             exit 1
           fi
           last="$(jq -c '
@@ -244,7 +267,7 @@ jobs:
             if length > 1 then error("同一制品有多个未终止的部署请求") else .[0] end
           ' <<< "$matches")"
           if [[ "$last" == null ]]; then
-            last="$(jq -c 'map(select(.conclusion == "success")) | max_by(.id)' <<< "$matches")"
+            last="$(jq -c 'max_by(.id) | if .conclusion == "success" then . else null end' <<< "$matches")"
           fi
           if [[ "$last" == null ]]; then
             attempts="$(jq -r length <<< "$matches")"
@@ -252,6 +275,14 @@ jobs:
             # 仅新发时轮询最近的运行；失败的已有部署不重复等待。
             dispatched_since="$(date -u -d '1 minute ago' +%Y-%m-%dT%H:%M:%SZ)"
             request="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            # 先登记预定派发，再跨仓发送。接收运行延迟可见时，重跑不能重新派发。
+            jq -n --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
+              {name:$name,head_sha:$sha,status:"completed",conclusion:"neutral",external_id:$request,
+               output:{title:"Pages 派发登记",summary:"此记录仅用于防止重复派发，交付须以接收仓回执核验。"}}' |
+              GH_TOKEN="$SOURCE_TOKEN" gh api --method POST "repos/$GITHUB_REPOSITORY/check-runs" --input - |
+              jq -e --arg name "$intent_name" --arg sha "$SHA" --arg request "$request" '
+                .app.id == 15368 and .name == $name and .head_sha == $sha and .external_id == $request
+              ' >/dev/null
             jq -n --arg sha "$SHA" --arg ci "$CI_RUN" --arg build "$BUILD_RUN" \
               --arg artifact "$ARTIFACT_ID" --arg digest "$ARTIFACT_DIGEST" --arg version "$VERSION" \
               --arg request "$request" --arg key "$delivery_key" \
@@ -275,20 +306,22 @@ jobs:
             [[ "$queried" == true ]] || { echo '::error::发布回执查询持续失败'; exit 1; }
           fi
           [[ "$last" != null ]] || { echo '::error::尚未找到本次派发对应的部署运行'; exit 1; }
-          pages_run="$(jq -r .id <<< "$last")"
-          request="$(jq -r --arg prefix "$title_prefix" '.display_title | ltrimstr($prefix)' <<< "$last")"
-          [[ "$pages_run" =~ ^[1-9][0-9]*$ ]] || { echo '::error::未找到本次部署运行'; exit 1; }
-          [[ "$request" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
-          echo "- [发布回执](https://github.com/$PAGES_REPO/actions/runs/$pages_run)" >> "$GITHUB_STEP_SUMMARY"
-          timeout 42m gh run watch "$pages_run" --repo "$PAGES_REPO" --interval 30 --exit-status
+          wait_run="$(jq -r .id <<< "$last")"
+          [[ "$wait_run" =~ ^[1-9][0-9]*$ ]] || { echo '::error::未找到本次部署运行'; exit 1; }
+          timeout 42m gh run watch "$wait_run" --repo "$PAGES_REPO" --interval 30
           matches="$(lookup_delivery)"
-          jq -e --arg id "$pages_run" '
-            any(.[]; (.id | tostring) == $id and .status == "completed" and .conclusion == "success") and
-            all(.[]; .status == "completed")
-          ' <<< "$matches" >/dev/null || {
-            echo '::error::交付回执待确认，或同一制品仍有未终止的部署请求'
+          verify_unique_requests <<< "$matches"
+          last="$(jq -ec --arg id "$wait_run" '
+            select(any(.[]; (.id | tostring) == $id) and all(.[]; .status == "completed")) |
+            max_by(.id) | select(.conclusion == "success")
+          ' <<< "$matches")" || {
+            echo '::error::同一制品仍有未终止的部署请求，或最新请求未取得成功回执'
             exit 1
           }
+          pages_run="$(jq -r .id <<< "$last")"
+          request="$(jq -r --arg prefix "$title_prefix" '.display_title | ltrimstr($prefix)' <<< "$last")"
+          [[ "$pages_run" =~ ^[1-9][0-9]*$ && "$request" =~ ^[1-9][0-9]*-[1-9][0-9]*$ ]]
+          echo "- [发布回执](https://github.com/$PAGES_REPO/actions/runs/$pages_run)" >> "$GITHUB_STEP_SUMMARY"
           pages_attempt="$(gh api "repos/$PAGES_REPO/actions/runs/$pages_run" --jq .run_attempt)"
           [[ "$pages_attempt" =~ ^[1-9][0-9]*$ ]]
           gh run download "$pages_run" --repo "$PAGES_REPO" --name "pages-delivery-receipt-$pages_attempt" \

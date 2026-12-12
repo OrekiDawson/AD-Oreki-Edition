@@ -217,30 +217,54 @@ try {
 gh() {
   case "$*" in
     *"/branches/main"*) printf '%s\n' "$SHA" ;;
+    *"/commits/$SHA/check-runs"*)
+      [[ "$GH_TOKEN" == "$SOURCE_TOKEN" ]] || return 1
+      if [[ -e intent ]]; then
+        jq -c '[{check_runs:[. + {app:{id:15368}}]}]' intent
+      else
+        printf '[{"check_runs":[]}]\n'
+      fi ;;
+    *"/check-runs --input -"*)
+      [[ "$GH_TOKEN" == "$SOURCE_TOKEN" && ! -e intent ]] || return 1
+      cat > intent
+      jq -c '. + {app:{id:15368}}' intent ;;
     *"repos/OrekiDawson/OrekiDawson.github.io/actions/workflows/deploy-static-release.yml/runs?"*)
       local request_id='99-2'
-      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|duplicate_new_request) request_id='100-1' ;; esac
+      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|duplicate_new_request|接收回执延迟) request_id='100-1' ;; esac
       if [[ "$DELIVERY_MODE" == temporary_query_failure && -e dispatched && ! -e checked ]]; then
         touch checked
         return 1
       fi
-      if [[ ( "$DELIVERY_MODE" == fresh || "$DELIVERY_MODE" == temporary_query_failure || "$DELIVERY_MODE" == duplicate_new_request ) && ! -e dispatched ]]; then
+      if [[ "$DELIVERY_MODE" == 接收回执延迟 && ! -e receiver_visible ]] ||
+        [[ ( "$DELIVERY_MODE" == fresh || "$DELIVERY_MODE" == temporary_query_failure || "$DELIVERY_MODE" == duplicate_new_request ) && ! -e dispatched ]]; then
         printf '[{"workflow_runs":[]}]\n'
       elif [[ "$DELIVERY_MODE" == retry_failed_delivery && ! -e dispatched ]]; then
         jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · 99-2" '
           [{workflow_runs:[{id:122,path:".github/workflows/deploy-static-release.yml",head_branch:"main",
            head_repository:{id:1357167924},event:"repository_dispatch",display_title:$title,
            status:"completed",conclusion:"failure"}]}]'
-      elif [[ "$DELIVERY_MODE" == active_after_success || "$DELIVERY_MODE" == late_active ]]; then
-        local second_status='in_progress'
-        if [[ "$DELIVERY_MODE" == active_after_success && -e watched ]]; then second_status='completed'; fi
-        if [[ "$DELIVERY_MODE" == late_active && ! -e watched ]]; then second_status='absent'; fi
-        jq -cn --arg prefix "静态交付 $SHA-$ARTIFACT_ID · " --arg second "$second_status" '
+      elif [[ "$DELIVERY_MODE" == 历史成功仍有部署 || "$DELIVERY_MODE" == 迟到的活跃部署 ||
+          "$DELIVERY_MODE" == 迟到的失败回执 || "$DELIVERY_MODE" == 迟到的重复回执 ]]; then
+        local second_status='in_progress' second_conclusion='null' second_request='99-3'
+        case "$DELIVERY_MODE" in
+          历史成功仍有部署)
+            if [[ -e watched ]]; then second_status='completed'; second_conclusion='"success"'; fi ;;
+          迟到的活跃部署)
+            if [[ ! -e watched ]]; then second_status='absent'; fi ;;
+          迟到的失败回执)
+            second_status='absent'
+            if [[ -e watched ]]; then second_status='completed'; second_conclusion='"failure"'; fi ;;
+          迟到的重复回执)
+            second_status='absent'; second_request='99-2'
+            if [[ -e watched ]]; then second_status='completed'; second_conclusion='"success"'; fi ;;
+        esac
+        jq -cn --arg prefix "静态交付 $SHA-$ARTIFACT_ID · " --arg second "$second_status" \
+          --argjson second_conclusion "$second_conclusion" --arg second_request "$second_request" '
           {id:123,path:".github/workflows/deploy-static-release.yml",head_branch:"main",
            head_repository:{id:1357167924},event:"repository_dispatch",display_title:($prefix + "99-2"),
            status:"completed",conclusion:"success"} |
-          if $second == "absent" then [.] else [.,(. | .id=125 | .display_title=($prefix + "99-3") |
-            .status=$second | .conclusion=(if $second == "completed" then "success" else null end))] end |
+          if $second == "absent" then [.] else [.,(. | .id=125 | .display_title=($prefix + $second_request) |
+            .status=$second | .conclusion=$second_conclusion)] end |
           [{workflow_runs:.}]'
       else
         jq -cn --arg title "静态交付 $SHA-$ARTIFACT_ID · $request_id" --arg mode "$DELIVERY_MODE" '
@@ -252,7 +276,10 @@ gh() {
           else [.] end | [{workflow_runs:.}]'
       fi
       ;;
-    *"repos/OrekiDawson/OrekiDawson.github.io/dispatches --input -"*) cat > dispatched ;;
+    *"repos/OrekiDawson/OrekiDawson.github.io/dispatches --input -"*)
+      cat > dispatched
+      jq -e --arg request "$(jq -er .client_payload.request_id dispatched)" '.external_id == $request' intent >/dev/null
+      printf '%s\n' dispatched >> sends ;;
     *"run watch"*) printf '%s\n' "$3" > watched ;;
     *"/actions/runs/123 --jq"*|*"/actions/runs/125 --jq"*) printf '2\n' ;;
     *"/actions/runs/88"*) jq -cn --arg sha "$SHA" '
@@ -260,8 +287,8 @@ gh() {
        path:".github/workflows/ci.yml",event:"push",conclusion:"success"}' ;;
     *"run download"*)
       local request_id='99-2' tested="$TESTED_WASM" run=123
-      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery) request_id='100-1' ;; esac
-      if [[ "$DELIVERY_MODE" == active_after_success && "$3" == 125 ]]; then request_id='99-3'; run=125; fi
+      case "$DELIVERY_MODE" in fresh|temporary_query_failure|retry_failed_delivery|接收回执延迟) request_id='100-1' ;; esac
+      if [[ "$DELIVERY_MODE" == 历史成功仍有部署 && "$3" == 125 ]]; then request_id='99-3'; run=125; fi
       [[ "$DELIVERY_MODE" != bad_wasm ]] || tested="$(printf '%064d' 0)"
       mkdir -p pages-delivery-receipt
       jq -cn --arg request "$request_id" --arg key "$SHA-$ARTIFACT_ID" --arg sha "$SHA" \
@@ -276,17 +303,14 @@ gh() {
 timeout() { shift; "$@"; }
 sleep() { :; }
 `;
-  for (const scenario of ["fresh", "existing", "temporary_query_failure", "retry_failed_delivery",
-    "duplicate_new_request", "duplicate_historical_request", "bad_wasm", "active_after_success", "late_active"]) {
-    rmSync(join(workspace, "dispatched"), { force: true });
-    rmSync(join(workspace, "watched"), { force: true });
+  const runDelivery = (scenario, attempt = "1") => {
     rmSync(output, { force: true });
     const delivery = spawnSync("bash", ["-s"], {
       cwd: workspace,
       input: `${fakeActions}\n${deliveryShell}`,
       env: {
-        ...process.env, GH_TOKEN: "fixture", SOURCE_TOKEN: "fixture", SHA: tested, TESTED_WASM: wasmSha256,
-        GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: "1", PAGES_REPO: "OrekiDawson/OrekiDawson.github.io",
+        ...process.env, GH_TOKEN: "receiver-fixture", SOURCE_TOKEN: "source-fixture", SHA: tested, TESTED_WASM: wasmSha256,
+        GITHUB_RUN_ID: "100", GITHUB_RUN_ATTEMPT: attempt, PAGES_REPO: "OrekiDawson/OrekiDawson.github.io",
         GITHUB_REPOSITORY: "OrekiDawson/Antimatter-Dimensions-Hyperfast", CI_RUN: "89", BUILD_RUN: "45", ARTIFACT_ID: "46",
         ARTIFACT_DIGEST: `sha256:${"a".repeat(64)}`, VERSION: "1.2.3", DELIVERY_MODE: scenario,
         RUNNER_TEMP: ".", GITHUB_OUTPUT: "output", GITHUB_STEP_SUMMARY: "summary",
@@ -294,19 +318,36 @@ sleep() { :; }
       encoding: "utf8",
     });
     assert.ifError(delivery.error);
-    const success = !["duplicate_new_request", "duplicate_historical_request", "bad_wasm", "late_active"].includes(scenario);
+    return delivery;
+  };
+  const clearDelivery = () => {
+    for (const name of ["dispatched", "watched", "checked", "intent", "sends", "receiver_visible"]) {
+      rmSync(join(workspace, name), { force: true });
+    }
+  };
+  for (const scenario of ["fresh", "existing", "temporary_query_failure", "retry_failed_delivery",
+    "duplicate_new_request", "duplicate_historical_request", "bad_wasm", "历史成功仍有部署", "迟到的活跃部署",
+    "迟到的失败回执", "迟到的重复回执"]) {
+    clearDelivery();
+    const delivery = runDelivery(scenario);
+    const success = !["duplicate_new_request", "duplicate_historical_request", "bad_wasm", "迟到的活跃部署",
+      "迟到的失败回执", "迟到的重复回执"].includes(scenario);
     assert.equal(delivery.status === 0, success, `${scenario}: ${delivery.stderr} ${delivery.stdout}`);
     assert.equal(existsSync(output), success);
     assert.equal(existsSync(join(workspace, "dispatched")),
-      !["existing", "duplicate_historical_request", "bad_wasm", "active_after_success", "late_active"].includes(scenario));
-    if (scenario === "active_after_success") {
+      !["existing", "duplicate_historical_request", "bad_wasm", "历史成功仍有部署", "迟到的活跃部署",
+        "迟到的失败回执", "迟到的重复回执"].includes(scenario));
+    if (scenario === "历史成功仍有部署") {
       assert.equal(readFileSync(join(workspace, "watched"), "utf8").trim(), "125");
     }
-    if (scenario === "late_active") {
+    if (scenario === "迟到的活跃部署") {
       assert.match(delivery.stdout, /同一制品仍有未终止的部署请求/);
     }
-    if (scenario === "duplicate_historical_request") {
-      assert.match(delivery.stdout, /历史回执中同一发布请求对应多个运行/);
+    if (scenario === "迟到的失败回执") {
+      assert.match(delivery.stdout, /最新请求未取得成功回执/);
+    }
+    if (scenario === "duplicate_historical_request" || scenario === "迟到的重复回执") {
+      assert.match(delivery.stdout, /同一发布请求对应多个部署运行/);
     } else if (scenario === "duplicate_new_request") {
       assert.match(delivery.stderr, /同一请求存在多个部署运行/);
     }
@@ -316,6 +357,19 @@ sleep() { :; }
       assert.equal(payload.request_id, "100-1");
     }
   }
+  clearDelivery();
+  const pending = runDelivery("接收回执延迟");
+  assert.notEqual(pending.status, 0);
+  assert.match(pending.stdout, /尚未找到本次派发对应的部署运行/);
+  assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
+  const retry = runDelivery("接收回执延迟", "2");
+  assert.notEqual(retry.status, 0);
+  assert.match(retry.stdout, /已登记的派发尚未出现于接收方运行列表/);
+  assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
+  writeFileSync(join(workspace, "receiver_visible"), "ready");
+  const recovered = runDelivery("接收回执延迟", "3");
+  assert.equal(recovered.status, 0, recovered.stderr + recovered.stdout);
+  assert.equal(readFileSync(join(workspace, "sends"), "utf8").trim(), "dispatched");
 } finally {
   rmSync(workspace, { recursive: true });
 }
