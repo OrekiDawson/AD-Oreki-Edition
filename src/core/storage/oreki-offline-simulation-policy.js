@@ -4,6 +4,7 @@ export const OFFLINE_SIMULATION_MODE = Object.freeze({
   FULL: 2,
 });
 
+const FAST_OFFLINE_TICKS = 50;
 let wasmPolicy = null;
 let wasmTickBudget = null;
 
@@ -15,11 +16,11 @@ export function installWasmOfflineTickBudget(budget) {
   wasmTickBudget = budget;
 }
 
-function takeWasmTickBudget(operation, args) {
+function takeWasmTickBudget(operation, args, expectedTicks) {
   if (!wasmTickBudget || !args.every(Number.isFinite)) return null;
   try {
     const ticks = wasmTickBudget[operation](...args);
-    if (Number.isFinite(ticks)) return ticks;
+    if (Number.isFinite(ticks) && (expectedTicks === undefined || ticks === expectedTicks)) return ticks;
     throw new RangeError("共享核心返回无效的离线间隔数");
   } catch (error) {
     wasmTickBudget = null;
@@ -40,9 +41,9 @@ export function offlineTickLimit(simulatedMs, configuredTicks) {
 export function offlineSimulationTicks(scaledSeconds, speedFactor, configuredTicks, fast) {
   const budget = takeWasmTickBudget("offlineSimulationTicks", [
     scaledSeconds, speedFactor, Number(configuredTicks), Number(Boolean(fast)),
-  ]);
+  ], fast ? FAST_OFFLINE_TICKS : undefined);
   if (budget !== null) return budget;
-  if (fast) return 50;
+  if (fast) return FAST_OFFLINE_TICKS;
   const naturalTicks = Math.floor(scaledSeconds / speedFactor * 20);
   const limit = compatibilityTickLimit(1_000 * scaledSeconds / speedFactor, configuredTicks);
   return naturalTicks > limit ? limit : naturalTicks;
