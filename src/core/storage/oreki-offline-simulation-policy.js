@@ -57,14 +57,17 @@ export function offlineTimeToStoreMs(elapsedMs, storedMs, capacityMs, efficiency
   if (wasmStoredTimeBudget && inputs.every(Number.isFinite) && efficiency > 0 && elapsedMs >= 0) {
     try {
       const 用于储存的离线毫秒数 = wasmStoredTimeBudget(...inputs);
+      if (!Number.isFinite(用于储存的离线毫秒数)) {
+        throw new RangeError("共享核心返回了无效的储存用量");
+      }
       const remainingCapacity = Math.max(0, capacityMs - storedMs);
       const deposited = 用于储存的离线毫秒数 * efficiency;
       // 合法结果须用完离线时间或填满剩余容量，乘回容量时允许浮点舍入。
-      const rounding = 2 * Number.EPSILON * Math.max(remainingCapacity, deposited);
+      const 舍入容差毫秒数 = 2 * Number.EPSILON * Math.max(remainingCapacity, deposited);
       if (Number.isFinite(deposited) && Number.isFinite(remainingCapacity) &&
           用于储存的离线毫秒数 >= 0 && 用于储存的离线毫秒数 <= elapsedMs &&
-          deposited - remainingCapacity <= rounding &&
-          (用于储存的离线毫秒数 === elapsedMs || remainingCapacity - deposited <= rounding)) {
+          deposited - remainingCapacity <= 舍入容差毫秒数 &&
+          (用于储存的离线毫秒数 === elapsedMs || remainingCapacity - deposited <= 舍入容差毫秒数)) {
         return 用于储存的离线毫秒数;
       }
       throw new RangeError("共享核心返回的储存用量未满足离线时长或容量约束");

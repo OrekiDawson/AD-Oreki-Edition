@@ -126,6 +126,10 @@ try {
     assert.equal(offlineTickLimit(33, 240), 1);
     assert.equal(tickCalls, 3);
     assert.equal(warnings.length, 5);
+    installWasmOfflineBudget({ offlineTimeToStoreMs: () => "100" });
+    assert.equal(offlineTimeToStoreMs(1_000, 9_930, 10_000, 0.7), 100,
+      "字符串预算不得拼接到游戏墙钟时间戳");
+    assert.equal(warnings.length, 6);
   } finally {
     installWasmOfflineSimulationPolicy(null);
     installWasmOfflineBudget(null);
