@@ -7,6 +7,7 @@ const permissiveLicenses = new Set([
   "0BSD", "Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "CC0-1.0", "ISC", "MIT", "Unlicense",
 ]);
 const npmRegistry = "https://registry.npmjs.org";
+const REGISTRY_CONCURRENCY = 6;
 
 function readPackages(lock) {
   if (lock?.lockfileVersion !== 3 || !lock.packages?.[""]) {
@@ -39,11 +40,13 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
     }
     const url = `${npmRegistry}/${encodeURIComponent(name)}/${encodeURIComponent(version)}`;
     if (!versions.has(url)) {
-      const response = await fetchVersion(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
-      if (!response.ok) throw new Error(`${name}@${version} 无法读取 npm 发布元数据：HTTP ${response.status}`);
-      versions.set(url, await response.json());
+      versions.set(url, (async () => {
+        const response = await fetchVersion(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) throw new Error(`${name}@${version} 无法读取 npm 发布元数据：HTTP ${response.status}`);
+        return response.json();
+      })());
     }
-    const receipt = versions.get(url);
+    const receipt = await versions.get(url);
     if (receipt?.name !== name || receipt.version !== version ||
         receipt.dist?.tarball !== entry.resolved || receipt.dist?.integrity !== entry.integrity) {
       throw new Error(`${name}@${version} 的锁定来源或摘要与 npm 发布元数据不一致`);
@@ -51,7 +54,7 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
     return typeof receipt.license === "string" ? receipt.license : null;
   }
 
-  const checked = [];
+  const changes = [];
   for (const [path, pkg] of Object.entries(updated)) {
     if (!path) continue;
     const old = previous[path];
@@ -63,6 +66,10 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
         !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(pkg.integrity ?? "")) {
       throw new Error(`${path} 缺少可核验的 npm 发布来源或完整性摘要`);
     }
+    changes.push({ name, pkg });
+  }
+
+  async function verifyChange({ name, pkg }) {
     const license = await registryLicense(name, pkg);
     if (pkg.license !== undefined && pkg.license !== license) {
       throw new Error(`${name}@${pkg.version} 的锁定许可证与 npm 发布元数据不一致`);
@@ -71,14 +78,25 @@ export async function checkDependencyLicenses(before, after, fetchVersion = glob
       let retained = false;
       if (license) {
         for (const existing of previousPackages.get(name) ?? []) {
-          if (await registryLicense(name, existing) !== license) continue;
-          retained = true;
-          break;
+          if (existing.license !== license) continue;
+          try {
+            if (await registryLicense(name, existing) !== license) continue;
+            retained = true;
+            break;
+          } catch {
+            console.warn(`${name}@${existing.version} 的历史发布元数据不可核验`);
+          }
         }
       }
       if (!retained) throw new Error(`${name}@${pkg.version} 的许可证需要人工核对：${license ?? "未声明"}`);
     }
-    checked.push({ name, version: pkg.version, license });
+    return { name, version: pkg.version, license };
+  }
+
+  const checked = [];
+  for (let start = 0; start < changes.length; start += REGISTRY_CONCURRENCY) {
+    const batch = changes.slice(start, start + REGISTRY_CONCURRENCY);
+    checked.push(...await Promise.all(batch.map(verifyChange)));
   }
   return checked;
 }

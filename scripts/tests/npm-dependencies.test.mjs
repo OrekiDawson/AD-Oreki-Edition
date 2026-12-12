@@ -31,6 +31,47 @@ test("同一依赖升级可沿用注册表核实的原许可证", async () => {
   ]);
 });
 
+test("历史例外需要主干确有许可证记录", async () => {
+  const license = "LGPL-3.0-or-later";
+  const old = 构造锁定包条目("1.0.0", undefined);
+  const next = 构造锁定包条目("1.1.0", license);
+  await assert.rejects(checkDependencyLicenses(
+    lock({ "node_modules/example": old }),
+    lock({ "node_modules/example": next }),
+    registry({ ...release(old), license }, release(next)),
+  ), /许可证需要人工核对/);
+});
+
+test("历史发布不可核验时继续核对同包其他已审版本", async t => {
+  const license = "LGPL-3.0-or-later";
+  const unavailable = 构造锁定包条目("1.0.0", license);
+  const trusted = 构造锁定包条目("1.0.1", license);
+  const next = 构造锁定包条目("1.1.0", license);
+  const before = lock({ "node_modules/example": unavailable, "node_modules/other/node_modules/example": trusted });
+  const after = lock({ "node_modules/example": next });
+  const warning = t.mock.method(console, "warn", () => {});
+  assert.deepEqual(await checkDependencyLicenses(before, after, registry(release(trusted), release(next))), [
+    { name: "example", version: "1.1.0", license },
+  ]);
+  assert.equal(warning.mock.callCount(), 1);
+  await assert.rejects(checkDependencyLicenses(before, after, registry(release(next))), /许可证需要人工核对/);
+});
+
+test("并行核验同一精确版本时复用同一份注册表回执", async () => {
+  const entry = 构造锁定包条目("1.0.0", "MIT");
+  const fetchRelease = registry(release(entry));
+  let requests = 0;
+  const result = await checkDependencyLicenses(lock(), lock({
+    "node_modules/example": entry,
+    "node_modules/other/node_modules/example": entry,
+  }), (...args) => {
+    requests++;
+    return fetchRelease(...args);
+  });
+  assert.equal(result.length, 2);
+  assert.equal(requests, 1);
+});
+
 test("以注册表 SPDX 许可证核验新依赖，未变更的条目无需联网", async () => {
   const entry = 构造锁定包条目("1.0.0", undefined, {
     name: "@scope/example", resolved: "https://registry.npmjs.org/@scope/example/-/example-1.0.0.tgz",
