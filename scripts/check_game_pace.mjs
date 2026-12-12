@@ -32,7 +32,8 @@ const normalChallenges = fs.readFileSync(
 assert.match(speed, /export const GAME_SPEED_DEFAULT = 50;/);
 assert.match(speed, /export const GAME_SPEED_POST_BREAK = 21;/);
 assert.match(speed, /export const GAME_SPEED_POST_ETERNITY = 40;/);
-assert.match(speed, /export const GAME_SPEED_ACTIVE_EC2 = 80;/);
+assert.match(speed, /export const GAME_SPEED_ACTIVE_EC2 = 160;/);
+assert.match(speed, /export const GAME_SPEED_LATER_EC2 = 320;/);
 assert.match(speed, /export const GAME_SPEED_POST_EC2 = 24;/);
 assert.match(speed, /export const GAME_SPEED_POST_REALITY = 3000;/);
 assert.match(speed, /export const GAME_SPEED_MAX = 100000;/);
@@ -40,7 +41,7 @@ assert.match(speed, /let dynamicEnabled = readStoredFlag\(DYNAMIC_KEY, true\);/)
 assert.match(speed, /tickProgressionSpeed\(\)/);
 assert.match(speed, /progressionStageForPlayer\(p\)/);
 assert.match(options, /speedPresets: \[1, 10, 100, 1000, 3000, 10000, 100000\]/);
-assert.match(options, /首次永恒后 \$\{GAME_SPEED_POST_ETERNITY\}×，首次现实前的永恒挑战 2 未满五次且正在运行时 \$\{GAME_SPEED_ACTIVE_EC2\}×，永恒挑战 2 完成五次后 \$\{GAME_SPEED_POST_EC2\}×/);
+assert.match(options, /首次永恒后 \$\{GAME_SPEED_POST_ETERNITY\}×，首次现实前运行永恒挑战 2 时，前两次 \$\{GAME_SPEED_ACTIVE_EC2\}×，随后三次 \$\{GAME_SPEED_LATER_EC2\}×，永恒挑战 2 完成五次后 \$\{GAME_SPEED_POST_EC2\}×/);
 assert.match(
   reality,
   /const simCount = \(multiversalSim \+ 1\) \* \(amplifiedSim \+ 1\) \+ player\.partSimulatedReality - 1;/,
@@ -51,7 +52,7 @@ assert.equal(tutorialText.includes("默认 10000×"), false);
 assert.equal(tutorialText.includes("默认 3000×"), false);
 const generatedJson = tutorialGenerated.slice(tutorialGenerated.indexOf("{"), tutorialGenerated.lastIndexOf("}") + 1);
 const generatedTutorial = JSON.parse(generatedJson);
-const stageSpeeds = ["DEFAULT", "POST_BREAK", "POST_ETERNITY", "ACTIVE_EC2", "POST_EC2", "POST_REALITY"].map(stage =>
+const stageSpeeds = ["DEFAULT", "POST_BREAK", "POST_ETERNITY", "ACTIVE_EC2", "LATER_EC2", "POST_EC2", "POST_REALITY"].map(stage =>
   Number(speed.match(new RegExp("GAME_SPEED_" + stage + " = (\\d+);"))?.[1]));
 for (const content of [tutorial, generatedTutorial]) {
   const prologue = content.chapters.find(chapter => chapter.id === "ch00");

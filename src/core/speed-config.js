@@ -35,14 +35,15 @@ function target_player() {
 
 /**
  * 阶段速度：打破无限前 50×，首轮永恒前 21×，首轮永恒后 40×，
- * 首次现实前，未完成五次的永恒挑战 2 实际运行时使用 80×，
+ * 首次现实前，永恒挑战 2 运行中前两次使用 160×，随后三次使用 320×，
  * 完成五次后 24×，现实后 3000×。阶段切换依据真实游戏进度。
  * 已有玩家保存的合法倍率继续保留，不因升级被覆盖。
  */
 export const GAME_SPEED_DEFAULT = 50;
 export const GAME_SPEED_POST_BREAK = 21;
 export const GAME_SPEED_POST_ETERNITY = 40;
-export const GAME_SPEED_ACTIVE_EC2 = 80;
+export const GAME_SPEED_ACTIVE_EC2 = 160;
+export const GAME_SPEED_LATER_EC2 = 320;
 export const GAME_SPEED_POST_EC2 = 24;
 export const GAME_SPEED_POST_REALITY = 3000;
 export const GAME_SPEED_MIN = 1;
@@ -174,7 +175,8 @@ function progressionStageForState(broken, realities, hasCompletedEternity, ec2Co
   if (positive(realities)) return "post-reality";
   if (hasCompletedEternity) {
     if (ec2Completions >= 5) return "post-ec2";
-    return activeEternityChallenge === 2 ? "active-ec2" : "post-eternity";
+    if (activeEternityChallenge !== 2) return "post-eternity";
+    return ec2Completions >= 2 ? "later-ec2" : "active-ec2";
   }
   return broken === true ? "post-break" : "pre-break";
 }
@@ -189,7 +191,7 @@ function progressionStageForPlayer(player) {
 function readStoredStage() {
   try {
     const value = window.localStorage.getItem(STAGE_KEY);
-    return ["pre-break", "post-break", "post-eternity", "active-ec2", "post-ec2", "post-reality"]
+    return ["pre-break", "post-break", "post-eternity", "active-ec2", "later-ec2", "post-ec2", "post-reality"]
       .includes(value) ? value : null;
   } catch (e) {
     return null;
@@ -224,6 +226,7 @@ export function progressionSpeedForState(
 function progressionSpeedForStage(stage) {
   if (stage === "post-reality") return GAME_SPEED_POST_REALITY;
   if (stage === "post-ec2") return GAME_SPEED_POST_EC2;
+  if (stage === "later-ec2") return GAME_SPEED_LATER_EC2;
   if (stage === "active-ec2") return GAME_SPEED_ACTIVE_EC2;
   if (stage === "post-eternity") return GAME_SPEED_POST_ETERNITY;
   return stage === "post-break" ? GAME_SPEED_POST_BREAK : GAME_SPEED_DEFAULT;

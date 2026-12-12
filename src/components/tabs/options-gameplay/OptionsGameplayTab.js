@@ -3,7 +3,7 @@ import OptionsButton from "../../OptionsButton.js";
 import PrimaryToggleButton from "../../PrimaryToggleButton.js";
 import SliderComponent from "../../SliderComponent.js";
 import {
-  GameSpeed, GAME_SPEED_POST_BREAK, GAME_SPEED_POST_ETERNITY, GAME_SPEED_ACTIVE_EC2,
+  GameSpeed, GAME_SPEED_POST_BREAK, GAME_SPEED_POST_ETERNITY, GAME_SPEED_ACTIVE_EC2, GAME_SPEED_LATER_EC2,
   GAME_SPEED_POST_EC2, GAME_SPEED_POST_REALITY
 } from "../../../core/speed-config.js";
 import { OrekiSmartExecutor } from "../../../core/oreki-smart-executor.js";
@@ -78,7 +78,7 @@ export default {
     },
     speedStageHint() {
       return this.speedStageManaged
-        ? `新档阶段速度：打破无限前 ${GameSpeed.defaultFactor}×，打破无限后 ${GAME_SPEED_POST_BREAK}×，首次永恒后 ${GAME_SPEED_POST_ETERNITY}×，首次现实前的永恒挑战 2 未满五次且正在运行时 ${GAME_SPEED_ACTIVE_EC2}×，永恒挑战 2 完成五次后 ${GAME_SPEED_POST_EC2}×，现实后 ${GAME_SPEED_POST_REALITY}×；手动设定后停止阶段接管`
+        ? `新档阶段速度：打破无限前 ${GameSpeed.defaultFactor}×，打破无限后 ${GAME_SPEED_POST_BREAK}×，首次永恒后 ${GAME_SPEED_POST_ETERNITY}×，首次现实前运行永恒挑战 2 时，前两次 ${GAME_SPEED_ACTIVE_EC2}×，随后三次 ${GAME_SPEED_LATER_EC2}×，永恒挑战 2 完成五次后 ${GAME_SPEED_POST_EC2}×，现实后 ${GAME_SPEED_POST_REALITY}×；手动设定后停止阶段接管`
         : "已使用你的手动倍率；点“恢复默认”可重新启用阶段速度";
     },
     sliderPropsOfflineTicks() {
