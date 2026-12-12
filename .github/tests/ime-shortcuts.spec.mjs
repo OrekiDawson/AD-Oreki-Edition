@@ -110,6 +110,54 @@ test("组字确认的释放与长按不会泄漏给换焦后的全局快捷键",
   expect(result.afterNextPress).toEqual({ pressed: 1, released: 1 });
 });
 
+test("普通编辑按键换焦后直到释放都不触发全局快捷键", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => {
+    const editor = document.createElement("input");
+    editor.id = "focus-test-editor";
+    const button = document.createElement("button");
+    button.id = "focus-test-button";
+    document.body.append(editor, button);
+    document.body.dataset.shortcutCalls = "";
+    GameKeyboard.bind("f8", () => { document.body.dataset.shortcutCalls += "down "; }, "keydown");
+    GameKeyboard.bind("f8", () => { document.body.dataset.shortcutCalls += "up "; }, "keyup");
+  });
+  await page.locator("#focus-test-editor").focus();
+  await page.keyboard.down("F8");
+  await page.locator("#focus-test-button").focus();
+  await page.keyboard.down("F8");
+  await page.keyboard.up("F8");
+  await expect(page.locator("body")).toHaveAttribute("data-shortcut-calls", "");
+  await page.keyboard.press("F8");
+  await expect(page.locator("body")).toHaveAttribute("data-shortcut-calls", "down up ");
+});
+
+test("没有物理键标识的候选确认和取消各自保留名称窗口", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(() => Modal.changeName.show());
+  const input = page.locator("input.c-modal-import__input");
+  await input.fill("保留预编辑");
+  for (const [key, keyCode] of [["Enter", 13], ["Escape", 27]]) {
+    await input.evaluate((element, [candidateKey, candidateKeyCode]) => {
+      element.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Process", keyCode: 229, isComposing: true, bubbles: true,
+      }));
+      element.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+      element.dispatchEvent(new KeyboardEvent("keyup", {
+        key: candidateKey, keyCode: candidateKeyCode, bubbles: true,
+      }));
+    }, [key, keyCode]);
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("保留预编辑");
+  }
+  await input.press("Enter");
+  await expect(input).toBeHidden();
+  expect(await page.evaluate(() => player.speedrun.name)).toBe("保留预编辑");
+});
+
 test("Shift 状态随真实组合键更新，进入编辑后释放", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();

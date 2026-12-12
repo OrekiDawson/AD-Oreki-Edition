@@ -3,12 +3,12 @@ import Mousetrap from "../../modules/mousetrap.js";
 import { ElectronRuntime } from "../steam/index.js";
 
 import { GameKeyboard } from "./keyboard.js";
-import { installCompositionTracking, isCompositionKey, isEditingControl } from "../utility/ime-keys.js";
+import { installCompositionTracking, isCompositionKey, isEditingControl, isEditorShortcut } from "../utility/ime-keys.js";
 
 installCompositionTracking(document);
 
 function ignoreGameplayShortcut(event) {
-  return isCompositionKey(event) || isEditingControl(event.composedPath()[0]) ||
+  return isCompositionKey(event) || isEditorShortcut(event) ||
     isEditingControl(document.activeElement);
 }
 

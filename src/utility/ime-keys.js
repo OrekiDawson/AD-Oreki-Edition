@@ -1,6 +1,8 @@
 const composingElements = new WeakSet();
-const composingKeydowns = new Set();
-const suppressedKeyEvents = new WeakSet();
+const heldKeys = new Map();
+const compositionEvents = new WeakSet();
+const editorEvents = new WeakSet();
+let unidentifiedCandidate = false;
 
 function eventTarget(event) {
   return event.composedPath()[0] ?? event.target;
@@ -18,7 +20,15 @@ function hasComposition(event) {
 }
 
 export function isCompositionKey(event) {
-  return hasComposition(event) || suppressedKeyEvents.has(event);
+  return hasComposition(event) || compositionEvents.has(event);
+}
+
+export function isEditorShortcut(event) {
+  return editorEvents.has(event) || isEditingControl(eventTarget(event));
+}
+
+function physicalKey(event) {
+  return event.code && event.code !== "Unidentified" ? event.code : event.key;
 }
 
 export function installCompositionTracking(documentTarget) {
@@ -26,19 +36,33 @@ export function installCompositionTracking(documentTarget) {
   documentTarget.addEventListener("compositionend", event => composingElements.delete(eventTarget(event)), true);
   documentTarget.addEventListener("focusout", event => composingElements.delete(eventTarget(event)), true);
   documentTarget.addEventListener("keydown", event => {
-    const key = event.code || event.key;
+    const key = physicalKey(event);
     if (hasComposition(event)) {
-      composingKeydowns.add(key);
+      if (key === "Process" || key === "Unidentified" || !key) {
+        unidentifiedCandidate = true;
+      } else {
+        heldKeys.set(key, compositionEvents);
+      }
     } else if (!event.repeat) {
       // 新的物理按键不继承已丢失的释放事件。
-      composingKeydowns.delete(key);
+      unidentifiedCandidate = false;
+      heldKeys.delete(key);
+      if (isEditingControl(eventTarget(event))) heldKeys.set(key, editorEvents);
     }
-    if (composingKeydowns.has(key)) suppressedKeyEvents.add(event);
+    heldKeys.get(key)?.add(event);
   }, true);
   documentTarget.addEventListener("keyup", event => {
-    const key = event.code || event.key;
-    // 关闭模态框或移动焦点后，候选键的释放仍属于原来的物理按键。
-    if (composingKeydowns.delete(key)) suppressedKeyEvents.add(event);
+    const key = physicalKey(event);
+    heldKeys.get(key)?.add(event);
+    heldKeys.delete(key);
+    // 某些输入法不提供候选按下的物理键标识，释放时才报告 Enter 或 Escape。
+    if (unidentifiedCandidate && ["Enter", "Escape", "Process", "Unidentified"].includes(event.key)) {
+      unidentifiedCandidate = false;
+      compositionEvents.add(event);
+    }
   }, true);
-  documentTarget.defaultView.addEventListener("blur", () => composingKeydowns.clear());
+  documentTarget.defaultView.addEventListener("blur", () => {
+    unidentifiedCandidate = false;
+    heldKeys.clear();
+  });
 }
