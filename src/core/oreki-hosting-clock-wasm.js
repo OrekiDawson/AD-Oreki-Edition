@@ -11,7 +11,7 @@ export async function createWasmHostingClock(url, fetchResource = globalThis.fet
   for (const name of [
     "oreki_hosting_clock_new", "oreki_hosting_clock_free", "oreki_hosting_clock_advance",
     "oreki_hosting_clock_advanced", "oreki_hosting_clock_anchor", "oreki_offline_simulation_mode",
-    "oreki_offline_tick_limit", "oreki_offline_simulation_ticks", "oreki_offline_time_to_store_ms",
+    "oreki_offline_tick_limit", "oreki_offline_simulation_ticks",
   ]) {
     if (typeof exports[name] !== "function") throw new Error(`托管时钟 WASM 缺少接口：${name}`);
   }
@@ -34,9 +34,7 @@ export async function createWasmHostingClock(url, fetchResource = globalThis.fet
     offlineSimulationTicks(scaledSeconds, speedFactor, configuredTicks, fast) {
       return exports.oreki_offline_simulation_ticks(scaledSeconds, speedFactor, configuredTicks, fast);
     },
-    offlineTimeToStoreMs(elapsedMs, storedMs, capacityMs, efficiency) {
-      return exports.oreki_offline_time_to_store_ms(elapsedMs, storedMs, capacityMs, efficiency);
-    },
+    offlineTimeToStoreMs: exports.oreki_offline_time_to_store_ms,
     advance(enabled, nowMs, intervalSeconds) {
       if (!handle) throw new Error("托管时钟已释放");
       if (typeof enabled !== "boolean" || !Number.isFinite(nowMs) ||

@@ -91,8 +91,28 @@ try {
     assert.equal(offlineSimulationTicks(15, 1, 240, true), 50, "快速离线遇到零步预算时保留 50 步");
     assert.equal(offlineTickLimit(33, 240), 1, "非法预算使后续调用继续走兼容流程");
     assert.equal(warnings.length, 3);
-    installWasmOfflineBudget({ offlineTimeToStoreMs: elapsed => elapsed + 1 });
+    let storageCalls = 0;
+    let tickCalls = 0;
+    installWasmOfflineBudget({
+      offlineTimeToStoreMs: elapsed => {
+        storageCalls++;
+        return elapsed;
+      },
+      offlineSimulationTicks: (...inputs) => {
+        tickCalls++;
+        return first.offlineSimulationTicks(...inputs);
+      },
+      offlineTickLimit: (...inputs) => {
+        tickCalls++;
+        return first.offlineTickLimit(...inputs);
+      },
+    });
     assert.equal(offlineTimeToStoreMs(1_000, 9_930, 10_000, 0.7), 100);
+    assert.equal(offlineTimeToStoreMs(1_000, 9_930, 10_000, 0.7), 100);
+    assert.equal(storageCalls, 1);
+    assert.equal(offlineSimulationTicks(15, 1, 240, true), 50);
+    assert.equal(offlineTickLimit(33, 240), 1);
+    assert.equal(tickCalls, 2, "储存额度回退后，离线步数仍由 WASM 执行");
     assert.equal(warnings.length, 4);
   } finally {
     installWasmOfflineSimulationPolicy(null);
@@ -105,6 +125,27 @@ try {
 }
 first.dispose();
 assert.throws(() => first.advance(true, 0, 10), /已释放/);
+
+// 用同一可执行模块去掉新导出名，模拟发布缓存里仍在使用的旧接口。
+const previousAbi = Buffer.from(wasm);
+const newExport = Buffer.from("oreki_offline_time_to_store_ms");
+const exportOffset = previousAbi.indexOf(newExport);
+assert.notEqual(exportOffset, -1);
+previousAbi[exportOffset] = "_".charCodeAt(0);
+assert.ok(!WebAssembly.Module.exports(new WebAssembly.Module(previousAbi)).some(({ name }) =>
+  name === newExport.toString()));
+const olderClock = await createWasmHostingClock("previous-abi.wasm", async () => new Response(previousAbi));
+try {
+  installWasmOfflineBudget(olderClock);
+  assert.equal(olderClock.offlineTimeToStoreMs, undefined);
+  assert.deepEqual(olderClock.advance(true, 0, 10), { sequence: 1, advanced: true, anchorMs: 0 });
+  assert.equal(olderClock.offlineSimulationMode(15_000), OFFLINE_SIMULATION_MODE.FAST);
+  assert.equal(offlineSimulationTicks(15, 1, 240, true), 50);
+  assert.equal(offlineTimeToStoreMs(1_000, 9_930, 10_000, 0.7), 100);
+} finally {
+  installWasmOfflineBudget(null);
+  olderClock.dispose();
+}
 await assert.rejects(() => createWasmHostingClock("missing", async () => new Response(null, { status: 404 })), /HTTP 404/);
 await assert.rejects(() => createWasmHostingClock("bad", async () => new Response("bad")), WebAssembly.CompileError);
 await assert.rejects(

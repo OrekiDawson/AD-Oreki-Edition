@@ -7,6 +7,7 @@ export const OFFLINE_SIMULATION_MODE = Object.freeze({
 const FAST_OFFLINE_TICKS = 50;
 let wasmPolicy = null;
 let wasmOfflineBudget = null;
+let wasmStoredTimeBudget = null;
 
 export function installWasmOfflineSimulationPolicy(policy) {
   wasmPolicy = policy;
@@ -14,6 +15,8 @@ export function installWasmOfflineSimulationPolicy(policy) {
 
 export function installWasmOfflineBudget(budget) {
   wasmOfflineBudget = budget;
+  wasmStoredTimeBudget = typeof budget?.offlineTimeToStoreMs === "function"
+    ? budget.offlineTimeToStoreMs.bind(budget) : null;
 }
 
 function takeWasmBudget(operation, args, { lower = -Infinity, upper = Infinity } = {}) {
@@ -50,9 +53,19 @@ export function offlineSimulationTicks(scaledSeconds, speedFactor, configuredTic
 }
 
 export function offlineTimeToStoreMs(elapsedMs, storedMs, capacityMs, efficiency) {
-  return takeWasmBudget("offlineTimeToStoreMs", [elapsedMs, storedMs, capacityMs, efficiency],
-    { lower: 0, upper: elapsedMs }) ??
-    Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
+  const maximum = Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
+  const inputs = [elapsedMs, storedMs, capacityMs, efficiency];
+  if (wasmStoredTimeBudget && inputs.every(Number.isFinite) && efficiency > 0 && maximum >= 0) {
+    try {
+      const used = wasmStoredTimeBudget(...inputs);
+      if (Number.isFinite(used) && used >= 0 && used <= maximum) return used;
+      throw new RangeError("共享核心返回的储存用量超出墙钟或剩余容量");
+    } catch (error) {
+      wasmStoredTimeBudget = null;
+      console.warn("共享储存用量不可用，继续使用浏览器兼容计算", error);
+    }
+  }
+  return maximum;
 }
 
 export function offlineSimulationMode(remainingMs) {
