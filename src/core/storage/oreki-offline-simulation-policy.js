@@ -53,19 +53,19 @@ export function offlineSimulationTicks(scaledSeconds, speedFactor, configuredTic
 }
 
 export function offlineTimeToStoreMs(elapsedMs, storedMs, capacityMs, efficiency) {
-  const maximum = Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
+  const expected = Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
   const inputs = [elapsedMs, storedMs, capacityMs, efficiency];
-  if (wasmStoredTimeBudget && inputs.every(Number.isFinite) && efficiency > 0 && maximum >= 0) {
+  if (wasmStoredTimeBudget && inputs.every(Number.isFinite) && efficiency > 0 && expected >= 0) {
     try {
-      const used = wasmStoredTimeBudget(...inputs);
-      if (Number.isFinite(used) && used >= 0 && used <= maximum) return used;
-      throw new RangeError("共享核心返回的储存用量超出墙钟或剩余容量");
+      const 用于储存的离线毫秒数 = wasmStoredTimeBudget(...inputs);
+      if (用于储存的离线毫秒数 === expected) return 用于储存的离线毫秒数;
+      throw new RangeError("共享核心返回的储存用量与当前容量和效率不符");
     } catch (error) {
       wasmStoredTimeBudget = null;
       console.warn("共享储存用量不可用，继续使用浏览器兼容计算", error);
     }
   }
-  return maximum;
+  return expected;
 }
 
 export function offlineSimulationMode(remainingMs) {

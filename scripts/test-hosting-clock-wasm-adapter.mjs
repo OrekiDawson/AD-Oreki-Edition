@@ -114,6 +114,18 @@ try {
     assert.equal(offlineTickLimit(33, 240), 1);
     assert.equal(tickCalls, 2, "储存额度回退后，离线步数仍由 WASM 执行");
     assert.equal(warnings.length, 4);
+    installWasmOfflineBudget({
+      offlineTimeToStoreMs: () => 0,
+      offlineTickLimit: (...inputs) => {
+        tickCalls++;
+        return first.offlineTickLimit(...inputs);
+      },
+    });
+    assert.equal(offlineTimeToStoreMs(1_000, 9_930, 10_000, 0.7), 100,
+      "过小的预算不得跳过应储存的离线时长");
+    assert.equal(offlineTickLimit(33, 240), 1);
+    assert.equal(tickCalls, 3);
+    assert.equal(warnings.length, 5);
   } finally {
     installWasmOfflineSimulationPolicy(null);
     installWasmOfflineBudget(null);
