@@ -15,14 +15,11 @@ class CiDisplayNameTests(unittest.TestCase):
 
     def test_cross_repository_job_contracts_remain_english(self):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
-        gate_path = "scripts/web_ci_release_scope.jq"
-        gate = (ROOT / gate_path).read_text(encoding="utf-8")
-        self.assertIn(f"-f {gate_path}", deploy)
-        for job in ("Node checks", "Mobile Chromium smoke"):
-            with self.subTest(job=job):
-                self.assertIn(f"    name: {job}\n", ci)
-                self.assertIn(f'job("{job}")', gate)
+        gate = (ROOT / "scripts/web_ci_release_scope.jq").read_text(encoding="utf-8")
+        for 作业名称 in ("Node checks", "Mobile Chromium smoke"):
+            with self.subTest(作业名称=作业名称):
+                self.assertIn(f"    name: {作业名称}\n", ci)
+                self.assertIn(f'job("{作业名称}")', gate)
 
 
 if __name__ == "__main__":

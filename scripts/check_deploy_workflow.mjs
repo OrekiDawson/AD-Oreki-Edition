@@ -18,7 +18,6 @@ assert.match(deploy, /git rev-parse HEAD/);
 assert.match(deploy, /branches\/main/);
 assert.match(deploy, /actions\/workflows\/ci\.yml\/runs\?head_sha=/);
 assert.match(deploy, /event=push/);
-assert.match(deploy, /jq -er -f scripts\/web_ci_release_scope\.jq/);
 assert.match(deploy, /if \[\[ "\$scope" == non-web \]\]; then[\s\S]*?exit 0[\s\S]*?fi/);
 assert.match(deploy, /^      ready: \$\{\{ steps\.wasm\.outputs\.ready \}\}$/m);
 assert.match(deploy, /--release-run-id "\$WEB_LONG_RUN_ID" --release-wasm-sha256 "\$TESTED_WASM"/);
@@ -36,7 +35,33 @@ assert.match(deploy, /repositories: AD-Oreki-Edition-Web/);
 assert.doesNotMatch(deploy, /per_page=1\b|PAGES_DEPLOY_TOKEN/);
 assert.doesNotMatch(deploy, /git -C pages-site push|rsync -a --delete .*pages-site/);
 
-const releaseScope = fileURLToPath(new URL("./web_ci_release_scope.jq", import.meta.url));
+const deploymentRoot = fileURLToPath(new URL("../", import.meta.url));
+const ciGateBody = deploy.match(/^        id: ci\n(?:^          .*\n|^        env:\n)*^        run: \|\n((?:^ {10}.*\n|^\n)+)/m)
+  ?.[1].replace(/^ {10}/gm, "");
+assert.ok(ciGateBody, "部署工作流缺少 CI 核验步骤的 Bash 主体");
+const fixtureSha = "a".repeat(40);
+const ciGateStubs = `
+git() {
+  [[ "$*" == 'rev-parse HEAD' ]] || return 1
+  printf '%s\\n' "$SHA"
+}
+gh() {
+  [[ "$1" == api ]] || return 1
+  case "$2" in
+    */branches/main) printf '%s\\n' "$SHA" ;;
+    */actions/workflows/ci.yml/runs\\?*) printf '%s\\n' 42 ;;
+    */actions/runs/42) printf '%s\\n' "$CI_RUN" ;;
+    */actions/runs/42/jobs\\?*) printf '%s\\n' "$CI_JOBS" ;;
+    *) return 1 ;;
+  esac
+}
+jq() {
+  if [[ "$#" -eq 3 && "$1" == -er && "$2" == -f && "$3" == scripts/web_ci_release_scope.jq ]]; then
+    printf '%s\\n' evaluated >> "$CI_GATE_TRACE"
+  fi
+  command jq "$@"
+}
+`;
 const ciScopeFixture = ({ node = "success", browser = "success", nonWebMarker = "skipped" } = {}) => ({
   jobs: [
     { name: "Node checks", conclusion: node,
@@ -44,25 +69,43 @@ const ciScopeFixture = ({ node = "success", browser = "success", nonWebMarker = 
     { name: "Mobile Chromium smoke", conclusion: browser },
   ],
 });
-const classifyRelease = (payload) => {
-  const result = spawnSync("jq", ["-er", "-f", releaseScope], {
-    input: JSON.stringify(payload), encoding: "utf8",
-  });
-  assert.ifError(result.error);
-  return result;
-};
-assert.equal(classifyRelease(ciScopeFixture()).stdout.trim(), "web");
-assert.equal(classifyRelease(ciScopeFixture({ browser: "skipped", nonWebMarker: "success" })).stdout.trim(), "non-web");
-for (const candidate of [ciScopeFixture({ browser: "skipped" }), ciScopeFixture({ browser: "failure" }),
-  ciScopeFixture({ node: "failure", browser: "skipped", nonWebMarker: "success" }),
-  ciScopeFixture({ nonWebMarker: "success" }), { jobs: [ciScopeFixture().jobs[0]] }]) {
-  assert.notEqual(classifyRelease(candidate).status, 0);
-}
-
 const workspace = mkdtempSync(join(tmpdir(), "web-release-gate-"));
 try {
   const output = join(workspace, "output");
   const summary = join(workspace, "summary");
+  const trace = join(workspace, "ci-gate-trace");
+  const classifyRelease = (jobs) => {
+    for (const path of [output, summary, trace]) rmSync(path, { force: true });
+    const result = spawnSync("bash", ["-c", ciGateStubs + ciGateBody], {
+      cwd: deploymentRoot, encoding: "utf8", timeout: 10_000,
+      env: {
+        ...process.env,
+        SHA: fixtureSha, GITHUB_REPOSITORY: "fixture/ad",
+        GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary, CI_GATE_TRACE: trace,
+        CI_RUN: JSON.stringify({
+          head_sha: fixtureSha, head_branch: "main", head_repository: { full_name: "fixture/ad" },
+          event: "push", path: ".github/workflows/ci.yml", conclusion: "success",
+        }),
+        CI_JOBS: JSON.stringify(jobs),
+      },
+    });
+    assert.ifError(result.error);
+    assert.ok(existsSync(trace), `部署步骤未实际调用发布 jq 过滤器：${result.stderr}`);
+    assert.equal(readFileSync(trace, "utf8"), "evaluated\n");
+    return result;
+  };
+  assert.equal(classifyRelease(ciScopeFixture()).status, 0);
+  assert.equal(readFileSync(output, "utf8"), `sha=${fixtureSha}\nci_run_id=42\n`);
+  assert.equal(classifyRelease(ciScopeFixture({ browser: "skipped", nonWebMarker: "success" })).status, 0);
+  assert.equal(existsSync(output), false);
+  assert.match(readFileSync(summary, "utf8"), /Web CD NOT APPLICABLE/);
+  for (const invalid of [ciScopeFixture({ browser: "skipped" }), ciScopeFixture({ browser: "failure" }),
+    ciScopeFixture({ node: "failure", browser: "skipped", nonWebMarker: "success" }),
+    ciScopeFixture({ nonWebMarker: "success" }), { jobs: [ciScopeFixture().jobs[0]] }]) {
+    assert.notEqual(classifyRelease(invalid).status, 0);
+    assert.equal(existsSync(output), false);
+  }
+
   const acceptance = fileURLToPath(new URL("./check_web_release_acceptance.sh", import.meta.url));
   const checkReceipt = (event = {}) => {
     rmSync(output, { force: true });
