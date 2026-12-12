@@ -213,13 +213,15 @@ function initPageProbe(startOffsetMs = 0) {
       const pageWallSeconds = Math.round((heartbeatAt - window.__r124.t0) / 100) / 10;
       const pageMonotonicSeconds = Math.round(performance.now() / 100) / 10;
       if (!window.__r124.offlineCatchupSeen) {
-        const modal = document.querySelector("[data-v-modal-progress-bar], .c-modal-message");
-        const modalText = modal?.textContent ?? "";
-        if (/离线进度模拟|在你离开的/.test(modalText)) {
+        const modals = document.querySelectorAll("[data-v-modal-progress-bar], .c-modal-message");
+        const modal = Array.from(modals).find(candidate =>
+          candidate.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }) &&
+          /离线进度模拟|在你离开的/.test(candidate.textContent ?? ""));
+        if (modal) {
           window.__r124.offlineCatchupSeen = {
             wallSeconds: pageWallSeconds,
             catchupSeconds: null,
-            text: modalText.slice(0, 500),
+            text: modal.textContent.slice(0, 500),
             iso: new Date(heartbeatAt).toISOString(),
           };
         }
