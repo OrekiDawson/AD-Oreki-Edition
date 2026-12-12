@@ -247,7 +247,7 @@ test("超过第三阶段容差且真实观测到零次 Reality 时才判节奏�
   assert.equal(classifyFirstReality(null, { realities: 1, wallSeconds: 8101 }).status, "NOT RUN");
   assert.equal(classifyFirstReality(null, { realities: null, wallSeconds: 8101 }).status, "NOT RUN");
   assert.equal(classifyFirstReality(8100).status, "NOT RUN");
-  assert.equal(classifyFirstReality(8100.1).status, "FAIL");
+  assert.equal(classifyFirstReality(8100.1).status, "NOT RUN");
 
   const evidence = {
     gameEnd: false, gameEndWallSeconds: null, totalWallSeconds: 8102.1, maxWallSeconds: 10800,
@@ -263,6 +263,7 @@ test("超过第三阶段容差且真实观测到零次 Reality 时才判节奏�
   const outcome = overallResult(gates, evidence);
   assert.equal(outcome, "PACING-FAIL");
   assert.equal(observedOutcome({ result: outcome }, { code: 2 }).status, "PACING-FAIL");
+  assert.equal(classifyFirstReality(8104, evidence.realityObservation).status, "FAIL");
 });
 
 test("180 分钟未通关为 ENDGAME FAIL，提前停止为 NOT RUN", () => {

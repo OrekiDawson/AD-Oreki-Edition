@@ -1,6 +1,6 @@
 export const FIRST_REALITY_MIN_SECONDS = 70 * 60;
 export const FIRST_REALITY_TOLERANCE_SECONDS = 5 * 60;
-const REALITY_STAGE_DEADLINE_SECONDS = (130 + 5) * 60;
+export const REALITY_STAGE_DEADLINE_SECONDS = (130 + 5) * 60;
 export const FULL_RUN_SECONDS = 180 * 60;
 export const MAX_CONTINUITY_GAP_SECONDS = 60;
 export const OFFLINE_PROGRESS_TOLERANCE_MS = 10_000;
@@ -163,34 +163,30 @@ export function recordCheckpointExport(summary, reason, checkpoint) {
  * 未观察到阶段失败时，仍须核查五阶段时间线。
  */
 export function classifyFirstReality(wallSeconds, observation) {
-  if (!Number.isFinite(wallSeconds) || wallSeconds < 0) {
-    if (observation?.realities === 0 && Number.isFinite(observation.wallSeconds) &&
-        observation.wallSeconds > REALITY_STAGE_DEADLINE_SECONDS) {
-      return {
-        status: "FAIL",
-        reason: "reality-stage-deadline-missed",
-        observedWallSeconds: observation.wallSeconds,
-        realities: 0,
-      };
-    }
-    return { status: "NOT RUN", reason: "missing-first-reality-time" };
-  }
-  if (wallSeconds < FIRST_REALITY_MIN_SECONDS) {
+  const recorded = Number.isFinite(wallSeconds) && wallSeconds >= 0;
+  if (recorded && wallSeconds < FIRST_REALITY_MIN_SECONDS) {
     return {
       status: "FAIL",
       reason: "first-reality-before-70-minutes",
       wallSeconds,
     };
   }
+  if (observation?.realities === 0 && Number.isFinite(observation.wallSeconds) &&
+      observation.wallSeconds > REALITY_STAGE_DEADLINE_SECONDS) {
+    return {
+      status: "FAIL",
+      reason: "reality-stage-deadline-missed",
+      observedWallSeconds: observation.wallSeconds,
+      realities: 0,
+    };
+  }
+  if (!recorded) return { status: "NOT RUN", reason: "missing-first-reality-time" };
   if (wallSeconds <= FIRST_REALITY_MIN_SECONDS + FIRST_REALITY_TOLERANCE_SECONDS) {
     return {
       status: "PASS-BAND",
       reason: "first-reality-within-70-75-minute-band",
       wallSeconds,
     };
-  }
-  if (wallSeconds > REALITY_STAGE_DEADLINE_SECONDS) {
-    return { status: "FAIL", reason: "reality-stage-deadline-missed", wallSeconds };
   }
   return {
     status: "NOT RUN",
