@@ -1,6 +1,6 @@
 # Kody 远端规则与配置快照
 
-最后回读于 2026-12-11。来源为 Kodus 官方 CLI 的 `rules view`、`config remote list/show` 和 GitHub Ruleset、Check Runs。范围包括 AD MOD 的实际设置。配置生效、候选 CI 和真实审查运行分别核验。
+最后回读于 2026-12-12。来源为 Kodus 官方 CLI 的 `rules view`、`config remote list/show` 和 GitHub Ruleset、Check Runs。范围包括 AD MOD 的实际设置。配置生效、候选 CI 和真实审查运行分别核验。
 
 ## 全局策略
 
@@ -22,7 +22,7 @@ GitHub 仓库更名后仍使用原 Repository ID。Kodus 注册表显示旧名�
 | 过渡 Pages | 1357167924 | 25 Pending | CLI 已设并回读仓级 `baseBranches=[main]`，节拍继承 `auto_pause`；GitHub 要求静态完整性检查和独立 Kody Gate |
 | 屏幕观测（独立工具） | 1439337363 | 2 Pending | 继承全局生成及 Critical。原有仓级任务覆盖保留 |
 
-主工程、Web 发布与 Wiki 的自动审查为默认启用，继承 `runOnDraft=false`，仓内文件覆盖和风险审批关闭。Kodus CLI 分别回读团队默认配置、仓级覆盖和实际运行模式。主工程更名后同一仓库 ID 为 1457557422，Kodus 目前仍按旧 Workspace 名称登记。查询配置和历史回执优先传 GitHub 仓库 ID，并在官方检查里复核 App 和最新 SHA。主工程 [#134 的 Kody 回执](https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast/runs/149784574021) 对应 `36921b47b910808445fcf830f2db4dfeeb7a1aac`，官方 CLI 显示目标 `main`、模式 `balanced`，GitHub App 413034 返回 `success`。回执仅适用于该 SHA，平台 CI 与运行验收各自记录。集中配置状态命令要求 team-key，现有认证未能独立核实；已回读的项目配置变更没有集中配置 PR 回执。Pending、Rejected、Paused 均须与已生效的 Active 区分。
+主工程、Web 发布与 Wiki 的自动审查为默认启用，继承 `runOnDraft=false`，仓内文件覆盖和风险审批关闭。Kodus CLI 分别回读团队默认配置、仓级覆盖和实际运行模式。主工程更名后同一仓库 ID 为 1457557422，Kodus 目前仍按旧 Workspace 名称登记。查询配置和历史回执优先传 GitHub 仓库 ID，并在官方检查里复核 App 和最新 SHA。主工程 [#134 的 Kody 回执](https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast/runs/149784574021) 对应 `36921b47b910808445fcf830f2db4dfeeb7a1aac`，官方 CLI 显示目标 `main`、模式 `balanced`，GitHub App 413034 返回 `success`。最新候选 98227ad9 的[官方原生回执](https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast/runs/150534838787)已按同一应用 ID 和精确 HEAD 核对为 success。各回执绑定各自 SHA，平台 CI 与运行验收分别记录。集中配置状态命令要求 team-key，现有认证未能独立核实；已回读的项目配置变更没有集中配置 PR 回执。Pending、Rejected、Paused 均须与已生效的 Active 区分。
 
 主工程 Active 规则 `393af1c5-649f-4279-af7b-b0f633fb479c` 维护三仓边界、迁移历史及原子切换。生产玩法、存档、调度器和真实平台验收由 Active 规则 `15961fe6-d5f0-4cc9-b030-8b78c624b776` 核验。Wiki Active 规则 `1eeb2a73-8158-470d-a0a4-25345ad918b2` 保留 Quartz、历史 URL 和原版译文，要求按线上与发行事实维护品牌和下载。两条均为 PR 级，通用审查和并发规则由全局维护。仓级 `ignorePaths` 已回读纳入 package.json、Tauri 配置和权限、游戏路线、自动购买器、策略与教程 JSON。比对迁移候选全部 Git 跟踪路径，新增审查范围恰为这八项。环境配置、锁文件及生成物保持原有筛选。其中 #134 的 4a34d9d [原生审查](https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast/runs/149627053852) 明确报告忽略了 `src/core/storage/storage.js`。主工程仓级已移除 `**/storage/*`，官方 CLI 回读确认 1109 项减为 1108 项，其余模式按原顺序保留。该模式在当期迁移树只匹配 `src/core/storage/` 的 13 个生产跟踪文件，按回读配置逐一匹配后均已纳入，主工程当前无目录级覆盖。全局及其他仓的作用域未修改。新 HEAD 的实际审查覆盖以原生回执另行核验。
 
