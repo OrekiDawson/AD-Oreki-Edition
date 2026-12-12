@@ -34,13 +34,13 @@ function target_player() {
 }
 
 /**
- * 阶段速度：打破无限前 50×，首轮永恒前 21×，首轮永恒后 28×，
+ * 阶段速度：打破无限前 50×，首轮永恒前 21×，首轮永恒后 40×，
  * 永恒挑战 2 完成五次后 24×，现实后 3000×。阶段切换依据真实游戏进度。
  * 已有玩家保存的合法倍率继续保留，不因升级被覆盖。
  */
 export const GAME_SPEED_DEFAULT = 50;
 export const GAME_SPEED_POST_BREAK = 21;
-export const GAME_SPEED_POST_ETERNITY = 28;
+export const GAME_SPEED_POST_ETERNITY = 40;
 export const GAME_SPEED_POST_EC2 = 24;
 export const GAME_SPEED_POST_REALITY = 3000;
 export const GAME_SPEED_MIN = 1;

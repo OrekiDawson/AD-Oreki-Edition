@@ -31,7 +31,7 @@ const normalChallenges = fs.readFileSync(
 
 assert.match(speed, /export const GAME_SPEED_DEFAULT = 50;/);
 assert.match(speed, /export const GAME_SPEED_POST_BREAK = 21;/);
-assert.match(speed, /export const GAME_SPEED_POST_ETERNITY = 28;/);
+assert.match(speed, /export const GAME_SPEED_POST_ETERNITY = 40;/);
 assert.match(speed, /export const GAME_SPEED_POST_EC2 = 24;/);
 assert.match(speed, /export const GAME_SPEED_POST_REALITY = 3000;/);
 assert.match(speed, /export const GAME_SPEED_MAX = 100000;/);
