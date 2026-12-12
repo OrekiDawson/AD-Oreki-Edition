@@ -95,6 +95,8 @@ test("导入同一计时的备份后，预览和恢复均使用新备份", async
     return { success, name: GameStorage.loadFromBackup(8).options.saveFileName };
   });
   expect(imported).toEqual({ success: true, name: "同计时的新备份" });
+  const expectedPreview = await page.evaluate(() => "反物质: " + formatPostBreak(new Decimal(54321), 2));
+  await expect(slot.getByText(expectedPreview, { exact: true })).toBeVisible();
   await expect(slot.getByText("反物质: 10", { exact: true })).toHaveCount(0);
   await expect(unchangedSlot).toHaveAttribute("data-unchanged-row", "original");
   const restore = slot.getByRole("button", { name: "加载", exact: true });
@@ -164,10 +166,14 @@ test("backup file imports update the live backup index and preserve it on invali
   const localBackupTime = await page.evaluate(() => GameStorage.lastBackupTimes[8]);
   await page.getByRole("button", { name: "打开自动备份存档菜单" }).click();
   const importButton = backupModal.getByRole("button", { name: "导入存档文件", exact: true });
-  const getReserveBackup = () => page.evaluate(() => ({
-    name: GameStorage.loadFromBackup(8).options.saveFileName,
-    time: GameStorage.lastBackupTimes[8],
-  }));
+  const getReserveBackup = () => page.evaluate(() => {
+    const timesKey = GameStorage.backupTimeKey(GameStorage.currentSlot);
+    return {
+      name: GameStorage.loadFromBackup(8).options.saveFileName,
+      time: GameStorage.lastBackupTimes[8],
+      persistedTime: GameSaveSerializer.deserialize(localStorage.getItem(timesKey))?.[8],
+    };
+  });
   await page.evaluate(() => {
     const setItem = Storage.prototype.setItem;
     const metadataKey = GameStorage.backupTimeKey(GameStorage.currentSlot);
@@ -181,17 +187,19 @@ test("backup file imports update the live backup index and preserve it on invali
   });
   await chooseFile(page, importButton, path);
   await expect(page.getByText("无法写入备份，原备份已保留。请检查存储空间后重试。", { exact: true })).toBeVisible();
-  expect(await getReserveBackup()).toEqual({ name: "Local backup", time: localBackupTime });
+  expect(await getReserveBackup()).toEqual({ name: "Local backup", time: localBackupTime,
+    persistedTime: localBackupTime });
   await page.getByRole("button", { name: "嗯呐", exact: true }).click();
 
   await chooseFile(page, importButton, path);
-  await expect.poll(getReserveBackup).toEqual({ name: "Original backup", time: originalBackupTime });
+  const importedBackup = { name: "Original backup", time: originalBackupTime, persistedTime: originalBackupTime };
+  await expect.poll(getReserveBackup).toEqual(importedBackup);
 
   await chooseFile(page, importButton, {
     name: "无效备份.txt", mimeType: "text/plain", buffer: Buffer.from("无效备份"),
   });
   await expect(page.getByText("无法导入备份（格式无法识别或无效）。", { exact: true })).toBeVisible();
-  expect(await getReserveBackup()).toEqual({ name: "Original backup", time: originalBackupTime });
+  expect(await getReserveBackup()).toEqual(importedBackup);
   expect(pageErrors).toEqual([]);
 });
 

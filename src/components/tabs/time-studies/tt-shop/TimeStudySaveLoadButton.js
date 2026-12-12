@@ -131,7 +131,7 @@ export default {
             maxlength="4"
             class="l-tt-save-load-btn__menu-rename c-tt-save-load-btn__menu-rename"
             :value="name"
-            @keyup.esc="hideContextMenu"
+            @keyup.esc="!isCompositionKey($event) && hideContextMenu()"
             @blur="nicknameBlur"
             data-v-time-study-save-load-button
           >

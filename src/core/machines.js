@@ -141,10 +141,9 @@ export const MachineHandler = {
   },
 
   estimateIMTimer(cost) {
-    const currentIM = Currency.imaginaryMachines.value;
-    if (currentIM >= cost) return 0;
     const imCap = this.currentIMCap;
     if (imCap <= cost) return Infinity;
+    const currentIM = Currency.imaginaryMachines.value;
     // This is doing log(a, 1/2) - log(b, 1/2) where a is % left to imCap of cost and b is % left to imCap of current
     // iM. log(1 - x, 1/2) should be able to estimate the time taken for iM to increase from 0 to imCap * x since every
     // fixed interval the difference between current iM to max iM should decrease by a factor of 1/2.

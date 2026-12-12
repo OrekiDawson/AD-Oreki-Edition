@@ -129,6 +129,9 @@ dispositions() {
 }
 export TEST_RECEIPT_REPO_ID=12345
 TEST_PR_COMMENTS="$(dispositions OWNER "$sha" '')" bash "$root/scripts/check_kody_review.sh" "$sha" 1
+crlf_disposition="$(dispositions OWNER "$sha" '' |
+  jq -c '.[1][0].body |= (gsub("\n"; "\r\n") + "\r\n")')"
+TEST_PR_COMMENTS="$crlf_disposition" bash "$root/scripts/check_kody_review.sh" "$sha" 1
 for entries in "$(dispositions MEMBER "$sha" '')" \
   "$(dispositions OWNER ffffffffffffffffffffffffffffffffffffffff '')" \
   "$(dispositions OWNER "$sha" '> ')"; do

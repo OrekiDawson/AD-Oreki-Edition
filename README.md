@@ -13,7 +13,7 @@ Antimatter Dimensions: Hyperfast（AD Hyperfast）是基于 Antimatter Dimension
 | 项目 | 你能在这里找到什么 |
 | --- | --- |
 | 主工程 | 游戏、共享 Rust 核心、Tauri 客户端、任务与发行 |
-| [Web 发布仓](https://github.com/OrekiDawson/AD-Oreki-Edition-Web) | 迁移验收后承载 oreki.net 的静态制品 |
+| [Web 发布仓](https://github.com/OrekiDawson/OrekiDawson.github.io) | oreki.net 的静态制品与受信部署流水线 |
 | [中文 Wiki](https://github.com/OrekiDawson/AD-Hyperfast-Wiki) | 游戏百科、攻略、原版译文和工程知识 |
 | [归档 Android](https://github.com/OrekiDawson/AD-Oreki-Edition-Android) | 历史版本、发布记录及旧版存档兼容参考 |
 
@@ -31,9 +31,9 @@ Antimatter Dimensions: Hyperfast（AD Hyperfast）是基于 Antimatter Dimension
 
 ## 从哪里开始贡献？
 
-源码迁移通过 [#134](https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast/pull/134) 集成。迁移合并前，从该 PR 的候选分支检出统一游戏源码；原 Web 仓的源码仍可用作原行为对照。旧 Android 仓保留归档版本与历史发行。
+[源码迁移 #134](https://github.com/OrekiDawson/Antimatter-Dimensions-Hyperfast/pull/134) 已合入主线。从当前仓库检出统一游戏源码。[旧 Web 源码仓](https://github.com/OrekiDawson/AD-Oreki-Edition-Web) 保留历史提交，可用于对照迁移前行为。旧 Android 仓保留归档源码及历史发行。
 
-检出迁移候选后，玩法源码位于 `src/`，共享 Rust 模块位于 `crates/`，Tauri 客户端位于 `src-tauri/`。从仓库根运行 `node serve.mjs 8080 --no-open` 启动浏览器版，或用 `scripts/build_web_release.py` 从 Git 提交生成静态制品。
+玩法源码位于 `src/`，共享 Rust 模块位于 `crates/`，Tauri 客户端位于 `src-tauri/`。从仓库根运行 `node serve.mjs 8080 --no-open` 启动浏览器版，或用 `scripts/build_web_release.py` 从 Git 提交生成静态制品。
 
 跨项目开发资料：
 

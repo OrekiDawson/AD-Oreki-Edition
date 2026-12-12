@@ -32,9 +32,11 @@ export function createDeferredReleaseCleanup() {
       return () => {
         if (pending.get(owner) !== release) return;
         try {
-          for (const { key, raw, legacy } of release.records) {
+          for (const { key, raw, legacy, consume } of release.records) {
             if (legacy && !isUniqueLegacySave(release.saveKey)) continue;
-            if (localStorage.getItem(key) === raw) localStorage.removeItem(key);
+            if (localStorage.getItem(key) !== raw) continue;
+            if (consume) consume(localStorage, key, raw);
+            else localStorage.removeItem(key);
           }
           // 在同一个存档实例内仍记得已经恢复，直到下一次接管。
           release.records = [];

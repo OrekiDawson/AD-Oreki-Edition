@@ -17,6 +17,7 @@ export default {
     glyph() {
       if (this.glyphID === -1) return null;
       const g = Glyphs.findById(this.glyphID);
+      if (!g) return null;
       return {
         type: g.type,
         name: GLYPH_NAMES[g.type],
@@ -49,10 +50,13 @@ export default {
     EventHub.logic.on(GAME_EVENT.GLYPHS_CHANGED, () => {
       this.glyphID = -1;
       this.$recompute("glyph");
-    });
+    }, this);
     EventHub.logic.on(GAME_EVENT.GLYPH_VISUAL_CHANGE, () => {
       this.$recompute("glyph");
-    });
+    }, this);
+  },
+  beforeDestroy() {
+    EventHub.logic.offAll(this);
   },
   methods: {
     update() {
@@ -67,12 +71,11 @@ export default {
       if (!event.dataTransfer.types.includes(GLYPH_MIME_TYPE)) return;
       const id = parseInt(event.dataTransfer.getData(GLYPH_MIME_TYPE), 10);
       if (isNaN(id)) return;
-      EventHub.dispatch(GAME_EVENT.GLYPH_VISUAL_CHANGE);
-      this.glyphID = id;
-      this.$recompute("glyph");
+      this.glyphID = Glyphs.findById(id) ? id : -1;
+      if (this.glyphID !== -1) EventHub.dispatch(GAME_EVENT.GLYPH_VISUAL_CHANGE);
     },
     openModal() {
-      Modal.singleGlyphAppearance.show({ glyphId: this.glyphID });
+      if (Glyphs.findById(this.glyphID)) Modal.singleGlyphAppearance.show({ glyphId: this.glyphID });
     },
   },
   template: `
