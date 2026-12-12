@@ -107,3 +107,20 @@ test("成就列表快速切换后只保留最新渲染帧，离开时全部取�
   });
   expect(counts).toEqual({ whileMounted: 1, afterDestroy: 0 });
 });
+
+test("查询新闻已读状态不会将未读消息写进存档", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const readings = await page.evaluate(() => {
+    GameIntervals.stop();
+    const width = NewsHandler.BITS_PER_MASK;
+    player.news.seen = { a: [0] };
+    const before = JSON.stringify(player.news);
+    const pending = NewsHandler.hasSeenNews("a1");
+    const atBoundary = NewsHandler.hasSeenNews("a" + width);
+    const kept = before === JSON.stringify(player.news);
+    NewsHandler.addSeenNews("a1");
+    return { pending, atBoundary, kept, explicitlySeen: NewsHandler.hasSeenNews("a1") };
+  });
+  expect(readings).toEqual({ pending: false, atBoundary: false, kept: true, explicitlySeen: true });
+});
