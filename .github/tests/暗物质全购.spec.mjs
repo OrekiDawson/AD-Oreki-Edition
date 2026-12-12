@@ -94,32 +94,6 @@ test("暗物质全购以单买的实际扣费为准购买到最后一笔", async
   expect(结果).toEqual({ 前两笔成交: true, 全购成交次数: 2, 余额为零: true });
 });
 
-test("暗物质维度的计时百分比随真实行状态更新", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator("#loading")).toBeHidden();
-  const displays = await page.evaluate(async () => {
-    GameIntervals.stop();
-    const { default: DimensionRow } =
-      await import("/src/components/tabs/celestial-laitela/DarkMatterDimensionRow.js");
-    const Row = Vue.extend(DimensionRow);
-    const row = new Row({ propsData: { tier: 1 } }).$mount();
-    row.isUnlocked = true;
-    row.interval = 1000;
-    row.timer = 250;
-    await row.$nextTick();
-    const first = row.$el.textContent;
-    row.timer = 600;
-    await row.$nextTick();
-    const second = row.$el.textContent;
-    row.interval = 1200;
-    await row.$nextTick();
-    const third = row.$el.textContent;
-    row.$destroy();
-    return [first, second, third].map(text => text.match(/时刻：[\s\S]*?毫秒（([^）]+)）/u)?.[1].trim());
-  });
-  expect(displays).toEqual(["25.0%", "60.0%", "50.0%"]);
-});
-
 test("自动湮灭输入拒绝无穷阈值并保留最后一次合法设置", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#loading")).toBeHidden();

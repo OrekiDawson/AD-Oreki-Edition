@@ -191,7 +191,7 @@ export default {
     </PrimaryButton>
     <template v-else>
       <div
-        v-if="isDoomed && isUncapped"
+        v-if="isDoomed"
         class="modified-cap"
         data-v-replicanti-tab
       >

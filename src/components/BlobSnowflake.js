@@ -71,9 +71,8 @@ export default {
           tweenDrop.chain(tweenDrop);
         });
 
-      const snowStartTime = tweenTime + snowDelay;
-      tweenZigZagReset.start(snowStartTime);
-      tweenDropReset.start(snowStartTime);
+      tweenZigZagReset.start(snowDelay);
+      tweenDropReset.start(snowDelay);
       this.tweens = [tweenZig, tweenZag, tweenDrop, tweenZigZagReset, tweenDropReset];
 
       function snowText() {

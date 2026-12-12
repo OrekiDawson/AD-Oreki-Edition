@@ -10,7 +10,6 @@ export default {
       realityTime: 0,
       maxDimTier: 0,
       isRunning: false,
-      isDoomed: false,
       realityReward: 1,
       singularitiesUnlocked: false,
       bestSet: [],
@@ -28,6 +27,7 @@ export default {
     runDescription() {
       return GameDatabase.celestials.descriptions[5].description();
     },
+    isDoomed: () => Pelle.isDoomed,
   },
   methods: {
     update() {
@@ -35,13 +35,12 @@ export default {
       this.maxDimTier = Laitela.maxAllowedDimension;
       this.realityReward = Laitela.realityReward;
       this.isRunning = Laitela.isRunning;
-      this.isDoomed = Pelle.isDoomed;
       this.singularitiesUnlocked = Currency.singularities.gt(0);
       this.bestSet = Glyphs.copyForRecords(player.records.bestReality.laitelaSet);
       this.tierNotCompleted = this.realityTime === 3600 || (this.realityTime === 300 && this.maxDimTier < 8);
     },
     startRun() {
-      if (Pelle.isDoomed) return;
+      if (this.isDoomed) return;
       Modal.celestials.show({ name: "莱特拉", number: 5 });
     },
     classObject() {
@@ -60,7 +59,7 @@ export default {
     },
   },
   template: `
-  <button :class="classObject()" type="button" @click.self="startRun">
+  <button :class="classObject()">
     <span :class="{ 'o-pelle-disabled': isDoomed }">
       <b>开始莱特拉的现实</b>
     </span>

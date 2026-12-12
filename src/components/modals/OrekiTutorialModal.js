@@ -195,13 +195,8 @@ export default {
       this.stage = next;
       // 玩家还没自己翻过章时，跟着阶段变化重新定位；看附录时不抢
       if (!this.navigated && !this.isAppendix) {
-        const nextIndex = getTutorialStartIndex();
-        if (nextIndex !== this.index) {
-          this.index = nextIndex;
-          TutorialReadingPosition.scrollTop = 0;
-          this.resetScroll();
-          this.revealActiveNav();
-        }
+        this.index = getTutorialStartIndex();
+        this.revealActiveNav();
       }
     },
     stageSignature(stage) {
@@ -332,7 +327,7 @@ export default {
             v-for="(item, i) in chapters"
             :key="item.id"
             class="c-oreki-tut__nav-btn"
-            :class="{ 'c-oreki-tut__nav-btn--active': !isAppendix && i === index }"
+            :class="{ 'c-oreki-tut__nav-btn--active': i === index }"
             @click="goTo(i)"
           >
             <span class="c-oreki-tut__nav-index">{{ i + 1 }}</span>

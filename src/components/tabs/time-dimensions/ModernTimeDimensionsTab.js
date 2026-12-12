@@ -31,7 +31,7 @@ export default {
       this.tickspeedSoftcap = FreeTickspeed.softcap;
       this.timeShards.copyFrom(Currency.timeShards);
       this.upgradeThreshold.copyFrom(FreeTickspeed.fromShards(Currency.timeShards.value).nextShards);
-      this.shardsPerSecond.copyFrom(TimeDimension(1).productionPerRealSecond);
+      this.shardsPerSecond.copyFrom(TimeDimension(1).productionPerSecond);
       this.incomeType = EternityChallenge(7).isRunning ? "第八无限维度" : "时间碎片";
       this.areAutobuyersUnlocked = Autobuyer.timeDimension(1).isUnlocked;
     },

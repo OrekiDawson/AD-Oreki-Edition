@@ -31,6 +31,9 @@ export default {
   computed: {
     isDoomed: () => Pelle.isDoomed,
     rows: () => Achievements.allRows,
+    renderedRows() {
+      return this.rows.filter((_, i) => this.renderedRowIndices.includes(i));
+    },
     boostText() {
       const achievementPower = formatX(this.achievementPower, 2, 3);
       const achTPEffect = formatX(this.achTPEffect, 2, 3);
@@ -84,7 +87,6 @@ export default {
       this.achMultToTT = Ra.unlocks.achievementTTMult.canBeApplied;
     },
     startRowRendering() {
-      cancelAnimationFrame(this.renderAnimationId);
       const unlockedRows = [];
       const lockedRows = [];
       for (let i = 0; i < this.rows.length; i++) {
@@ -165,14 +167,12 @@ export default {
       <br>
     </div>
     <div class="l-achievement-grid">
-      <template v-for="(row, index) in rows">
-        <NormalAchievementRow
-          v-if="isRendered(index)"
-          :key="index"
-          :row="row"
-          :is-obscured="isObscured(index)"
-        />
-      </template>
+      <NormalAchievementRow
+        v-for="(row, i) in renderedRows"
+        :key="i"
+        :row="row"
+        :is-obscured="isObscured(i)"
+      />
     </div>
   </div>
   `

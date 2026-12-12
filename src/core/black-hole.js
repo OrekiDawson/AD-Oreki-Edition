@@ -165,16 +165,25 @@ class BlackHoleState {
 
   // Given x, return time it takes for this black hole to get x time active
   timeUntilTimeActive(inputTimeActive) {
-    if (inputTimeActive <= 0) return 0;
-    const remaining = this.timeToNextStateChange;
-    const activeRemaining = this.isCharged ? remaining : 0;
-    if (inputTimeActive <= activeRemaining) return inputTimeActive;
-
-    const needed = inputTimeActive - activeRemaining;
-    const untilFullActivation = this.isCharged ? remaining + this.interval : remaining;
-    // 达到目标后即停止计时，最后一个活跃段之后的冷却不计入。
-    const cooldowns = Math.ceil(needed / this.duration) - 1;
-    return untilFullActivation + needed + cooldowns * this.interval;
+    // Avoid error about reassigning parameter.
+    let timeActive = inputTimeActive;
+    if (this.isCharged) {
+      // We start at the next full activation, so if we have a partial activation
+      // then that reduces the time required.
+      // Make sure to handle the case when the current partial activation is enough.
+      if (timeActive < this.timeToNextStateChange) return timeActive;
+      // If it's not enough, we can subtract it from our time.
+      timeActive -= this.timeToNextStateChange;
+    }
+    // Determine the time until the next full activation.
+    let totalTime = this.isCharged
+      ? this.timeToNextStateChange + this.interval
+      : this.timeToNextStateChange;
+    // This is the number of full cycles needed...
+    totalTime += Math.floor(timeActive / this.duration) * this.cycleLength;
+    // And the time from a partial cycle.
+    totalTime += timeActive % this.duration;
+    return totalTime;
   }
 
   // This is a value which counts up from 0 to 1 when inactive, and 1 to 0 when active

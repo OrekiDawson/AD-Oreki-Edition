@@ -47,7 +47,7 @@ export default {
       } else {
         this.dimMultiplier.copyFrom(this.infinityPower.pow(this.conversionRate).max(1));
       }
-      this.powerPerSecond.copyFrom(InfinityDimension(1).productionPerRealSecond);
+      this.powerPerSecond.copyFrom(InfinityDimension(1).productionPerSecond);
       this.isEC7Running = EternityChallenge(7).isRunning;
       this.isEC8Running = EternityChallenge(8).isRunning;
       if (this.isEC8Running) {

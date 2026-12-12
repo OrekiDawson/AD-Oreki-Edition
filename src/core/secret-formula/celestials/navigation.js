@@ -1807,13 +1807,11 @@ export const celestialNavigation = {
     visible: () => Laitela.difficultyTier > 4,
     complete: () => {
       if (Pelle.isUnlocked) return 1;
-      const upgrade = ImaginaryUpgrade(25);
-      const balanceLog = Math.log10(Math.max(1, Currency.imaginaryMachines.value));
-      const machineProgress = emphasizeEnd(Math.clampMax(balanceLog / Math.log10(upgrade.cost), 1));
-      let laitelaProgress = 0;
-      if (upgrade.isAvailableForPurchase) laitelaProgress = 1;
-      else if (upgrade.isPossible) laitelaProgress = Math.min(Currency.eternityPoints.value.pLog10() / 4000, 0.99);
-      return (machineProgress + laitelaProgress) / 2;
+      const imCost = Math.clampMax(emphasizeEnd(Math.log10(Currency.imaginaryMachines.value) / Math.log10(1.6e15)), 1);
+      let laitelaProgress = Laitela.isRunning ? Math.min(Currency.eternityPoints.value.log10() / 4000, 0.99) : 0;
+      if (Laitela.difficultyTier !== 8 || Glyphs.activeWithoutCompanion.length > 1) laitelaProgress = 0;
+      else if (ImaginaryUpgrade(25).isAvailableForPurchase) laitelaProgress = 1;
+      return (imCost + laitelaProgress) / 2;
     },
     node: {
       clickAction: () => Tab.celestials.pelle.show(true),
@@ -1832,16 +1830,15 @@ export const celestialNavigation = {
             ];
           }
           let laitelaString = `${format(Currency.eternityPoints.value)} / ${format("1e4000")} 永恒点数`;
-          const upgrade = ImaginaryUpgrade(25);
-          if (upgrade.isAvailableForPurchase) {
-            laitelaString = "莱特拉的现实已被摧毁";
-          } else if (!upgrade.isPossible) {
+          if (!Laitela.isRunning || Laitela.difficultyTier !== 8 || Glyphs.activeWithoutCompanion.length > 1) {
             laitelaString = "莱特拉的现实依旧完好无损";
+          } else if (ImaginaryUpgrade(25).isAvailableForPurchase) {
+            laitelaString = "莱特拉的现实已被摧毁";
           }
           return [
             "解锁佩勒",
             "反物质之神",
-            `${format(Currency.imaginaryMachines.value, 2)} / ${format(upgrade.cost, 2)} 虚幻机器`,
+            `${format(Currency.imaginaryMachines.value, 2)} / ${format(1.6e15, 2)} 虚幻机器`,
             laitelaString
           ];
         },

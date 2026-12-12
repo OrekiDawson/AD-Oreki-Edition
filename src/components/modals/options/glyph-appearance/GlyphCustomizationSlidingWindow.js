@@ -65,7 +65,7 @@ export default {
     update() {
       if (this.isSingleGlyph) {
         const glyph = Glyphs.findById(this.glyphId);
-        this.isActive = !!glyph && !glyph.fixedCosmetic && !glyph.cosmetic;
+        this.isActive = !glyph.cosmetic;
       } else {
         this.isActive = player.reality.glyphs.cosmetics.active;
       }
@@ -76,9 +76,8 @@ export default {
       if (!this.isSingleGlyph && !this.isActive) return;
       if (this.isSingleGlyph) {
         const glyph = Glyphs.findById(this.glyphId);
-        if (!glyph || glyph.fixedCosmetic) return;
         glyph[this.attrString] = option;
-        glyph.cosmetic = undefined;
+        if (!this.active) glyph.cosmetic = undefined;
       } else {
         player.reality.glyphs.cosmetics[`${this.attrString}Map`][this.type] = option;
       }
@@ -88,7 +87,7 @@ export default {
     updateSelected() {
       if (this.isSingleGlyph) {
         const glyph = Glyphs.findById(this.glyphId);
-        this.selected = glyph?.[this.attrString];
+        this.selected = glyph[this.attrString];
       } else {
         this.selected = this.isSymbol
           ? this.typeObject[this.type].currentSymbol.symbol
