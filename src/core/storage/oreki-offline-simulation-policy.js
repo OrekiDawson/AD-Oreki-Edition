@@ -53,19 +53,27 @@ export function offlineSimulationTicks(scaledSeconds, speedFactor, configuredTic
 }
 
 export function offlineTimeToStoreMs(elapsedMs, storedMs, capacityMs, efficiency) {
-  const expected = Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
   const inputs = [elapsedMs, storedMs, capacityMs, efficiency];
-  if (wasmStoredTimeBudget && inputs.every(Number.isFinite) && efficiency > 0 && expected >= 0) {
+  if (wasmStoredTimeBudget && inputs.every(Number.isFinite) && efficiency > 0 && elapsedMs >= 0) {
     try {
       const 用于储存的离线毫秒数 = wasmStoredTimeBudget(...inputs);
-      if (用于储存的离线毫秒数 === expected) return 用于储存的离线毫秒数;
-      throw new RangeError("共享核心返回的储存用量与当前容量和效率不符");
+      const remainingCapacity = Math.max(0, capacityMs - storedMs);
+      const deposited = 用于储存的离线毫秒数 * efficiency;
+      // 合法结果须用完离线时间或填满剩余容量，乘回容量时允许浮点舍入。
+      const rounding = 2 * Number.EPSILON * Math.max(remainingCapacity, deposited);
+      if (Number.isFinite(deposited) && Number.isFinite(remainingCapacity) &&
+          用于储存的离线毫秒数 >= 0 && 用于储存的离线毫秒数 <= elapsedMs &&
+          deposited - remainingCapacity <= rounding &&
+          (用于储存的离线毫秒数 === elapsedMs || remainingCapacity - deposited <= rounding)) {
+        return 用于储存的离线毫秒数;
+      }
+      throw new RangeError("共享核心返回的储存用量未满足离线时长或容量约束");
     } catch (error) {
       wasmStoredTimeBudget = null;
       console.warn("共享储存用量不可用，继续使用浏览器兼容计算", error);
     }
   }
-  return expected;
+  return Math.min(elapsedMs, Math.max(0, (capacityMs - storedMs) / efficiency));
 }
 
 export function offlineSimulationMode(remainingMs) {
