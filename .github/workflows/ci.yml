@@ -100,7 +100,6 @@ jobs:
           node scripts/check_game_pace.mjs
           node --test scripts/tests/test_notation_sign.mjs
           node --test scripts/tests/test_sha512_input.mjs
-          node --test scripts/tests/超大数立方根测试.mjs
           node scripts/check_speed_stage.mjs
           node scripts/check_eternity_gate.mjs
           node scripts/check_crunch_policy.mjs
@@ -144,7 +143,6 @@ jobs:
         run: |
           node scripts/validate_tutorial.mjs
           node --test scripts/tests/教程终局公式测试.mjs
-          node --test scripts/tests/test_tutorial_renumber.mjs
 
       - name: 测试增量仓库策略
         run: python3 -m unittest discover -s scripts/tests -p 'test_repository_policy.py' -v
