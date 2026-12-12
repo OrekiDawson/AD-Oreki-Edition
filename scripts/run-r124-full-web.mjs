@@ -159,7 +159,8 @@ function writeSummary() {
   fs.renameSync(next, summaryPath);
 }
 
-function initPageProbe(startOffsetMs = 0) {
+function initPageProbe({ startOffsetMs = 0, realityDeadlineSeconds }) {
+  const monotonicStart = performance.now() - startOffsetMs;
   window.__r124 = {
     t0: Date.now() - startOffsetMs,
     storageAtStart: [],
@@ -169,6 +170,7 @@ function initPageProbe(startOffsetMs = 0) {
     lastHeartbeatAt: Date.now(),
     maxHeartbeatGapMs: 0,
     offlineCatchupSeen: null,
+    missedReality: null,
   };
   try {
     for (let i = 0; i < localStorage.length; i += 1) {
@@ -373,6 +375,16 @@ function initPageProbe(startOffsetMs = 0) {
       };
       if (!window.__r124.birth) window.__r124.birth = { ...snapshot };
       window.__r124.last = snapshot;
+      const observedSeconds = Math.min(pageWallSeconds, (performance.now() - monotonicStart) / 1000);
+      if (!window.__r124.missedReality && observedSeconds > realityDeadlineSeconds && snapshot.realities === 0) {
+        let encoded = null;
+        try {
+          encoded = window.GameSaveSerializer?.serialize(p) ?? null;
+        } catch (error) {
+          encoded = "ERROR: " + String(error?.message || error);
+        }
+        window.__r124.missedReality = { save: encoded, last: snapshot, wallSeconds: observedSeconds };
+      }
       if (snapshot.break) add("break", snapshot.break);
       if (snapshot.infinitiesLog10 !== null && snapshot.infinitiesLog10 >= 0) {
         add("infinity", snapshot.infinitiesLog10);
@@ -532,27 +544,16 @@ async function persistCheckpoint(reason, capturedCheckpoint) {
   }
 }
 
-async function collect(captureMissedReality = false) {
-  const { missedReality, ...current } = await readPage(({ capture, deadline, elapsed }) => {
+async function collect() {
+  const { missedReality, ...current } = await readPage(() => {
     const { player: save, __r124: probe } = window;
     const sampleEc2 = save?.challenge?.eternity?.current === 2;
     const log10 = amount => {
       const exponent = amount?.log10?.();
       return Number.isFinite(exponent) ? exponent : null;
     };
-    const observedWallSeconds = Math.min(elapsed, probe.last?.wallSeconds);
-    let missedReality = null;
-    if (capture && observedWallSeconds > deadline && probe.last?.realities === 0 && save?.realities === 0) {
-      let encoded = null;
-      try {
-        encoded = window.GameSaveSerializer?.serialize(save) ?? null;
-      } catch (error) {
-        encoded = "ERROR: " + String(error?.message || error);
-      }
-      missedReality = { save: encoded, last: probe.last, wallSeconds: observedWallSeconds };
-    }
     return {
-      missedReality,
+      missedReality: probe.missedReality,
       events: probe.events,
       birth: probe.birth || null,
       last: probe.last,
@@ -568,7 +569,7 @@ async function collect(captureMissedReality = false) {
           .map(([_time, wallMs, gainedIP, _count, challenge]) => ({ wallMs, gainedIPLog10: log10(gainedIP), challenge })),
       } : null,
     };
-  }, { capture: captureMissedReality, deadline: REALITY_STAGE_DEADLINE_SECONDS, elapsed: wallSeconds() });
+  });
   const sample = {
     wallSeconds: wallSeconds(),
     ...current,
@@ -638,7 +639,8 @@ async function collect(captureMissedReality = false) {
 
 async function recordMissedReality(checkpoint) {
   if (!checkpoint || summary.runtimeErrors.length > 0) return null;
-  await persistCheckpoint("错过现实阶段", checkpoint);
+  const path = await persistCheckpoint("错过现实阶段", checkpoint);
+  if (!path || summary.checkpoints.at(-1)?.exportedSave !== true) return null;
   return { wallSeconds: checkpoint.wallSeconds, realities: 0 };
 }
 
@@ -711,7 +713,7 @@ async function main() {
       userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 7) "
         + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36",
     });
-    await context.addInitScript(initPageProbe);
+    await context.addInitScript(initPageProbe, { realityDeadlineSeconds: REALITY_STAGE_DEADLINE_SECONDS });
     page = await context.newPage();
   }
 
@@ -734,7 +736,10 @@ async function main() {
     log("Android WebView 已连接，正在初始化新档探针");
     summary.environment.browser = await readPage(() => navigator.userAgent);
     summary.environment.viewport = await readPage(() => ({ width: innerWidth, height: innerHeight }));
-    await readPage(initPageProbe, performance.now() - gameStartMonotonic);
+    await readPage(initPageProbe, {
+      startOffsetMs: performance.now() - gameStartMonotonic,
+      realityDeadlineSeconds: REALITY_STAGE_DEADLINE_SECONDS,
+    });
   }
   page.on("pageerror", error => summary.runtimeErrors.push(`pageerror: ${error.message}`));
   page.on("console", message => {
@@ -792,7 +797,7 @@ async function main() {
     }
     const elapsed = wallSeconds();
     if (elapsed >= nextSampleAt || (elapsed >= MAX_WALL_SEC && gameEndAt === null)) {
-      const sample = await collect(true);
+      const sample = await collect();
       nextSampleAt = elapsed + SAMPLE_MS / 1000;
       现实观测 ??= await recordMissedReality(sample.missedReality);
       const firstReality = classifyFirstReality(summary.timing.firstRealityWallSeconds, 现实观测);
@@ -836,7 +841,7 @@ async function main() {
     await new Promise(resolve => setTimeout(resolve, 200));
   }
 
-  const final = await collect(!现实观测);
+  const final = await collect();
   现实观测 ??= await recordMissedReality(final.missedReality);
   await persistCheckpoint("运行结束");
   const gameEnd = final.events.some(event => event.key === "gameEnd");

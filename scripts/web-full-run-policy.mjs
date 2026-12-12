@@ -163,8 +163,8 @@ export function recordCheckpointExport(summary, reason, checkpoint) {
  * 未观察到阶段失败时，仍须核查五阶段时间线。
  */
 export function classifyFirstReality(wallSeconds, observation) {
-  const recorded = Number.isFinite(wallSeconds) && wallSeconds >= 0;
-  if (recorded && wallSeconds < FIRST_REALITY_MIN_SECONDS) {
+  const 已记录现实时间 = Number.isFinite(wallSeconds) && wallSeconds >= 0;
+  if (已记录现实时间 && wallSeconds < FIRST_REALITY_MIN_SECONDS) {
     return {
       status: "FAIL",
       reason: "first-reality-before-70-minutes",
@@ -180,7 +180,7 @@ export function classifyFirstReality(wallSeconds, observation) {
       realities: 0,
     };
   }
-  if (!recorded) return { status: "NOT RUN", reason: "missing-first-reality-time" };
+  if (!已记录现实时间) return { status: "NOT RUN", reason: "missing-first-reality-time" };
   if (wallSeconds <= FIRST_REALITY_MIN_SECONDS + FIRST_REALITY_TOLERANCE_SECONDS) {
     return {
       status: "PASS-BAND",
