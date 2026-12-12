@@ -14,8 +14,8 @@ export default {
   },
   data() {
     return {
-      // Used to force a key-swap whenever a save happens, to make unused slots immediately update
-      nextSave: 0,
+      backupCollectionRevision: 0,
+      backupSlotRevisions: {},
       ignoreOffline: false,
     };
   },
@@ -30,7 +30,8 @@ export default {
   },
   methods: {
     update() {
-      this.nextSave = Object.values(GameStorage.lastBackupTimes).map(t => t && t.backupTimer).sum();
+      this.backupCollectionRevision = GameStorage.backupCollectionRevision;
+      this.backupSlotRevisions = GameStorage.backupSlotRevisions;
       this.ignoreOffline = player.options.loadBackupWithoutOffline;
     },
     offlineOptionClass() {
@@ -82,7 +83,7 @@ export default {
       >
         <BackupEntry
           v-for="slot in backupSlots"
-          :key="nextSave + slot.id"
+          :key="backupCollectionRevision + ':' + slot.id + ':' + (backupSlotRevisions[slot.id] ?? 0)"
           class="l-backup-entry"
           :slot-data="slot"
           data-v-backup-window-modal

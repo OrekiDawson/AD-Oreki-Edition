@@ -962,3 +962,88 @@ test("模式切换按钮拒绝部分可转换的损坏脚本并保留撤销记�
   await button.click();
   expect(await state()).toEqual({ textMode: false, source: valid, undo: [], redo: [] });
 });
+
+test("自动机文档刷新不重复检查同一脚本，切换时才重新检查", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const counts = await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: Docs } = await import("/src/components/tabs/automator/AutomatorDocs.js");
+    const { AutomatorTextUI } = await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    const first = AutomatorBackend.newScript().id;
+    const second = AutomatorBackend.newScript().id;
+    player.reality.automator.state.editorScript = first;
+    ui.view.tabs.reality.automator.editorScriptID = first;
+    AutomatorTextUI.initialize();
+
+    const widget = new (Vue.extend(Docs))().$mount();
+    document.body.append(widget.$el);
+    await Vue.nextTick();
+    await GameUI.flushPromise;
+    const editor = AutomatorTextUI.editor;
+    const performLint = editor.performLint;
+    let calls = 0;
+    editor.performLint = function(...args) {
+      calls++;
+      return performLint.apply(this, args);
+    };
+    try {
+      widget.update();
+      widget.update();
+      const sameScript = calls;
+      player.reality.automator.state.editorScript = second;
+      widget.update();
+      const switched = calls - sameScript;
+      widget.update();
+      return { sameScript, switched, unchangedAfterSwitch: calls - sameScript - switched };
+    } finally {
+      editor.performLint = performLint;
+      widget.$destroy();
+      widget.$el.remove();
+    }
+  });
+  expect(counts).toEqual({ sameScript: 0, switched: 1, unchangedAfterSwitch: 0 });
+});
+
+test("常量变更后当前脚本即时更新诊断且不重复检查", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  await page.evaluate(async () => {
+    GameIntervals.stop();
+    const { default: AutomatorTextEditor, AutomatorTextUI } =
+      await import("/src/components/tabs/automator/AutomatorTextEditor.js");
+    const script = AutomatorBackend.newScript();
+    AutomatorBackend.saveScript(script.id, "pause proofDelay");
+    player.reality.automator.state.editorScript = script.id;
+    ui.view.tabs.reality.automator.editorScriptID = script.id;
+    const widget = new (Vue.extend(AutomatorTextEditor))({ propsData: { currentScriptId: script.id } }).$mount();
+    document.body.append(widget.$el);
+    await Vue.nextTick();
+    await GameUI.flushPromise;
+    const editor = AutomatorTextUI.editor;
+    const performLint = editor.performLint;
+    const markCount = () => editor.getAllMarks().filter(mark => mark.__annotation).length;
+    let calls = 0;
+    editor.performLint = function() {
+      calls++;
+      return performLint.call(this);
+    };
+    window.constantLintTest = { markCount, callCount: () => calls, scriptId: script.id };
+  });
+  expect(await page.evaluate(() => window.constantLintTest.markCount())).toBeGreaterThan(0);
+  const added = await page.evaluate(async () => {
+    AutomatorBackend.addConstant("proofDelay", "2");
+    AutomatorBackend.modifyConstant("proofDelay", "3");
+    await GameUI.flushPromise;
+    return { marks: constantLintTest.markCount(), calls: constantLintTest.callCount(),
+      sameScript: AutomatorBackend.state.editorScript === constantLintTest.scriptId };
+  });
+  expect(added).toEqual({ marks: 0, calls: 1, sameScript: true });
+  const deleted = await page.evaluate(async () => {
+    AutomatorBackend.deleteConstant("proofDelay");
+    await GameUI.flushPromise;
+    return { marks: constantLintTest.markCount(), calls: constantLintTest.callCount() };
+  });
+  expect(deleted.marks).toBeGreaterThan(0);
+  expect(deleted.calls).toBe(2);
+});
