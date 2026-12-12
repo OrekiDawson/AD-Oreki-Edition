@@ -195,6 +195,24 @@ export function classifyFirstReality(wallSeconds, observation) {
   };
 }
 
+export async function verifyReloadWithPageErrors(page, verifyReload) {
+  const 重载阶段异常 = [];
+  const recordPageError = error => 重载阶段异常.push(`pageerror: ${error.message}`);
+  page.on("pageerror", recordPageError);
+  try {
+    const verification = await verifyReload();
+    if (重载阶段异常.length === 0) return verification;
+    return {
+      ...verification,
+      status: "FAIL",
+      reason: verification.reason ?? 重载阶段异常[0],
+      pageErrors: 重载阶段异常,
+    };
+  } finally {
+    page.off("pageerror", recordPageError);
+  }
+}
+
 export function readPersistedEndgameBaseline() {
   const { GameStorage, GameSaveSerializer, player, GameEnd, Decimal } = window;
   const root = GameSaveSerializer.deserialize(localStorage.getItem(GameStorage.localStorageKey));

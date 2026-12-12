@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { EventEmitter } from "node:events";
 import vm from "node:vm";
 import Decimal from "../../modules/break_infinity.js";
 import { GameSaveSerializer } from "../../src/core/storage/serializer.js";
@@ -18,6 +19,7 @@ import {
   recordOfflineProgress,
   recordPageContinuity,
   readPersistedEndgameBaseline,
+  verifyReloadWithPageErrors,
   validateRunnerOptions,
 } from "../web-full-run-policy.mjs";
 
@@ -383,11 +385,25 @@ test("终局后稳定性须同时取得持续观察和实际重载的证据", ()
   const lateEndgameGates = buildGateSummary({ ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "PASS" });
   assert.equal(lateEndgameGates.endgame, "FAIL");
   assert.equal(lateEndgameGates.postEndgame, "PASS");
-  const lateEndgameWithReloadError = buildGateSummary({
-    ...evidence, gameEndWallSeconds: 10_801, postEndgameReload: "FAIL",
+
+});
+
+test("重载页面异常覆盖探针通过并保留独立的超时结论", async () => {
+  const page = new EventEmitter();
+  const reload = await verifyReloadWithPageErrors(page, async () => {
+    await Promise.resolve();
+    page.emit("pageerror", new Error("重载页面异常"));
+    return { status: "PASS" };
   });
-  assert.equal(lateEndgameWithReloadError.endgame, "FAIL");
-  assert.equal(lateEndgameWithReloadError.postEndgame, "FAIL");
+  assert.equal(reload.status, "FAIL");
+  assert.deepEqual(reload.pageErrors, ["pageerror: 重载页面异常"]);
+  assert.equal(page.listenerCount("pageerror"), 0);
+  const gates = buildGateSummary({
+    gameEnd: true, gameEndWallSeconds: 10_801, totalWallSeconds: 10_921, maxWallSeconds: 10_800,
+    confirmSeconds: 120, requiredConfirmSeconds: 120, confirmRegressions: 0, postEndgameReload: reload.status,
+  });
+  assert.equal(gates.endgame, "FAIL");
+  assert.equal(gates.postEndgame, "FAIL");
 });
 
 test("终局旧落盘值低于同一存档重载前的真实值时拒绝通过", () => {

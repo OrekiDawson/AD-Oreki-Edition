@@ -23,6 +23,7 @@ import {
   recordOfflineProgress,
   recordPageContinuity,
   readPersistedEndgameBaseline,
+  verifyReloadWithPageErrors,
   quarantineRuntimeGates,
   validateRunnerOptions,
 } from "./web-full-run-policy.mjs";
@@ -764,8 +765,8 @@ async function main() {
       realityDeadlineSeconds: REALITY_STAGE_DEADLINE_SECONDS,
     });
   }
-  let reloadErrors = null;
-  page.on("pageerror", error => (reloadErrors ?? summary.runtimeErrors).push(`pageerror: ${error.message}`));
+  const recordRunPageError = error => summary.runtimeErrors.push(`pageerror: ${error.message}`);
+  page.on("pageerror", recordRunPageError);
   page.on("console", message => {
     if (message.type() === "error") summary.consoleErrors.push(message.text());
   });
@@ -873,14 +874,8 @@ async function main() {
   if (!androidDevice && gameEnd &&
       summary.confirm.observedSeconds >= CONFIRM_SEC && summary.confirm.regressions === 0 &&
       summary.runtimeErrors.length === 0) {
-    reloadErrors = [];
-    const verification = await verifyWebEndgameReload();
-    summary.confirm.postEndgameReload = reloadErrors.length === 0 ? verification : {
-      ...verification,
-      status: "FAIL",
-      reason: verification.reason ?? reloadErrors[0],
-      pageErrors: reloadErrors,
-    };
+    page.off("pageerror", recordRunPageError);
+    summary.confirm.postEndgameReload = await verifyReloadWithPageErrors(page, verifyWebEndgameReload);
     log("重载实际终局存档", JSON.stringify(summary.confirm.postEndgameReload));
   }
   summary.timing.totalWallSeconds = wallSeconds();
