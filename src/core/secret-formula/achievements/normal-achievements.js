@@ -1,5 +1,9 @@
 import { DC } from "../../constants.js";
 
+const TICKSPEED_ACHIEVEMENT_RATE = new Decimal("1e8296262");
+// 检查走毫秒间隔，阈值在模块加载时从文案中的每秒频率换算。
+const TICKSPEED_ACHIEVEMENT_INTERVAL = DC.E3.div(TICKSPEED_ACHIEVEMENT_RATE);
+
 export const normalAchievements = [
   {
     id: 11,
@@ -964,8 +968,8 @@ export const normalAchievements = [
   {
     id: 135,
     name: "比土豆^286078还快。",
-    get description() { return `计数频率超过 ${formatPostBreak("1e8296262")} 每秒。`; },
-    checkRequirement: () => Tickspeed.current.exponent <= -8296262,
+    get description() { return `计数频率超过 ${formatPostBreak(TICKSPEED_ACHIEVEMENT_RATE)} 每秒。`; },
+    checkRequirement: () => Tickspeed.current.lt(TICKSPEED_ACHIEVEMENT_INTERVAL),
     checkEvent: GAME_EVENT.GAME_TICK_AFTER
   },
   {

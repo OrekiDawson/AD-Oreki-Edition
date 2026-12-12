@@ -38,3 +38,31 @@ test("分帧渲染时最后一行仍按原始行号判断毁灭前可见性", as
   expect(rendered.beforeDoom).toEqual([visibleRow, { visible: 0, obscured: 8 }]);
   expect(rendered.afterDoom).toEqual([visibleRow, visibleRow]);
 });
+
+test("成就 135 按每秒计数频率判定严格边界", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#loading")).toBeHidden();
+  const outcomes = await page.evaluate(() => {
+    GameIntervals.stop();
+    const tickspeed = Object.getOwnPropertyDescriptor(Tickspeed, "current");
+    const achievement = Achievement(135);
+    const threshold = new Decimal("1e8296262");
+    try {
+      return ["2e-8296259", "1e-8296259", "5e-8296260"].map(milliseconds => {
+        achievement.lock();
+        Object.defineProperty(Tickspeed, "current", {
+          configurable: true, get: () => new Decimal(milliseconds),
+        });
+        achievement.tryUnlock();
+        return { exceedsThreshold: Tickspeed.perSecond.gt(threshold), unlocked: achievement.isUnlocked };
+      });
+    } finally {
+      Object.defineProperty(Tickspeed, "current", tickspeed);
+    }
+  });
+  expect(outcomes).toEqual([
+    { exceedsThreshold: false, unlocked: false },
+    { exceedsThreshold: false, unlocked: false },
+    { exceedsThreshold: true, unlocked: true },
+  ]);
+});
