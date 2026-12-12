@@ -11,12 +11,18 @@ class CiDisplayNameTests(unittest.TestCase):
         ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
         self.assertIn("name: Web 持续集成", ci)
-        self.assertIn("name: 申请已批准的 Web Pages 部署", deploy)
+        self.assertIn("name: Web 正式交付", deploy)
 
     def test_cross_repository_job_contracts_remain_english(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
-        self.assertIn('select(.name=="Node checks"', deploy)
-        self.assertIn('select(.name=="Mobile Chromium smoke"', deploy)
+        gate_path = "scripts/web_ci_release_scope.jq"
+        gate = (ROOT / gate_path).read_text(encoding="utf-8")
+        self.assertIn(f"-f {gate_path}", deploy)
+        for job in ("Node checks", "Mobile Chromium smoke"):
+            with self.subTest(job=job):
+                self.assertIn(f"    name: {job}\n", ci)
+                self.assertIn(f'job("{job}")', gate)
 
 
 if __name__ == "__main__":
