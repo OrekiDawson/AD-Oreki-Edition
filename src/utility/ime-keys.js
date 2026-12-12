@@ -57,9 +57,9 @@ export function installCompositionTracking(documentTarget) {
     owner?.add(event);
     heldKeys.delete(key);
     // 某些输入法不提供候选按下的物理键标识，释放时才报告 Enter 或 Escape。
-    if (!owner && unidentifiedCandidate && ["Enter", "Escape", "Process", "Unidentified"].includes(event.key)) {
+    if (!owner && unidentifiedCandidate && !["Shift", "Alt", "Control", "Meta"].includes(event.key)) {
       unidentifiedCandidate = false;
-      compositionEvents.add(event);
+      if (["Enter", "Escape", "Process", "Unidentified"].includes(event.key)) compositionEvents.add(event);
     }
   }, true);
   documentTarget.defaultView.addEventListener("blur", () => {

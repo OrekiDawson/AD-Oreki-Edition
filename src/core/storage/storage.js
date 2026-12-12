@@ -561,9 +561,7 @@ export const GameStorage = {
     if (!this.canSave()) return;
     player.options.exportedFileCount++;
     this.save(true);
-    // 下载名遵守跨平台文件命名规则，存档本身保留玩家输入的名称。
-    const label = String(player.options.saveFileName || "").replace(/[<>:"/\\|?*\p{Cc}]+/gu, "_");
-    const saveFileName = label ? ` - ${label},` : "";
+    const saveFileName = player.options.saveFileName ? ` - ${player.options.saveFileName},` : "";
     const save = this.exportModifiedSave();
     download(
       `AD Save, Slot ${GameStorage.currentSlot + 1}${saveFileName} #${player.options.exportedFileCount} \
